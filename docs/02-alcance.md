@@ -1,7 +1,7 @@
 # Alcance
 
 ## Incluido en el MVP
-- Autenticación
+- Autenticación (incluye OAuth Google / Sign in with Google; One-Tap y SMTP Gmail fuera de alcance)
 - Gestión de menú
 - Gestión de pedidos
 - Pagos

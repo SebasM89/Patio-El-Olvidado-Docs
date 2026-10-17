@@ -12,6 +12,14 @@ public class LoginRequestValidator : AbstractValidator<LoginRequest>
     }
 }
 
+public class GoogleLoginRequestValidator : AbstractValidator<GoogleLoginRequest>
+{
+    public GoogleLoginRequestValidator()
+    {
+        RuleFor(x => x.IdToken).NotEmpty();
+    }
+}
+
 public class RefreshRequestValidator : AbstractValidator<RefreshRequest>
 {
     public RefreshRequestValidator()

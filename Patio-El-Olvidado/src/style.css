@@ -62,6 +62,30 @@ body {
   margin-top: 0.5rem;
 }
 
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.25rem 0;
+  color: #a8a29e;
+  font-size: 0.8rem;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #e7e5e4;
+}
+
+.google-btn-host {
+  display: flex;
+  justify-content: center;
+  min-height: 40px;
+  width: 100%;
+}
+
 .dashboard {
   max-width: 960px;
   margin: 0 auto;

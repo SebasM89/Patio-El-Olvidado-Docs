@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { useGoogleSignIn } from '../composables/useGoogleSignIn'
 import InputText from 'primevue/inputtext'
 import Password from 'primevue/password'
 import Button from 'primevue/button'
@@ -15,16 +16,33 @@ const email = ref('admin@patioelolvidado.local')
 const password = ref('')
 const localError = ref<string | null>(null)
 
+async function goAfterLogin() {
+  const redirect = (route.query.redirect as string) || '/dashboard'
+  await router.push(redirect)
+}
+
 async function onSubmit() {
   localError.value = null
   try {
     await auth.login({ email: email.value, password: password.value })
-    const redirect = (route.query.redirect as string) || '/dashboard'
-    await router.push(redirect)
+    await goAfterLogin()
   } catch {
     localError.value = auth.error ?? 'Credenciales inválidas.'
   }
 }
+
+async function onGoogleCredential(idToken: string) {
+  localError.value = null
+  try {
+    await auth.loginWithGoogle({ idToken })
+    await goAfterLogin()
+  } catch {
+    localError.value = auth.error ?? 'No se pudo iniciar sesión con Google.'
+  }
+}
+
+const { enabled: googleEnabled, buttonHost, loadError: googleLoadError } =
+  useGoogleSignIn(onGoogleCredential)
 </script>
 
 <template>
@@ -50,6 +68,14 @@ async function onSubmit() {
       <Message v-if="localError" severity="error" :closable="false">{{ localError }}</Message>
 
       <Button type="submit" label="Entrar" :loading="auth.loading" class="w-full" />
+
+      <template v-if="googleEnabled">
+        <div class="auth-divider" aria-hidden="true">
+          <span>o</span>
+        </div>
+        <div ref="buttonHost" class="google-btn-host" />
+        <Message v-if="googleLoadError" severity="warn" :closable="false">{{ googleLoadError }}</Message>
+      </template>
 
       <RouterLink class="link" to="/forgot-password">¿Olvidaste tu contraseña?</RouterLink>
     </form>

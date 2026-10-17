@@ -33,7 +33,9 @@ CREATE TABLE Usuarios (
     Id INT PRIMARY KEY IDENTITY(1,1),
     Nombre NVARCHAR(100) NOT NULL,
     Email NVARCHAR(150) NOT NULL,
-    PasswordHash NVARCHAR(255) NOT NULL,
+    PasswordHash NVARCHAR(255) NULL,
+    GoogleSub NVARCHAR(128) NULL,
+    AuthProvider NVARCHAR(20) NOT NULL CONSTRAINT DF_Usuarios_AuthProvider DEFAULT (N'Local'),
     RolId INT NOT NULL,
     Estado NVARCHAR(30) NOT NULL CONSTRAINT DF_Usuarios_Estado DEFAULT (N'Activo'),
     UltimoAcceso DATETIME2 NULL,
@@ -41,11 +43,72 @@ CREATE TABLE Usuarios (
     BloqueadoHasta DATETIME2 NULL,
     CONSTRAINT UX_Usuarios_Email UNIQUE (Email),
     CONSTRAINT FK_Usuarios_Roles FOREIGN KEY (RolId) REFERENCES Roles(Id) ON DELETE NO ACTION,
-    CONSTRAINT CK_Usuarios_Estado CHECK (Estado IN (N'Activo', N'Inactivo', N'Bloqueado'))
+    CONSTRAINT CK_Usuarios_Estado CHECK (Estado IN (N'Activo', N'Inactivo', N'Bloqueado')),
+    CONSTRAINT CK_Usuarios_AuthProvider CHECK (AuthProvider IN (N'Local', N'Google', N'LocalAndGoogle')),
+    CONSTRAINT CK_Usuarios_Password_PorProvider CHECK (
+        AuthProvider NOT IN (N'Local', N'LocalAndGoogle') OR PasswordHash IS NOT NULL)
 );
 
 CREATE INDEX IX_Usuarios_RolId ON Usuarios(RolId);
 CREATE INDEX IX_Usuarios_Estado ON Usuarios(Estado);
+CREATE UNIQUE INDEX UX_Usuarios_GoogleSub ON Usuarios(GoogleSub) WHERE GoogleSub IS NOT NULL;
+
+-- Login Google: alter idempotente sobre Usuarios ya existentes (EnsureCreated / BD previa).
+-- Backfill: AuthProvider = Local (DEFAULT al ADD + UPDATE), GoogleSub NULL, PasswordHash intacto.
+-- EXEC: columnas nuevas no se enlazan en el mismo batch estático.
+IF OBJECT_ID(N'dbo.Usuarios', N'U') IS NOT NULL
+BEGIN
+    IF COL_LENGTH(N'dbo.Usuarios', N'GoogleSub') IS NULL
+        ALTER TABLE [dbo].[Usuarios] ADD [GoogleSub] NVARCHAR(128) NULL;
+
+    IF COL_LENGTH(N'dbo.Usuarios', N'AuthProvider') IS NULL
+        ALTER TABLE [dbo].[Usuarios] ADD [AuthProvider] NVARCHAR(20) NOT NULL
+            CONSTRAINT [DF_Usuarios_AuthProvider] DEFAULT (N'Local');
+
+    IF COL_LENGTH(N'dbo.Usuarios', N'AuthProvider') IS NOT NULL
+        EXEC(N'
+            UPDATE [dbo].[Usuarios]
+            SET [AuthProvider] = N''Local''
+            WHERE [GoogleSub] IS NULL AND [AuthProvider] <> N''Local'';
+        ');
+
+    IF EXISTS (
+        SELECT 1 FROM sys.columns
+        WHERE object_id = OBJECT_ID(N'dbo.Usuarios')
+          AND name = N'PasswordHash'
+          AND is_nullable = 0)
+        ALTER TABLE [dbo].[Usuarios] ALTER COLUMN [PasswordHash] NVARCHAR(255) NULL;
+
+    IF COL_LENGTH(N'dbo.Usuarios', N'AuthProvider') IS NOT NULL
+       AND NOT EXISTS (
+            SELECT 1 FROM sys.check_constraints
+            WHERE name = N'CK_Usuarios_AuthProvider'
+              AND parent_object_id = OBJECT_ID(N'dbo.Usuarios'))
+        EXEC(N'
+            ALTER TABLE [dbo].[Usuarios] ADD CONSTRAINT [CK_Usuarios_AuthProvider]
+                CHECK ([AuthProvider] IN (N''Local'', N''Google'', N''LocalAndGoogle''));
+        ');
+
+    IF COL_LENGTH(N'dbo.Usuarios', N'AuthProvider') IS NOT NULL
+       AND NOT EXISTS (
+            SELECT 1 FROM sys.check_constraints
+            WHERE name = N'CK_Usuarios_Password_PorProvider'
+              AND parent_object_id = OBJECT_ID(N'dbo.Usuarios'))
+        EXEC(N'
+            ALTER TABLE [dbo].[Usuarios] ADD CONSTRAINT [CK_Usuarios_Password_PorProvider]
+                CHECK ([AuthProvider] NOT IN (N''Local'', N''LocalAndGoogle'') OR [PasswordHash] IS NOT NULL);
+        ');
+
+    IF COL_LENGTH(N'dbo.Usuarios', N'GoogleSub') IS NOT NULL
+       AND NOT EXISTS (
+            SELECT 1 FROM sys.indexes
+            WHERE name = N'UX_Usuarios_GoogleSub'
+              AND object_id = OBJECT_ID(N'dbo.Usuarios'))
+        EXEC(N'
+            CREATE UNIQUE INDEX [UX_Usuarios_GoogleSub]
+                ON [dbo].[Usuarios]([GoogleSub]) WHERE [GoogleSub] IS NOT NULL;
+        ');
+END
 
 CREATE TABLE RefreshTokens (
     Id INT PRIMARY KEY IDENTITY(1,1),

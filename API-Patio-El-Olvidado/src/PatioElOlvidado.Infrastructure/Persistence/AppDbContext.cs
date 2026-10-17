@@ -49,16 +49,34 @@ public class AppDbContext : DbContext
     {
         modelBuilder.Entity<Usuario>(entity =>
         {
-            entity.ToTable("Usuarios", t => t.HasCheckConstraint(
-                "CK_Usuarios_Estado",
-                "[Estado] IN (N'Activo', N'Inactivo', N'Bloqueado')"));
+            entity.ToTable("Usuarios", t =>
+            {
+                t.HasCheckConstraint(
+                    "CK_Usuarios_Estado",
+                    "[Estado] IN (N'Activo', N'Inactivo', N'Bloqueado')");
+                t.HasCheckConstraint(
+                    "CK_Usuarios_AuthProvider",
+                    "[AuthProvider] IN (N'Local', N'Google', N'LocalAndGoogle')");
+                t.HasCheckConstraint(
+                    "CK_Usuarios_Password_PorProvider",
+                    "[AuthProvider] NOT IN (N'Local', N'LocalAndGoogle') OR [PasswordHash] IS NOT NULL");
+            });
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Nombre).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Email).HasMaxLength(150).IsRequired();
             entity.HasIndex(x => x.Email)
                 .IsUnique()
                 .HasDatabaseName("UX_Usuarios_Email");
-            entity.Property(x => x.PasswordHash).HasMaxLength(255).IsRequired();
+            entity.Property(x => x.PasswordHash).HasMaxLength(255).IsRequired(false);
+            entity.Property(x => x.GoogleSub).HasMaxLength(128).IsRequired(false);
+            entity.HasIndex(x => x.GoogleSub)
+                .IsUnique()
+                .HasFilter("[GoogleSub] IS NOT NULL")
+                .HasDatabaseName("UX_Usuarios_GoogleSub");
+            entity.Property(x => x.AuthProvider)
+                .HasMaxLength(20)
+                .IsRequired()
+                .HasDefaultValue("Local");
             entity.Property(x => x.Estado)
                 .HasMaxLength(30)
                 .IsRequired()

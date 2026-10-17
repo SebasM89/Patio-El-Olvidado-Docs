@@ -32,7 +32,7 @@ public static class DbSeeder
         // EnsureCreated no altera BD ya existente: crear Productos / Pedidos si faltan
         if (db.Database.IsSqlServer())
         {
-            // Usuarios ya existe: solo check e índices que falten. No recrear UX_Usuarios_Email.
+            // Usuarios ya existe: checks, índices y columnas Google auth. No recrear UX_Usuarios_Email.
             await db.Database.ExecuteSqlRawAsync("""
                 IF OBJECT_ID(N'dbo.Usuarios', N'U') IS NOT NULL
                 BEGIN
@@ -54,6 +54,57 @@ public static class DbSeeder
                         WHERE name = N'IX_Usuarios_Estado'
                           AND object_id = OBJECT_ID(N'dbo.Usuarios'))
                         CREATE INDEX [IX_Usuarios_Estado] ON [dbo].[Usuarios]([Estado]);
+
+                    IF COL_LENGTH(N'dbo.Usuarios', N'GoogleSub') IS NULL
+                        ALTER TABLE [dbo].[Usuarios] ADD [GoogleSub] NVARCHAR(128) NULL;
+
+                    IF COL_LENGTH(N'dbo.Usuarios', N'AuthProvider') IS NULL
+                        ALTER TABLE [dbo].[Usuarios] ADD [AuthProvider] NVARCHAR(20) NOT NULL
+                            CONSTRAINT [DF_Usuarios_AuthProvider] DEFAULT (N'Local');
+
+                    IF COL_LENGTH(N'dbo.Usuarios', N'AuthProvider') IS NOT NULL
+                        EXEC(N'
+                            UPDATE [dbo].[Usuarios]
+                            SET [AuthProvider] = N''Local''
+                            WHERE [GoogleSub] IS NULL AND [AuthProvider] <> N''Local'';
+                        ');
+
+                    IF EXISTS (
+                        SELECT 1 FROM sys.columns
+                        WHERE object_id = OBJECT_ID(N'dbo.Usuarios')
+                          AND name = N'PasswordHash'
+                          AND is_nullable = 0)
+                        ALTER TABLE [dbo].[Usuarios] ALTER COLUMN [PasswordHash] NVARCHAR(255) NULL;
+
+                    IF COL_LENGTH(N'dbo.Usuarios', N'AuthProvider') IS NOT NULL
+                       AND NOT EXISTS (
+                            SELECT 1 FROM sys.check_constraints
+                            WHERE name = N'CK_Usuarios_AuthProvider'
+                              AND parent_object_id = OBJECT_ID(N'dbo.Usuarios'))
+                        EXEC(N'
+                            ALTER TABLE [dbo].[Usuarios] ADD CONSTRAINT [CK_Usuarios_AuthProvider]
+                                CHECK ([AuthProvider] IN (N''Local'', N''Google'', N''LocalAndGoogle''));
+                        ');
+
+                    IF COL_LENGTH(N'dbo.Usuarios', N'AuthProvider') IS NOT NULL
+                       AND NOT EXISTS (
+                            SELECT 1 FROM sys.check_constraints
+                            WHERE name = N'CK_Usuarios_Password_PorProvider'
+                              AND parent_object_id = OBJECT_ID(N'dbo.Usuarios'))
+                        EXEC(N'
+                            ALTER TABLE [dbo].[Usuarios] ADD CONSTRAINT [CK_Usuarios_Password_PorProvider]
+                                CHECK ([AuthProvider] NOT IN (N''Local'', N''LocalAndGoogle'') OR [PasswordHash] IS NOT NULL);
+                        ');
+
+                    IF COL_LENGTH(N'dbo.Usuarios', N'GoogleSub') IS NOT NULL
+                       AND NOT EXISTS (
+                            SELECT 1 FROM sys.indexes
+                            WHERE name = N'UX_Usuarios_GoogleSub'
+                              AND object_id = OBJECT_ID(N'dbo.Usuarios'))
+                        EXEC(N'
+                            CREATE UNIQUE INDEX [UX_Usuarios_GoogleSub]
+                                ON [dbo].[Usuarios]([GoogleSub]) WHERE [GoogleSub] IS NOT NULL;
+                        ');
                 END
                 """);
 
@@ -596,6 +647,7 @@ public static class DbSeeder
                 Nombre = "Administrador Dev",
                 Email = adminEmail,
                 PasswordHash = hasher.Hash(adminPassword),
+                AuthProvider = AuthProvider.Local,
                 RolId = adminRol.Id,
                 Estado = UsuarioEstado.Activo
             });
@@ -613,6 +665,7 @@ public static class DbSeeder
                 Nombre = "Empleado Dev",
                 Email = DevEmpleadoEmail,
                 PasswordHash = hasher.Hash(DevEmpleadoPassword),
+                AuthProvider = AuthProvider.Local,
                 RolId = empleadoRol.Id,
                 Estado = UsuarioEstado.Activo
             });
@@ -630,6 +683,7 @@ public static class DbSeeder
                 Nombre = "Cliente Dev",
                 Email = DevClienteEmail,
                 PasswordHash = hasher.Hash(DevClientePassword),
+                AuthProvider = AuthProvider.Local,
                 RolId = clienteRol.Id,
                 Estado = UsuarioEstado.Activo
             });

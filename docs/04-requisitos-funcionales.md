@@ -1,7 +1,8 @@
 # RF-01 Autenticación
 - Login con email y contraseña
+- Login con Google (Sign in with Google / Gmail): el front obtiene `id_token` vía Google Identity Services; la API valida el token y emite el mismo JWT propio que el login local
 - Recuperación por email
-- Bloqueo tras 3 intentos
+- Bloqueo tras 3 intentos (solo login con contraseña; no aplica a fallos de Google)
 
 # RF-02 Gestión de Menú
 - Crear producto

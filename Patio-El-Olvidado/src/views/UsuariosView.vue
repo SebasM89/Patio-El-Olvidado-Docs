@@ -298,6 +298,10 @@ onMounted(async () => {
           placeholder="Elegí un rol"
           class="w-full"
         />
+        <p v-if="editingId" class="hint">
+          Si el usuario es Cliente (p. ej. Google) y lo pasás a Admin o Empleado, se desvincula su ficha
+          de cliente. Empleado no se crea solo: dalo de alta en Empleados si hace falta.
+        </p>
 
         <div class="form-actions">
           <Button type="button" label="Cancelar" severity="secondary" text @click="dialogVisible = false" />

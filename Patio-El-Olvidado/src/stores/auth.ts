@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { authService } from '../services/authService'
-import type { LoginPayload, UsuarioAuth } from '../types/auth'
+import type { GoogleLoginPayload, LoginPayload, UsuarioAuth } from '../types/auth'
 
 const ACCESS_KEY = 'peo_access_token'
 const REFRESH_KEY = 'peo_refresh_token'
@@ -45,22 +45,48 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem(USER_KEY)
   }
 
+  function applyAuthResponse(data: {
+    accessToken: string
+    refreshToken: string
+    usuario: UsuarioAuth
+  }) {
+    persistSession(data.accessToken, data.refreshToken, {
+      id: data.usuario.id,
+      nombre: data.usuario.nombre,
+      email: data.usuario.email,
+      rol: data.usuario.rol,
+    })
+  }
+
   async function login(payload: LoginPayload) {
     loading.value = true
     error.value = null
     try {
       const { data } = await authService.login(payload)
-      persistSession(data.accessToken, data.refreshToken, {
-        id: data.usuario.id,
-        nombre: data.usuario.nombre,
-        email: data.usuario.email,
-        rol: data.usuario.rol,
-      })
+      applyAuthResponse(data)
     } catch (e: unknown) {
       clearSession()
       const msg =
         (e as { response?: { data?: { message?: string }; status?: number } })?.response?.data
           ?.message ?? 'No se pudo iniciar sesión.'
+      error.value = msg
+      throw e
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function loginWithGoogle(payload: GoogleLoginPayload) {
+    loading.value = true
+    error.value = null
+    try {
+      const { data } = await authService.loginWithGoogle(payload)
+      applyAuthResponse(data)
+    } catch (e: unknown) {
+      clearSession()
+      const msg =
+        (e as { response?: { data?: { message?: string }; status?: number } })?.response?.data
+          ?.message ?? 'No se pudo iniciar sesión con Google.'
       error.value = msg
       throw e
     } finally {
@@ -98,6 +124,7 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated,
     rol,
     login,
+    loginWithGoogle,
     logout,
     refreshSession,
     clearSession,

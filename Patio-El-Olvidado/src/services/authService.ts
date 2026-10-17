@@ -2,6 +2,7 @@ import api from './api'
 import type {
   AuthResponse,
   ForgotPasswordPayload,
+  GoogleLoginPayload,
   LoginPayload,
   LogoutPayload,
   MessageResponse,
@@ -12,6 +13,9 @@ import type {
 export const authService = {
   login(payload: LoginPayload) {
     return api.post<AuthResponse>('/api/auth/login', payload)
+  },
+  loginWithGoogle(payload: GoogleLoginPayload) {
+    return api.post<AuthResponse>('/api/auth/google', payload)
   },
   refresh(payload: RefreshPayload) {
     return api.post<AuthResponse>('/api/auth/refresh', payload)

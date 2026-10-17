@@ -13,6 +13,7 @@ public class AuthController : ControllerBase
 {
     private readonly IAuthService _authService;
     private readonly IValidator<LoginRequest> _loginValidator;
+    private readonly IValidator<GoogleLoginRequest> _googleLoginValidator;
     private readonly IValidator<RefreshRequest> _refreshValidator;
     private readonly IValidator<LogoutRequest> _logoutValidator;
     private readonly IValidator<ForgotPasswordRequest> _forgotValidator;
@@ -21,6 +22,7 @@ public class AuthController : ControllerBase
     public AuthController(
         IAuthService authService,
         IValidator<LoginRequest> loginValidator,
+        IValidator<GoogleLoginRequest> googleLoginValidator,
         IValidator<RefreshRequest> refreshValidator,
         IValidator<LogoutRequest> logoutValidator,
         IValidator<ForgotPasswordRequest> forgotValidator,
@@ -28,6 +30,7 @@ public class AuthController : ControllerBase
     {
         _authService = authService;
         _loginValidator = loginValidator;
+        _googleLoginValidator = googleLoginValidator;
         _refreshValidator = refreshValidator;
         _logoutValidator = logoutValidator;
         _forgotValidator = forgotValidator;
@@ -42,6 +45,20 @@ public class AuthController : ControllerBase
     {
         await _loginValidator.ValidateAndThrowAsync(request, cancellationToken);
         var result = await _authService.LoginAsync(request, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpPost("google")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<AuthResponse>> LoginWithGoogle(
+        [FromBody] GoogleLoginRequest request,
+        CancellationToken cancellationToken)
+    {
+        await _googleLoginValidator.ValidateAndThrowAsync(request, cancellationToken);
+        var result = await _authService.LoginWithGoogleAsync(request, cancellationToken);
         return Ok(result);
     }
 

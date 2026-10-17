@@ -103,7 +103,7 @@ public class UsuarioService : IUsuarioService
             ?? throw new AppException("Rol no encontrado.", StatusCodes.Status400BadRequest);
 
         if (rol.Id != usuario.RolId)
-            await EnsureRolChangeAllowedAsync(usuario, rol, cancellationToken);
+            await ApplyRolChangeAsync(usuario, rol, cancellationToken);
 
         usuario.Nombre = request.Nombre.Trim();
         usuario.Email = email;
@@ -156,29 +156,15 @@ public class UsuarioService : IUsuarioService
         return Map(usuario);
     }
 
-    private async Task EnsureRolChangeAllowedAsync(
+    /// <summary>
+    /// Promoción/democión de rol (Admin). Desvincula fichas según D3/D5, conserva último Admin (D8)
+    /// y revoca refresh tokens (D10). No crea stubs Empleado (D4) ni Cliente (D7).
+    /// </summary>
+    private async Task ApplyRolChangeAsync(
         Usuario usuario,
         Rol nuevoRol,
         CancellationToken cancellationToken)
     {
-        var cliente = await _clientes.GetByUsuarioIdAsync(usuario.Id, cancellationToken);
-        if (cliente is not null
-            && !string.Equals(nuevoRol.Nombre, RolesSistema.Cliente, StringComparison.Ordinal))
-        {
-            throw new AppException(
-                "No se puede cambiar el rol: el usuario está vinculado a un cliente y debe seguir siendo Cliente.",
-                StatusCodes.Status409Conflict);
-        }
-
-        var empleado = await _empleados.GetByUsuarioIdAsync(usuario.Id, cancellationToken);
-        if (empleado is not null
-            && !string.Equals(nuevoRol.Nombre, RolesSistema.Empleado, StringComparison.Ordinal))
-        {
-            throw new AppException(
-                "No se puede cambiar el rol: el usuario está vinculado a un empleado y debe seguir siendo Empleado.",
-                StatusCodes.Status409Conflict);
-        }
-
         var esUltimoAdminActivo =
             string.Equals(usuario.Rol?.Nombre, RolesSistema.Admin, StringComparison.Ordinal)
             && string.Equals(usuario.Estado, UsuarioEstado.Activo, StringComparison.Ordinal)
@@ -189,6 +175,32 @@ public class UsuarioService : IUsuarioService
             throw new AppException(
                 "No se puede cambiar el rol del último administrador activo.",
                 StatusCodes.Status400BadRequest);
+
+        // D3: salir de Cliente → desvincular Clientes.UsuarioId y soft-delete (Activo = 0).
+        if (!string.Equals(nuevoRol.Nombre, RolesSistema.Cliente, StringComparison.Ordinal))
+        {
+            var cliente = await _clientes.GetByUsuarioIdAsync(usuario.Id, cancellationToken);
+            if (cliente is not null)
+            {
+                cliente.UsuarioId = null;
+                cliente.Activo = false;
+                await _clientes.UpdateAsync(cliente, cancellationToken);
+            }
+        }
+
+        // D5: salir de Empleado → solo Empleados.UsuarioId = null (sin soft-delete).
+        if (!string.Equals(nuevoRol.Nombre, RolesSistema.Empleado, StringComparison.Ordinal))
+        {
+            var empleado = await _empleados.GetByUsuarioIdAsync(usuario.Id, cancellationToken);
+            if (empleado is not null)
+            {
+                empleado.UsuarioId = null;
+                await _empleados.UpdateAsync(empleado, cancellationToken);
+            }
+        }
+
+        // D10: mismo criterio que desactivación.
+        await _refreshTokens.RevokeActiveByUsuarioIdAsync(usuario.Id, DateTime.UtcNow, cancellationToken);
     }
 
     private static void EnsurePassword(string password, bool required)

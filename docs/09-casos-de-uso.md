@@ -1,4 +1,12 @@
 CU01 Iniciar sesión
+- Actor: Usuario (Admin / Empleado / Cliente) o visitante con cuenta Google
+- Flujo local: email + contraseña → JWT propio
+- Flujo Google: botón GIS → `id_token` → `POST /api/auth/google` → validación Google → JWT propio (misma `AuthResponse`)
+  - Email nuevo + verificado → alta Cliente + fila Clientes (teléfono placeholder)
+  - Email local existente + verificado → link de cuenta; conserva Rol
+  - Admin/Empleado: solo link si ya existen (sin auto-alta)
+- Alternativas: token inválido / email no verificado → 401; usuario inactivo → 403; Google-only no usa forgot-password con envío real
+
 CU02 Gestionar menú
 CU03 Registrar pedido
 CU04 Procesar pago

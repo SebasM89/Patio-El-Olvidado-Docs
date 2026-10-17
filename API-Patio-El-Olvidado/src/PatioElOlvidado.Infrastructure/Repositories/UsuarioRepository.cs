@@ -18,6 +18,11 @@ public class UsuarioRepository : IUsuarioRepository
             .Include(u => u.Rol)
             .FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
 
+    public Task<Usuario?> GetByGoogleSubAsync(string googleSub, CancellationToken cancellationToken = default)
+        => _db.Usuarios
+            .Include(u => u.Rol)
+            .FirstOrDefaultAsync(u => u.GoogleSub == googleSub, cancellationToken);
+
     public Task<Usuario?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
         => _db.Usuarios
             .Include(u => u.Rol)

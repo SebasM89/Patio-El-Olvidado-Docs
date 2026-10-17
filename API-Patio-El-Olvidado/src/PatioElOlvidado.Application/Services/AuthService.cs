@@ -14,33 +14,43 @@ public class AuthService : IAuthService
     private const int MaxFailedAttempts = 3;
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan PasswordResetTokenLifetime = TimeSpan.FromHours(1);
+    private const string TelefonoPlaceholderGoogle = "N/A";
 
     private readonly IUsuarioRepository _usuarios;
     private readonly IRefreshTokenRepository _refreshTokens;
     private readonly IPasswordResetTokenRepository _passwordResetTokens;
+    private readonly IClienteRepository _clientes;
+    private readonly IRolRepository _roles;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPasswordHasher _passwordHasher;
     private readonly IJwtTokenService _jwtTokenService;
     private readonly IEmailSender _emailSender;
+    private readonly IGoogleIdTokenValidator _googleIdTokenValidator;
     private readonly JwtOptions _jwtOptions;
 
     public AuthService(
         IUsuarioRepository usuarios,
         IRefreshTokenRepository refreshTokens,
         IPasswordResetTokenRepository passwordResetTokens,
+        IClienteRepository clientes,
+        IRolRepository roles,
         IUnitOfWork unitOfWork,
         IPasswordHasher passwordHasher,
         IJwtTokenService jwtTokenService,
         IEmailSender emailSender,
+        IGoogleIdTokenValidator googleIdTokenValidator,
         IOptions<JwtOptions> jwtOptions)
     {
         _usuarios = usuarios;
         _refreshTokens = refreshTokens;
         _passwordResetTokens = passwordResetTokens;
+        _clientes = clientes;
+        _roles = roles;
         _unitOfWork = unitOfWork;
         _passwordHasher = passwordHasher;
         _jwtTokenService = jwtTokenService;
         _emailSender = emailSender;
+        _googleIdTokenValidator = googleIdTokenValidator;
         _jwtOptions = jwtOptions.Value;
     }
 
@@ -56,6 +66,9 @@ public class AuthService : IAuthService
         if (usuario.BloqueadoHasta is not null && usuario.BloqueadoHasta > DateTime.UtcNow)
             throw new AuthException("Cuenta bloqueada temporalmente. Intente nuevamente en unos segundos.", 423);
 
+        if (string.IsNullOrEmpty(usuario.PasswordHash))
+            throw new AuthException("Credenciales inválidas.", 401);
+
         if (!_passwordHasher.Verify(request.Password, usuario.PasswordHash))
         {
             usuario.IntentosFallidos++;
@@ -70,6 +83,48 @@ public class AuthService : IAuthService
             throw new AuthException("Credenciales inválidas.", 401);
         }
 
+        usuario.IntentosFallidos = 0;
+        usuario.BloqueadoHasta = null;
+        usuario.UltimoAcceso = DateTime.UtcNow;
+        await _usuarios.UpdateAsync(usuario, cancellationToken);
+
+        return await IssueTokensAsync(usuario, cancellationToken);
+    }
+
+    public async Task<AuthResponse> LoginWithGoogleAsync(GoogleLoginRequest request, CancellationToken cancellationToken = default)
+    {
+        var payload = await _googleIdTokenValidator.ValidateAsync(request.IdToken, cancellationToken)
+            ?? throw new AuthException("Token de Google inválido.", 401);
+
+        if (!payload.EmailVerified)
+            throw new AuthException("El email de Google no está verificado.", 401);
+
+        if (string.IsNullOrWhiteSpace(payload.Email) || string.IsNullOrWhiteSpace(payload.Subject))
+            throw new AuthException("Token de Google inválido.", 401);
+
+        var email = payload.Email.Trim().ToLowerInvariant();
+        var googleSub = payload.Subject.Trim();
+
+        var usuario = await _usuarios.GetByGoogleSubAsync(googleSub, cancellationToken);
+
+        if (usuario is null)
+        {
+            usuario = await _usuarios.GetByEmailAsync(email, cancellationToken);
+            if (usuario is not null)
+            {
+                LinkGoogleAccount(usuario, googleSub);
+                await _usuarios.UpdateAsync(usuario, cancellationToken);
+            }
+            else
+            {
+                usuario = await RegisterGoogleClienteAsync(payload, email, googleSub, cancellationToken);
+            }
+        }
+
+        if (usuario.Estado == UsuarioEstado.Inactivo)
+            throw new AuthException("Usuario inactivo.", 403);
+
+        // RN-02 no aplica a fallos Google: no incrementar IntentosFallidos ni bloquear.
         usuario.IntentosFallidos = 0;
         usuario.BloqueadoHasta = null;
         usuario.UltimoAcceso = DateTime.UtcNow;
@@ -132,7 +187,10 @@ public class AuthService : IAuthService
         var email = request.Email.Trim().ToLowerInvariant();
         var usuario = await _usuarios.GetByEmailAsync(email, cancellationToken);
 
-        if (usuario is not null && usuario.Estado != UsuarioEstado.Inactivo)
+        // Google-only: no hay contraseña local; respuesta genérica sin enviar correo.
+        if (usuario is not null
+            && usuario.Estado != UsuarioEstado.Inactivo
+            && !string.Equals(usuario.AuthProvider, AuthProvider.Google, StringComparison.Ordinal))
         {
             await _passwordResetTokens.InvalidateActiveTokensAsync(usuario.Id, cancellationToken);
 
@@ -164,6 +222,9 @@ public class AuthService : IAuthService
 
         var usuario = resetToken.Usuario;
         usuario.PasswordHash = _passwordHasher.Hash(request.NewPassword);
+        if (string.Equals(usuario.AuthProvider, AuthProvider.Google, StringComparison.Ordinal))
+            usuario.AuthProvider = AuthProvider.LocalAndGoogle;
+
         usuario.IntentosFallidos = 0;
         usuario.BloqueadoHasta = null;
         resetToken.UsedAt = DateTime.UtcNow;
@@ -173,6 +234,58 @@ public class AuthService : IAuthService
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return new MessageResponse { Message = "Contraseña actualizada correctamente." };
+    }
+
+    private async Task<Usuario> RegisterGoogleClienteAsync(
+        GoogleIdTokenInfo payload,
+        string email,
+        string googleSub,
+        CancellationToken cancellationToken)
+    {
+        var rolCliente = await _roles.GetByNombreAsync(RolesSistema.Cliente, cancellationToken)
+            ?? throw new AuthException("Rol Cliente no configurado.", 500);
+
+        var nombre = string.IsNullOrWhiteSpace(payload.Name)
+            ? email.Split('@')[0]
+            : payload.Name.Trim();
+
+        var usuario = new Usuario
+        {
+            Nombre = nombre,
+            Email = email,
+            PasswordHash = null,
+            GoogleSub = googleSub,
+            AuthProvider = AuthProvider.Google,
+            RolId = rolCliente.Id,
+            Rol = rolCliente,
+            Estado = UsuarioEstado.Activo
+        };
+
+        await _usuarios.AddAsync(usuario, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        var cliente = new Cliente
+        {
+            Nombre = nombre,
+            Telefono = TelefonoPlaceholderGoogle,
+            Email = email,
+            UsuarioId = usuario.Id,
+            Activo = true,
+            Visitas = 0
+        };
+        await _clientes.AddAsync(cliente, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return usuario;
+    }
+
+    private static void LinkGoogleAccount(Usuario usuario, string googleSub)
+    {
+        usuario.GoogleSub = googleSub;
+        // Conserva Rol; sin elevación. Local/LocalAndGoogle con hash → LocalAndGoogle; sin hash → Google.
+        usuario.AuthProvider = string.IsNullOrEmpty(usuario.PasswordHash)
+            ? AuthProvider.Google
+            : AuthProvider.LocalAndGoogle;
     }
 
     private async Task<AuthResponse> IssueTokensAsync(Usuario usuario, CancellationToken cancellationToken)

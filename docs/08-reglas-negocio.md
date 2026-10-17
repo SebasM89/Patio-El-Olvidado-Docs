@@ -39,3 +39,9 @@ Solo el administrador crea, edita y da de baja lógica a promociones. El cliente
 
 RN-14
 Hay una sola historia. Solo Admin edita título y texto. Admin, Empleado y Cliente autenticados consultan. No hay alta, baja ni lectura sin sesión. No es el historial de consumo (CU09 /mi-historial no se toca). El texto no modifica precios, pedidos ni promociones.
+
+RN-15
+Login con Google: auto-alta solo como Cliente (usuario + fila Clientes) cuando el email no existe. Si el email ya existe y `email_verified`, se vincula `GoogleSub` sin cambiar el Rol (sin elevación). Admin/Empleado solo por link, nunca por auto-alta. Token inválido o email no verificado → rechazo. RN-02 no aplica a fallos de Google.
+
+RN-16
+Promoción / democión de roles (solo Admin, módulo Usuarios): Auth Google nunca eleva `RolId`. Primer login Google → siempre Cliente. Admin/Empleado solo tras que un Admin cambie el rol en Usuarios. Al salir de Cliente hacia Admin|Empleado: en la misma transacción `Clientes.UsuarioId = null` y `Activo = 0` (sin hard-delete). Al pasar a Empleado no se crea stub en Empleados (alta aparte en módulo Empleados). Al salir de Empleado: `Empleados.UsuarioId = null` sin soft-delete del Empleado. Democión a Cliente: solo cambia `RolId`; no auto-crea fila Clientes. Se conserva el bloqueo del último Admin activo. Al cambiar rol se revocan los refresh tokens del usuario (igual que en desactivación).

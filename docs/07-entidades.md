@@ -4,12 +4,15 @@
 - id
 - nombre
 - email (único)
-- passwordHash
+- passwordHash (NVARCHAR(255) NULL; obligatorio si AuthProvider ∈ {Local, LocalAndGoogle} — CK_Usuarios_Password_PorProvider)
+- googleSub (NVARCHAR(128) NULL; sub de Google OpenID; único filtrado UX_Usuarios_GoogleSub WHERE GoogleSub IS NOT NULL)
+- authProvider (NVARCHAR(20) NOT NULL DEFAULT N'Local'; CHECK Local | Google | LocalAndGoogle)
 - rolId
 - estado
 - ultimoAcceso
 - intentosFallidos
 - bloqueadoHasta
+- Sin tablas nuevas para OAuth; RefreshTokens / PasswordResetTokens sin cambios.
 
 ## Rol
 - id
@@ -54,6 +57,7 @@
 - horasTrabajadas (≥ 0; se incrementa al cerrar fichaje)
 - usuarioId (opcional, único → Usuarios rol Empleado)
 - activo (soft-delete)
+- **Invariante (RN-16):** si el Usuario deja de ser Empleado, `usuarioId` se pone en null (sin soft-delete del Empleado). No se crea stub Empleado al promover un Usuario a rol Empleado.
 
 ## Fichaje
 - id
@@ -80,6 +84,7 @@
 - visitas (≥ 0; se incrementa al cobro completo del pedido)
 - usuarioId (opcional, único → Usuarios rol Cliente)
 - activo (soft-delete)
+- **Invariante (RN-16):** si el Usuario deja de ser Cliente, `usuarioId = null` y `activo = 0` (sin hard-delete). Democión a Cliente no auto-crea fila Clientes.
 
 ## Producto
 - id
