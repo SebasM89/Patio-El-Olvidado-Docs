@@ -164,7 +164,7 @@ onMounted(load)
     <header class="menu-header">
       <div>
         <h1>Clientes</h1>
-        <p>Registro, historial y fidelización (RF-05 / RN-05)</p>
+        <p>Registro, historial y fidelización</p>
       </div>
       <div class="header-actions">
         <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>

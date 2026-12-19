@@ -243,7 +243,7 @@ onMounted(load)
     <header class="menu-header">
       <div>
         <h1>Empleados</h1>
-        <p>ABM, tarifas, fichaje asistido y liquidaciones (RF-06 / RN-07)</p>
+        <p>Tarifas, fichaje y liquidaciones</p>
       </div>
       <div class="header-actions">
         <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>

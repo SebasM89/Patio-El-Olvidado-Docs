@@ -110,7 +110,7 @@ onMounted(load)
     <header class="menu-header">
       <div>
         <h1>Mis horas</h1>
-        <p>Fichaje propio, saldo y liquidaciones (RF-06 / RN-07)</p>
+        <p>Fichaje propio, saldo y liquidaciones</p>
       </div>
       <div class="header-actions">
         <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>

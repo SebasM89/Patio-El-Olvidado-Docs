@@ -178,7 +178,7 @@ onMounted(load)
     <header class="menu-header">
       <div>
         <h1>Promociones</h1>
-        <p v-if="isAdmin">Avisos con vigencia. No modifican el total del pedido (RN-13).</p>
+        <p v-if="isAdmin">Avisos con vigencia. No modifican el total del pedido.</p>
         <p v-else>Promociones vigentes hoy.</p>
       </div>
       <div class="header-actions">

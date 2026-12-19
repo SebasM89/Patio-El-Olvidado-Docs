@@ -102,7 +102,7 @@ public class PagoService : IPagoService
 
         var caja = await _cajas.GetByIdAsync(pago.CajaId, cancellationToken)
             ?? throw new AppException(
-                "No se encontró la caja del pago para revertir (RN-08).",
+                "No se encontró la caja del pago para revertir.",
                 StatusCodes.Status409Conflict);
 
         RevertirMontoCaja(caja, pago.Metodo, pago.Monto);

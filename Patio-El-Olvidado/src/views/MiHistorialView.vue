@@ -50,7 +50,7 @@ onMounted(load)
     <header class="menu-header">
       <div>
         <h1>Mi historial</h1>
-        <p>Consumos y fidelización (CU09 / RN-05)</p>
+        <p>Consumos y fidelización</p>
       </div>
       <div class="header-actions">
         <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>
@@ -65,7 +65,7 @@ onMounted(load)
         Visitas acumuladas:
         <Tag :value="String(perfil.visitas)" severity="info" />
         <span v-if="perfil.visitas % 5 === 4" class="hint-rn">
-          — ¡Tu próximo pedido completo tiene 10% de descuento (RN-05)!
+          — ¡Tu próximo pedido completo tiene 10% de descuento!
         </span>
       </p>
     </section>

@@ -103,7 +103,7 @@ onMounted(load)
     <header class="menu-header">
       <div>
         <h1>Historia</h1>
-        <p>Texto único del restaurante (RN-14)</p>
+        <p>Texto único del restaurante</p>
       </div>
       <div class="header-actions">
         <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>

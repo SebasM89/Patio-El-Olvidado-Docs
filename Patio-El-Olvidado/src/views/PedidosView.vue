@@ -242,7 +242,7 @@ async function save() {
       ?.status
     const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
     if (status === 409) {
-      error.value = msg ?? 'No se puede modificar el pedido en este estado (RN-04).'
+      error.value = msg ?? 'No se puede modificar el pedido en este estado.'
     } else {
       error.value = msg ?? 'No se pudo guardar el pedido.'
     }
@@ -388,7 +388,7 @@ onMounted(async () => {
     <header class="menu-header">
       <div>
         <h1>Pedidos</h1>
-        <p>Local y para llevar (RF-03 / CU03) · Cobro (RF-04)</p>
+        <p>Local y para llevar · Cobro</p>
       </div>
       <div class="header-actions">
         <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>
@@ -553,7 +553,7 @@ onMounted(async () => {
             placeholder="Sin cliente"
           />
           <p v-if="formDescuentoPreview > 0" class="descuento-preview">
-            RN-05: descuento 10% estimado −{{ money(formDescuentoPreview) }} → total
+            Descuento 10% estimado −{{ money(formDescuentoPreview) }} → total
             {{ money(formTotalPreview) }}
           </p>
         </template>

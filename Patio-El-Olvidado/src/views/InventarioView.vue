@@ -233,7 +233,7 @@ onMounted(load)
     <header class="menu-header">
       <div>
         <h1>Inventario</h1>
-        <p>Stock, movimientos y alertas (RF-08 / RN-09 / RN-10)</p>
+        <p>Stock, movimientos y alertas</p>
       </div>
       <div class="header-actions">
         <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>

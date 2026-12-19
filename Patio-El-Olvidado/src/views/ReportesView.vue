@@ -109,7 +109,7 @@ onMounted(load)
     <header class="menu-header">
       <div>
         <h1>Reportes</h1>
-        <p>Ventas, caja (rango) y nómina (CU11). Fechas en UTC.</p>
+        <p>Ventas, caja y nómina. Fechas en UTC.</p>
       </div>
       <div class="header-actions">
         <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>

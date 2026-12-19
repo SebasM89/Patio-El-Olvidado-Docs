@@ -74,7 +74,7 @@ onMounted(load)
     <header class="menu-header">
       <div>
         <h1>Notificaciones</h1>
-        <p>Avisos de stock en alerta (RN-12)</p>
+        <p>Avisos de stock en alerta</p>
       </div>
       <div class="header-actions">
         <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>

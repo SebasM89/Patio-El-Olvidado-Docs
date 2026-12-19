@@ -98,7 +98,7 @@ public class PedidoService : IPedidoService
         // RN-04: solo se pueden modificar pedidos en EnPreparacion
         if (pedido.Estado != PedidoEstado.EnPreparacion)
             throw new AppException(
-                "Solo se pueden modificar pedidos en estado EnPreparacion (RN-04).",
+                "Solo se pueden modificar pedidos en estado EnPreparacion.",
                 StatusCodes.Status409Conflict);
 
         var cliente = await ResolveClienteActivoAsync(request.ClienteId, cancellationToken);

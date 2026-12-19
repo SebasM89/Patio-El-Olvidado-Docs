@@ -74,8 +74,8 @@ onMounted(async () => {
           <span class="nav-desc">
             {{
               auth.rol === 'Admin'
-                ? 'Consultar y editar la historia del restaurante (RN-14)'
-                : 'Consultar la historia del restaurante (RN-14)'
+                ? 'Consultar y editar la historia del restaurante'
+                : 'Consultar la historia del restaurante'
             }}
           </span>
         </RouterLink>
@@ -88,7 +88,7 @@ onMounted(async () => {
           <span class="nav-desc">
             {{
               auth.rol === 'Admin'
-                ? 'Avisos con vigencia: alta, edición y baja (RN-13)'
+                ? 'Avisos con vigencia: alta, edición y baja'
                 : 'Promociones vigentes hoy'
             }}
           </span>
@@ -119,7 +119,7 @@ onMounted(async () => {
           class="nav-card"
         >
           <span class="nav-title">Caja del día</span>
-          <span class="nav-desc">Totales por método (RN-08)</span>
+          <span class="nav-desc">Totales por método</span>
         </RouterLink>
         <RouterLink
           v-if="auth.rol === 'Admin' || auth.rol === 'Empleado'"
@@ -127,11 +127,11 @@ onMounted(async () => {
           class="nav-card"
         >
           <span class="nav-title">Clientes</span>
-          <span class="nav-desc">Registro, historial y fidelización (RF-05)</span>
+          <span class="nav-desc">Registro, historial y fidelización</span>
         </RouterLink>
         <RouterLink v-if="auth.rol === 'Admin'" to="/empleados" class="nav-card">
           <span class="nav-title">Empleados</span>
-          <span class="nav-desc">ABM, tarifas, fichaje asistido y liquidaciones (RF-06)</span>
+          <span class="nav-desc">Tarifas, fichaje y liquidaciones</span>
         </RouterLink>
         <RouterLink v-if="auth.rol === 'Admin'" to="/usuarios" class="nav-card">
           <span class="nav-title">Usuarios</span>
@@ -146,8 +146,8 @@ onMounted(async () => {
           <span class="nav-desc">
             {{
               auth.rol === 'Admin'
-                ? 'Ítems, movimientos y alertas de stock (RF-08)'
-                : 'Consulta de stock y alertas (RF-08)'
+                ? 'Ítems, movimientos y alertas de stock'
+                : 'Consulta de stock y alertas'
             }}
           </span>
         </RouterLink>
@@ -160,8 +160,8 @@ onMounted(async () => {
           <span class="nav-desc">
             {{
               auth.rol === 'Admin'
-                ? 'Alta, edición y baja lógica del catálogo (RN-11)'
-                : 'Consulta del catálogo de proveedores (RN-11)'
+                ? 'Alta, edición y baja del catálogo'
+                : 'Consulta del catálogo de proveedores'
             }}
           </span>
         </RouterLink>
@@ -178,19 +178,19 @@ onMounted(async () => {
         </RouterLink>
         <RouterLink v-if="auth.rol === 'Admin'" to="/reportes" class="nav-card">
           <span class="nav-title">Reportes</span>
-          <span class="nav-desc">Ventas, caja y nómina por rango (CU11)</span>
+          <span class="nav-desc">Ventas, caja y nómina por rango</span>
         </RouterLink>
         <RouterLink v-if="auth.rol === 'Empleado'" to="/mis-horas" class="nav-card">
           <span class="nav-title">Mis horas</span>
-          <span class="nav-desc">Fichaje propio y saldo de horas (RN-07)</span>
+          <span class="nav-desc">Fichaje propio y saldo de horas</span>
         </RouterLink>
         <RouterLink v-if="auth.rol === 'Cliente'" to="/mi-historial" class="nav-card">
           <span class="nav-title">Mi historial</span>
-          <span class="nav-desc">Consultá tus consumos y visitas (CU09)</span>
+          <span class="nav-desc">Consultá tus consumos y visitas</span>
         </RouterLink>
       </nav>
 
-      <p class="hint">Módulos disponibles según rol (MVP).</p>
+      <p class="hint">Módulos disponibles según tu rol.</p>
     </section>
   </div>
 </template>

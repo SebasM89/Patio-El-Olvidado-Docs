@@ -118,7 +118,7 @@ async function save() {
     const status = (e as { response?: { status?: number; data?: { message?: string } } })?.response
       ?.status
     if (status === 403) {
-      error.value = 'Solo el administrador puede modificar el menú (RN-03).'
+      error.value = 'Solo el administrador puede modificar el menú.'
     } else {
       error.value =
         (e as { response?: { data?: { message?: string } } })?.response?.data?.message ??
@@ -139,7 +139,7 @@ async function remove(p: Producto) {
     const status = (e as { response?: { status?: number } })?.response?.status
     error.value =
       status === 403
-        ? 'Solo el administrador puede modificar el menú (RN-03).'
+        ? 'Solo el administrador puede modificar el menú.'
         : 'No se pudo eliminar el producto.'
   }
 }
@@ -157,7 +157,7 @@ onMounted(load)
     <header class="menu-header">
       <div>
         <h1>Menú</h1>
-        <p>Catálogo de productos (RF-02 / CU02)</p>
+        <p>Catálogo de productos</p>
       </div>
       <div class="header-actions">
         <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>

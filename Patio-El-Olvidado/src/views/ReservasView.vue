@@ -224,7 +224,7 @@ onMounted(async () => {
           {{
             isCliente
               ? 'Elegí mesa, día y horario. Solo ves y cancelás las tuyas.'
-              : 'Agenda del día. Una reserva confirmada no se superpone en la misma mesa (RN-06).'
+              : 'Agenda del día. Una reserva confirmada no se superpone en la misma mesa.'
           }}
         </p>
       </div>

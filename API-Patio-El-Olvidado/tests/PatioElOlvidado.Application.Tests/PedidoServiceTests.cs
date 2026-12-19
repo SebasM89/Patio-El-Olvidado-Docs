@@ -109,7 +109,7 @@ public class PedidoServiceTests
                 rol: RolesSistema.Admin));
 
         Assert.Equal(409, ex.StatusCode);
-        Assert.Contains("RN-04", ex.Message);
+        Assert.Contains("EnPreparacion", ex.Message);
     }
 
     [Fact]

@@ -151,7 +151,7 @@ onMounted(load)
     <header class="menu-header">
       <div>
         <h1>Proveedores</h1>
-        <p>Catálogo para reposición de stock (RN-11)</p>
+        <p>Catálogo para reposición de stock</p>
       </div>
       <div class="header-actions">
         <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>

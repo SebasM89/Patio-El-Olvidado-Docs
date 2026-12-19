@@ -70,7 +70,7 @@ onMounted(load)
     <header class="menu-header">
       <div>
         <h1>Caja del día</h1>
-        <p>Resumen diario (RF-07). Fecha en UTC.</p>
+        <p>Resumen diario. Fecha en UTC.</p>
       </div>
       <div class="header-actions">
         <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>
