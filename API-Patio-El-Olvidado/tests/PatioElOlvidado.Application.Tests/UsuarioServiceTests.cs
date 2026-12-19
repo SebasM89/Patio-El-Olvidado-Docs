@@ -77,6 +77,7 @@ public class UsuarioServiceTests
         Assert.StartsWith("$2", stored.PasswordHash, StringComparison.Ordinal);
         Assert.True(hasher.Verify(plain, stored.PasswordHash));
         Assert.DoesNotContain(stored.PasswordHash, json, StringComparison.Ordinal);
+        Assert.Equal(0, stored.IntentosFallidos);
     }
 
     [Fact]

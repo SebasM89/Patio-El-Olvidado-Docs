@@ -32,7 +32,7 @@ public static class DbSeeder
         // EnsureCreated no altera BD ya existente: crear Productos / Pedidos si faltan
         if (db.Database.IsSqlServer())
         {
-            // Usuarios ya existe: checks, índices y columnas Google auth. No recrear UX_Usuarios_Email.
+            // Usuarios ya existe: checks, índices, default IntentosFallidos y columnas Google auth. No recrear UX_Usuarios_Email.
             await db.Database.ExecuteSqlRawAsync("""
                 IF OBJECT_ID(N'dbo.Usuarios', N'U') IS NOT NULL
                 BEGIN
@@ -105,6 +105,29 @@ public static class DbSeeder
                             CREATE UNIQUE INDEX [UX_Usuarios_GoogleSub]
                                 ON [dbo].[Usuarios]([GoogleSub]) WHERE [GoogleSub] IS NOT NULL;
                         ');
+
+                    -- EnsureCreated / BD previa: IntentosFallidos NOT NULL sin DEFAULT.
+                    -- EF omite 0 (CLR default) si HasDefaultValue; sin DEFAULT el INSERT manda NULL.
+                    IF COL_LENGTH(N'dbo.Usuarios', N'IntentosFallidos') IS NOT NULL
+                    BEGIN
+                        UPDATE [dbo].[Usuarios]
+                        SET [IntentosFallidos] = 0
+                        WHERE [IntentosFallidos] IS NULL;
+
+                        IF NOT EXISTS (
+                            SELECT 1
+                            FROM sys.default_constraints dc
+                            INNER JOIN sys.columns c
+                                ON c.object_id = dc.parent_object_id
+                               AND c.column_id = dc.parent_column_id
+                            WHERE dc.parent_object_id = OBJECT_ID(N'dbo.Usuarios')
+                              AND c.name = N'IntentosFallidos')
+                           AND NOT EXISTS (
+                                SELECT 1 FROM sys.default_constraints
+                                WHERE name = N'DF_Usuarios_Intentos')
+                            ALTER TABLE [dbo].[Usuarios]
+                                ADD CONSTRAINT [DF_Usuarios_Intentos] DEFAULT (0) FOR [IntentosFallidos];
+                    END
                 END
                 """);
 

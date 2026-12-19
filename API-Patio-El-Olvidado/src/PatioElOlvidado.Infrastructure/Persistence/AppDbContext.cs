@@ -82,9 +82,10 @@ public class AppDbContext : DbContext
                 .IsRequired()
                 .HasDefaultValue("Activo");
             entity.Property(x => x.UltimoAcceso).HasColumnType("datetime2");
+            // Sin HasDefaultValue: EF trata 0 como CLR default y omite la columna en el INSERT.
+            // Si la base no tiene DEFAULT, entra NULL y falla. El DBA mantiene el DEFAULT en SQL.
             entity.Property(x => x.IntentosFallidos)
-                .IsRequired()
-                .HasDefaultValue(0);
+                .IsRequired();
             entity.Property(x => x.BloqueadoHasta).HasColumnType("datetime2");
             entity.HasIndex(x => x.RolId).HasDatabaseName("IX_Usuarios_RolId");
             entity.HasIndex(x => x.Estado).HasDatabaseName("IX_Usuarios_Estado");

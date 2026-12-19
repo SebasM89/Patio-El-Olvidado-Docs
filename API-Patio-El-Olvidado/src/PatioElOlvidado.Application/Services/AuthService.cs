@@ -258,7 +258,8 @@ public class AuthService : IAuthService
             AuthProvider = AuthProvider.Google,
             RolId = rolCliente.Id,
             Rol = rolCliente,
-            Estado = UsuarioEstado.Activo
+            Estado = UsuarioEstado.Activo,
+            IntentosFallidos = 0
         };
 
         await _usuarios.AddAsync(usuario, cancellationToken);

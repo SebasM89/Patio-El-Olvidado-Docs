@@ -194,6 +194,7 @@ public class AuthServiceTests
         Assert.Equal(AuthProvider.Google, usuario.AuthProvider);
         Assert.Equal("sub-new-1", usuario.GoogleSub);
         Assert.Null(usuario.PasswordHash);
+        Assert.Equal(0, usuario.IntentosFallidos);
         var cliente = db.Clientes.Single(c => c.UsuarioId == usuario.Id);
         Assert.Equal("N/A", cliente.Telefono);
         Assert.Equal("nuevo@gmail.com", cliente.Email);
