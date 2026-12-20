@@ -80,19 +80,24 @@ const router = createRouter({
     {
       path: '/clientes',
       name: 'clientes',
-      component: () => import('../views/ClientesView.vue'),
+      redirect: () => {
+        const auth = useAuthStore()
+        if (auth.rol === 'Admin') return { path: '/usuarios', query: { seccion: 'clientes' } }
+        return '/dashboard'
+      },
       meta: {
         requiresAuth: true,
-        roles: ['Admin', 'Empleado'],
       },
     },
     {
       path: '/empleados',
       name: 'empleados',
-      component: () => import('../views/EmpleadosView.vue'),
+      redirect: () => {
+        const auth = useAuthStore()
+        return auth.rol === 'Admin' ? '/usuarios' : '/dashboard'
+      },
       meta: {
         requiresAuth: true,
-        roles: ['Admin'],
       },
     },
     {
@@ -116,10 +121,14 @@ const router = createRouter({
     {
       path: '/proveedores',
       name: 'proveedores',
-      component: () => import('../views/ProveedoresView.vue'),
+      redirect: () => {
+        const auth = useAuthStore()
+        if (auth.rol === 'Admin') return { path: '/usuarios', query: { seccion: 'proveedores' } }
+        if (auth.rol === 'Empleado') return '/inventario'
+        return '/dashboard'
+      },
       meta: {
         requiresAuth: true,
-        roles: ['Admin', 'Empleado'],
       },
     },
     {

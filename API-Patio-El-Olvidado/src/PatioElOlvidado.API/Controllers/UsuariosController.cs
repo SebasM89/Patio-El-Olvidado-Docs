@@ -15,17 +15,20 @@ namespace PatioElOlvidado.API.Controllers;
 public class UsuariosController : ControllerBase
 {
     private readonly IUsuarioService _usuarioService;
+    private readonly IUsuarioResumenService _usuarioResumenService;
     private readonly IValidator<CreateUsuarioRequest> _createValidator;
     private readonly IValidator<UpdateUsuarioRequest> _updateValidator;
     private readonly IValidator<CambiarEstadoUsuarioRequest> _estadoValidator;
 
     public UsuariosController(
         IUsuarioService usuarioService,
+        IUsuarioResumenService usuarioResumenService,
         IValidator<CreateUsuarioRequest> createValidator,
         IValidator<UpdateUsuarioRequest> updateValidator,
         IValidator<CambiarEstadoUsuarioRequest> estadoValidator)
     {
         _usuarioService = usuarioService;
+        _usuarioResumenService = usuarioResumenService;
         _createValidator = createValidator;
         _updateValidator = updateValidator;
         _estadoValidator = estadoValidator;
@@ -58,6 +61,19 @@ public class UsuariosController : ControllerBase
         if (usuario is null)
             return NotFound(new { message = "Usuario no encontrado." });
         return Ok(usuario);
+    }
+
+    [HttpGet("{id:int}/resumen")]
+    [Authorize(Roles = RolesSistema.Admin)]
+    [ProducesResponseType(typeof(UsuarioResumenDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<UsuarioResumenDto>> GetResumen(int id, CancellationToken cancellationToken)
+    {
+        var resumen = await _usuarioResumenService.GetByUsuarioIdAsync(id, cancellationToken);
+        if (resumen is null)
+            return NotFound(new { message = "Usuario no encontrado." });
+        return Ok(resumen);
     }
 
     [HttpPost]

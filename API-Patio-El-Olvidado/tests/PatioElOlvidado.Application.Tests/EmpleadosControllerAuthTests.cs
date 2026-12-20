@@ -20,11 +20,11 @@ public class EmpleadosControllerAuthTests
 
     [Theory]
     [InlineData(nameof(EmpleadosController.List))]
-    [InlineData(nameof(EmpleadosController.Create))]
     [InlineData(nameof(EmpleadosController.Update))]
     [InlineData(nameof(EmpleadosController.Delete))]
     [InlineData(nameof(EmpleadosController.Entrada))]
     [InlineData(nameof(EmpleadosController.Salida))]
+    [InlineData(nameof(EmpleadosController.CargarHorasManual))]
     [InlineData(nameof(EmpleadosController.GenerarLiquidacion))]
     public void AdminOnlyEndpoints_RequireAdmin(string methodName)
     {
@@ -53,6 +53,17 @@ public class EmpleadosControllerAuthTests
 
         var authorize = method.GetCustomAttributes<AuthorizeAttribute>(inherit: false).ToList();
         Assert.Contains(authorize, a => a.Roles == RolesSistema.Empleado);
+    }
+
+    [Fact]
+    public void Create_NoEstaDisponible()
+    {
+        Assert.Null(typeof(EmpleadosController).GetMethod("Create"));
+        Assert.DoesNotContain(
+            typeof(EmpleadosController).GetMethods(),
+            m => m.GetCustomAttributes(typeof(HttpPostAttribute), inherit: false)
+                .Cast<HttpPostAttribute>()
+                .Any(a => string.IsNullOrEmpty(a.Template)));
     }
 
     [Fact]

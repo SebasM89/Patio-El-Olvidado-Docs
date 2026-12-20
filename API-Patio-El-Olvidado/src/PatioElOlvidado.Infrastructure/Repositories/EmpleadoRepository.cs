@@ -13,16 +13,16 @@ public class EmpleadoRepository : IEmpleadoRepository
     public EmpleadoRepository(AppDbContext db) => _db = db;
 
     public Task<Empleado?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
-        => _db.Empleados.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+        => _db.Empleados.Include(e => e.Puesto).FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
 
     public Task<Empleado?> GetByUsuarioIdAsync(int usuarioId, CancellationToken cancellationToken = default)
-        => _db.Empleados.FirstOrDefaultAsync(e => e.UsuarioId == usuarioId, cancellationToken);
+        => _db.Empleados.Include(e => e.Puesto).FirstOrDefaultAsync(e => e.UsuarioId == usuarioId, cancellationToken);
 
     public async Task<IReadOnlyList<Empleado>> SearchAsync(
         EmpleadoFilterQuery filter,
         CancellationToken cancellationToken = default)
     {
-        var query = _db.Empleados.AsQueryable();
+        var query = _db.Empleados.Include(e => e.Puesto).AsQueryable();
 
         if (filter.Activo.HasValue)
             query = query.Where(e => e.Activo == filter.Activo.Value);
@@ -32,7 +32,7 @@ public class EmpleadoRepository : IEmpleadoRepository
             var q = filter.Q.Trim();
             query = query.Where(e =>
                 e.Nombre.Contains(q) ||
-                (e.Puesto != null && e.Puesto.Contains(q)) ||
+                (e.Puesto != null && e.Puesto.Nombre.Contains(q)) ||
                 (e.Telefono != null && e.Telefono.Contains(q)));
         }
 

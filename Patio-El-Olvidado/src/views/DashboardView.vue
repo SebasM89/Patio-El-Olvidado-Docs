@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
-import { notificacionService } from '../services/notificacionService'
+import { useNotificacionesStore } from '../stores/notificaciones'
 import Button from 'primevue/button'
 
 const auth = useAuthStore()
+const avisos = useNotificacionesStore()
 const router = useRouter()
 const esStaff = computed(() => auth.rol === 'Admin' || auth.rol === 'Empleado')
-const noLeidas = ref<number | null>(null)
+const esAdmin = computed(() => auth.rol === 'Admin')
+const noLeidas = computed(() => (avisos.listo ? avisos.noLeidas : null))
 
 const rolLabel = computed(() => auth.rol ?? 'Sin rol')
 const welcome = computed(() => {
@@ -29,24 +31,100 @@ const conteoTexto = computed(() => {
   return `Avisos de stock en alerta. Sin leer: ${noLeidas.value}`
 })
 
+const gruposAdmin = computed(() => [
+  {
+    id: 'admin',
+    titulo: 'Administración',
+    descripcion: 'Cuentas, personal y comunicación',
+    items: [
+      {
+        to: '/usuarios',
+        titulo: 'Usuarios',
+        desc: 'Cuentas, personal, proveedores, horas y liquidaciones',
+      },
+      {
+        to: '/promociones',
+        titulo: 'Promociones',
+        desc: 'Avisos con vigencia: alta, edición y baja',
+      },
+      {
+        to: '/historia',
+        titulo: 'Historia',
+        desc: 'Consultar y editar la historia del restaurante',
+      },
+    ],
+  },
+  {
+    id: 'stock',
+    titulo: 'Abastecimiento',
+    descripcion: 'Stock y alertas',
+    items: [
+      {
+        to: '/inventario',
+        titulo: 'Inventario',
+        desc: 'Ítems, movimientos, proveedor habitual y alertas',
+      },
+      {
+        to: '/notificaciones',
+        titulo: 'Notificaciones',
+        desc: conteoTexto.value,
+        badge: noLeidas.value,
+      },
+    ],
+  },
+  {
+    id: 'caja',
+    titulo: 'Caja y reportes',
+    descripcion: 'Cobros del día y consultas por rango',
+    items: [
+      {
+        to: '/caja',
+        titulo: 'Caja del día',
+        desc: 'Totales por método',
+      },
+      {
+        to: '/reportes',
+        titulo: 'Reportes',
+        desc: 'Ventas, caja y nómina por rango',
+      },
+    ],
+  },
+  {
+    id: 'salon',
+    titulo: 'Salón',
+    descripcion: 'Pedidos, mesas y carta',
+    items: [
+      {
+        to: '/pedidos',
+        titulo: 'Pedidos',
+        desc: 'Gestionar pedidos local / para llevar y cobrar',
+      },
+      {
+        to: '/reservas',
+        titulo: 'Reservas',
+        desc: 'Agenda del día, alta, cancelación y cierre',
+      },
+      {
+        to: '/menu',
+        titulo: 'Gestión de menú',
+        desc: 'Ver catálogo y administrar productos',
+      },
+    ],
+  },
+])
+
 async function onLogout() {
   await auth.logout()
   await router.push('/login')
 }
 
-onMounted(async () => {
-  if (!esStaff.value) return
-  try {
-    const { data } = await notificacionService.conteo()
-    noLeidas.value = data.cantidad
-  } catch {
-    noLeidas.value = null
-  }
+onMounted(() => {
+  if (esStaff.value) void avisos.refresh()
 })
 </script>
 
 <template>
-  <div class="dashboard">
+  <div class="dashboard" :class="{ 'dashboard-admin': esAdmin }">
     <header class="dashboard-header">
       <div>
         <h1>Patio El Olvidado</h1>
@@ -60,38 +138,45 @@ onMounted(async () => {
       <p><strong>Email:</strong> {{ auth.usuario?.email }}</p>
       <p><strong>Rol:</strong> {{ rolLabel }}</p>
 
-      <nav class="dashboard-nav">
+      <div v-if="esAdmin" class="dashboard-groups">
+        <section v-for="grupo in gruposAdmin" :key="grupo.id" class="dashboard-group">
+          <header class="dashboard-group-header">
+            <h2>{{ grupo.titulo }}</h2>
+            <p>{{ grupo.descripcion }}</p>
+          </header>
+          <nav class="dashboard-nav dashboard-nav-group">
+            <RouterLink
+              v-for="item in grupo.items"
+              :key="item.to"
+              :to="item.to"
+              class="nav-card"
+            >
+              <span class="nav-title">
+                {{ item.titulo }}
+                <span v-if="item.badge" class="nav-badge">{{ item.badge }}</span>
+              </span>
+              <span class="nav-desc">{{ item.desc }}</span>
+            </RouterLink>
+          </nav>
+        </section>
+      </div>
+
+      <nav v-else class="dashboard-nav">
         <RouterLink to="/menu" class="nav-card">
           <span class="nav-title">Gestión de menú</span>
-          <span class="nav-desc">Ver catálogo{{ auth.rol === 'Admin' ? ' y administrar productos' : '' }}</span>
+          <span class="nav-desc">Ver catálogo</span>
         </RouterLink>
         <RouterLink
-          v-if="auth.rol === 'Admin' || auth.rol === 'Empleado' || auth.rol === 'Cliente'"
+          v-if="auth.rol === 'Empleado' || auth.rol === 'Cliente'"
           to="/historia"
           class="nav-card"
         >
           <span class="nav-title">Historia</span>
-          <span class="nav-desc">
-            {{
-              auth.rol === 'Admin'
-                ? 'Consultar y editar la historia del restaurante'
-                : 'Consultar la historia del restaurante'
-            }}
-          </span>
+          <span class="nav-desc">Consultar la historia del restaurante</span>
         </RouterLink>
-        <RouterLink
-          v-if="auth.rol === 'Admin' || auth.rol === 'Cliente'"
-          to="/promociones"
-          class="nav-card"
-        >
+        <RouterLink v-if="auth.rol === 'Cliente'" to="/promociones" class="nav-card">
           <span class="nav-title">Promociones</span>
-          <span class="nav-desc">
-            {{
-              auth.rol === 'Admin'
-                ? 'Avisos con vigencia: alta, edición y baja'
-                : 'Promociones vigentes hoy'
-            }}
-          </span>
+          <span class="nav-desc">Promociones vigentes hoy</span>
         </RouterLink>
         <RouterLink to="/pedidos" class="nav-card">
           <span class="nav-title">Pedidos</span>
@@ -113,72 +198,20 @@ onMounted(async () => {
             }}
           </span>
         </RouterLink>
-        <RouterLink
-          v-if="auth.rol === 'Admin' || auth.rol === 'Empleado'"
-          to="/caja"
-          class="nav-card"
-        >
+        <RouterLink v-if="auth.rol === 'Empleado'" to="/caja" class="nav-card">
           <span class="nav-title">Caja del día</span>
           <span class="nav-desc">Totales por método</span>
         </RouterLink>
-        <RouterLink
-          v-if="auth.rol === 'Admin' || auth.rol === 'Empleado'"
-          to="/clientes"
-          class="nav-card"
-        >
-          <span class="nav-title">Clientes</span>
-          <span class="nav-desc">Registro, historial y fidelización</span>
-        </RouterLink>
-        <RouterLink v-if="auth.rol === 'Admin'" to="/empleados" class="nav-card">
-          <span class="nav-title">Empleados</span>
-          <span class="nav-desc">Tarifas, fichaje y liquidaciones</span>
-        </RouterLink>
-        <RouterLink v-if="auth.rol === 'Admin'" to="/usuarios" class="nav-card">
-          <span class="nav-title">Usuarios</span>
-          <span class="nav-desc">Cuentas, roles y estado (solo administrador)</span>
-        </RouterLink>
-        <RouterLink
-          v-if="auth.rol === 'Admin' || auth.rol === 'Empleado'"
-          to="/inventario"
-          class="nav-card"
-        >
+        <RouterLink v-if="auth.rol === 'Empleado'" to="/inventario" class="nav-card">
           <span class="nav-title">Inventario</span>
-          <span class="nav-desc">
-            {{
-              auth.rol === 'Admin'
-                ? 'Ítems, movimientos y alertas de stock'
-                : 'Consulta de stock y alertas'
-            }}
-          </span>
+          <span class="nav-desc">Consulta de stock, proveedor y alertas</span>
         </RouterLink>
-        <RouterLink
-          v-if="auth.rol === 'Admin' || auth.rol === 'Empleado'"
-          to="/proveedores"
-          class="nav-card"
-        >
-          <span class="nav-title">Proveedores</span>
-          <span class="nav-desc">
-            {{
-              auth.rol === 'Admin'
-                ? 'Alta, edición y baja del catálogo'
-                : 'Consulta del catálogo de proveedores'
-            }}
-          </span>
-        </RouterLink>
-        <RouterLink
-          v-if="esStaff"
-          to="/notificaciones"
-          class="nav-card"
-        >
+        <RouterLink v-if="esStaff" to="/notificaciones" class="nav-card">
           <span class="nav-title">
             Notificaciones
             <span v-if="noLeidas" class="nav-badge">{{ noLeidas }}</span>
           </span>
           <span class="nav-desc">{{ conteoTexto }}</span>
-        </RouterLink>
-        <RouterLink v-if="auth.rol === 'Admin'" to="/reportes" class="nav-card">
-          <span class="nav-title">Reportes</span>
-          <span class="nav-desc">Ventas, caja y nómina por rango</span>
         </RouterLink>
         <RouterLink v-if="auth.rol === 'Empleado'" to="/mis-horas" class="nav-card">
           <span class="nav-title">Mis horas</span>

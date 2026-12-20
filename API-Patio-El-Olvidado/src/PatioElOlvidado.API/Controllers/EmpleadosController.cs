@@ -17,20 +17,20 @@ namespace PatioElOlvidado.API.Controllers;
 public class EmpleadosController : ControllerBase
 {
     private readonly IEmpleadoService _empleadoService;
-    private readonly IValidator<CreateEmpleadoRequest> _createValidator;
     private readonly IValidator<UpdateEmpleadoRequest> _updateValidator;
     private readonly IValidator<CreateLiquidacionRequest> _liquidacionValidator;
+    private readonly IValidator<CargarHorasManualRequest> _cargaManualValidator;
 
     public EmpleadosController(
         IEmpleadoService empleadoService,
-        IValidator<CreateEmpleadoRequest> createValidator,
         IValidator<UpdateEmpleadoRequest> updateValidator,
-        IValidator<CreateLiquidacionRequest> liquidacionValidator)
+        IValidator<CreateLiquidacionRequest> liquidacionValidator,
+        IValidator<CargarHorasManualRequest> cargaManualValidator)
     {
         _empleadoService = empleadoService;
-        _createValidator = createValidator;
         _updateValidator = updateValidator;
         _liquidacionValidator = liquidacionValidator;
+        _cargaManualValidator = cargaManualValidator;
     }
 
     [HttpGet]
@@ -44,19 +44,6 @@ public class EmpleadosController : ControllerBase
         var filter = new EmpleadoFilterQuery { Q = q, Activo = activo };
         var result = await _empleadoService.ListAsync(filter, cancellationToken);
         return Ok(result);
-    }
-
-    [HttpPost]
-    [Authorize(Roles = RolesSistema.Admin)]
-    [ProducesResponseType(typeof(EmpleadoDto), StatusCodes.Status201Created)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<ActionResult<EmpleadoDto>> Create(
-        [FromBody] CreateEmpleadoRequest request,
-        CancellationToken cancellationToken)
-    {
-        await _createValidator.ValidateAndThrowAsync(request, cancellationToken);
-        var created = await _empleadoService.CreateAsync(request, cancellationToken);
-        return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
 
     [HttpGet("me")]
@@ -195,6 +182,23 @@ public class EmpleadosController : ControllerBase
     {
         var result = await _empleadoService.RegistrarSalidaAsync(id, cancellationToken);
         return Ok(result);
+    }
+
+    /// <summary>Carga manual de horas (fecha + cantidad). Solo Admin. Inactivo permitido.</summary>
+    [HttpPost("{id:int}/fichajes/manual")]
+    [Authorize(Roles = RolesSistema.Admin)]
+    [ProducesResponseType(typeof(FichajeDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<FichajeDto>> CargarHorasManual(
+        int id,
+        [FromBody] CargarHorasManualRequest request,
+        CancellationToken cancellationToken)
+    {
+        await _cargaManualValidator.ValidateAndThrowAsync(request, cancellationToken);
+        var created = await _empleadoService.CargarHorasManualAsync(id, request, cancellationToken);
+        return CreatedAtAction(nameof(GetFichajes), new { id }, created);
     }
 
     [HttpGet("{id:int}/liquidacion/preview")]

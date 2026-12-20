@@ -7,22 +7,25 @@ using PatioElOlvidado.Domain.Enums;
 
 namespace PatioElOlvidado.API.Controllers;
 
-/// <summary>RN-11: Admin gestiona el catálogo. Empleado consulta. Cliente queda fuera (403).</summary>
+/// <summary>RN-11: solo Admin consulta y muta el catálogo. Empleado ve el nombre en Inventario. Cliente queda fuera (403).</summary>
 [ApiController]
 [Route("api/proveedores")]
-[Authorize(Roles = $"{RolesSistema.Admin},{RolesSistema.Empleado}")]
+[Authorize(Roles = RolesSistema.Admin)]
 public class ProveedoresController : ControllerBase
 {
     private readonly IProveedorService _proveedores;
+    private readonly IProveedorFichaService _ficha;
     private readonly IValidator<CreateProveedorRequest> _createValidator;
     private readonly IValidator<UpdateProveedorRequest> _updateValidator;
 
     public ProveedoresController(
         IProveedorService proveedores,
+        IProveedorFichaService ficha,
         IValidator<CreateProveedorRequest> createValidator,
         IValidator<UpdateProveedorRequest> updateValidator)
     {
         _proveedores = proveedores;
+        _ficha = ficha;
         _createValidator = createValidator;
         _updateValidator = updateValidator;
     }
@@ -51,6 +54,18 @@ public class ProveedoresController : ControllerBase
         if (proveedor is null)
             return NotFound(new { message = "Proveedor no encontrado." });
         return Ok(proveedor);
+    }
+
+    [HttpGet("{id:int}/ficha")]
+    [ProducesResponseType(typeof(ProveedorFichaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<ProveedorFichaDto>> GetFicha(int id, CancellationToken cancellationToken)
+    {
+        var ficha = await _ficha.GetByIdAsync(id, cancellationToken);
+        if (ficha is null)
+            return NotFound(new { message = "Proveedor no encontrado." });
+        return Ok(ficha);
     }
 
     [HttpPost]

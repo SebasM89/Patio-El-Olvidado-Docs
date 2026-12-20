@@ -4,6 +4,8 @@ public class EmpleadoDto
 {
     public int Id { get; set; }
     public string Nombre { get; set; } = string.Empty;
+    public int? PuestoId { get; set; }
+    /// <summary>Nombre del puesto de catálogo.</summary>
     public string? Puesto { get; set; }
     public string? Telefono { get; set; }
     public decimal TarifaHora { get; set; }

@@ -37,12 +37,13 @@ Tras el primer login Google el usuario queda como Cliente con ficha `Clientes`. 
 ### Decisión
 1. **D1:** `AuthService` / Google nunca modifica `RolId` hacia arriba; solo Usuarios (Admin) promociona.
 2. **D3:** Al salir de Cliente → Admin|Empleado: misma transacción `Clientes.UsuarioId = null` y `Activo = 0` (no hard-delete).
-3. **D4:** Promoción a Empleado no crea stub en `Empleados` (alta en módulo Empleados).
-4. **D5:** Al salir de Empleado: `Empleados.UsuarioId = null`; no soft-delete del Empleado.
+3. **D4:** Al crear Usuario rol Empleado o promover a Empleado, si la cuenta no tiene ficha la misma transacción crea la ficha vinculada o vincula una ficha existente sin usuario. `PuestoId` de catálogo y `TarifaHora` > 0 son obligatorios. Si ya tiene ficha, se reutiliza. El módulo Empleados no crea fichas.
+4. **D5:** Al cambiar de rol, la ficha de empleado sigue vinculada: `Empleados.UsuarioId` no se pone en null; no soft-delete del Empleado. `Empleados.UsuarioId` puede referenciar cualquier rol.
 5. **D7:** Democión a Cliente: solo `RolId`; no auto-crear `Clientes`.
 6. **D8:** Conservar bloqueo del último Admin activo.
 7. **D10:** Cambio de rol revoca refresh tokens del usuario (como desactivación).
 
 ### Consecuencias
-- `UsuarioService.UpdateAsync` desvincula fichas y revoca tokens en el mismo `SaveChanges`.
-- Invariante docs/07: `Clientes.UsuarioId` solo hacia Usuarios rol Cliente; `Empleados.UsuarioId` solo hacia rol Empleado.
+- `UsuarioService.CreateAsync` / `UpdateAsync` crean o vinculan la ficha Empleado, desvinculan la ficha Cliente al salir de Cliente (D3) y revocan tokens en el mismo `SaveChanges`. El cambio de rol no desvincula Empleados.
+- Invariante docs/07: `Clientes.UsuarioId` solo hacia Usuarios rol Cliente; `Empleados.UsuarioId` puede apuntar a cualquier rol y se conserva al cambiar de rol.
+- `/mis-horas` y `/api/empleados/me*` siguen solo para rol Empleado.

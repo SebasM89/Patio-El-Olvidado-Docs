@@ -1,17 +1,17 @@
 # Módulos
 
 1. Autenticación
-2. Usuarios
+2. Usuarios (alta de cuentas; si el rol es Empleado, la misma operación crea o vincula la ficha; Ficha como único punto de edición de cuenta, personal y proveedor; Ficha de personal con edición, fichaje, horas y liquidación; Ficha de proveedor con lista de productos asociados por nombre; fichas sin cuenta; resumen de actividad para Admin y Cliente dentro de la Ficha; catálogo de proveedores; visitas e historial de cuentas Cliente con ficha vinculada)
 3. Menú
 4. Pedidos
 5. Pagos
-6. Clientes
-7. Empleados
+6. Clientes (API `/api/clientes` para pedidos, reservas e historial; la gestión Admin de cuentas Cliente, visitas e historial vive en Usuarios. `/clientes` redirige. El Empleado no gestiona clientes en UI)
+7. Empleados (API `/api/empleados` y `/mis-horas`; la gestión Admin vive en Usuarios. Sin alta de fichas. Puesto = catálogo `GET /api/puestos`. `/empleados` redirige a `/usuarios`)
 8. Caja
 9. Reportes
 10. Reservas
-11. Inventario
-12. Proveedores
-13. Notificaciones
+11. Inventario (ítems, movimientos, alertas, proveedor habitual, filtro de unidad y filtro de proveedor; el Empleado consulta el nombre)
+12. Proveedores (API `/api/proveedores` solo Admin, incluida la ficha `/ficha`; la gestión vive en Usuarios. `/proveedores` redirige)
+13. Notificaciones (búsqueda en tiempo real; marcar leída o no leída; campana global con conteo)
 14. Promociones
 15. Historia del restaurante (RF-11 / RN-14)

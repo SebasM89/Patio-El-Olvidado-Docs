@@ -6,13 +6,19 @@ using PatioElOlvidado.Domain.Enums;
 
 namespace PatioElOlvidado.Application.Services;
 
-/// <summary>Módulo Usuarios — CRUD de cuentas, solo Admin. No crea fichas Cliente/Empleado.</summary>
+/// <summary>
+/// Módulo Usuarios — CRUD de cuentas, solo Admin.
+/// Alta o promoción a Empleado crea o vincula la ficha en la misma transacción (RN-16).
+/// El cambio de rol no desvincula Empleados.UsuarioId.
+/// Si hay ficha ligada, Empleados.Nombre queda igual a Usuarios.Nombre.
+/// </summary>
 public class UsuarioService : IUsuarioService
 {
     private readonly IUsuarioRepository _usuarios;
     private readonly IRolRepository _roles;
     private readonly IClienteRepository _clientes;
     private readonly IEmpleadoRepository _empleados;
+    private readonly IPuestoRepository _puestos;
     private readonly IRefreshTokenRepository _refreshTokens;
     private readonly IPasswordHasher _passwordHasher;
     private readonly IUnitOfWork _unitOfWork;
@@ -22,6 +28,7 @@ public class UsuarioService : IUsuarioService
         IRolRepository roles,
         IClienteRepository clientes,
         IEmpleadoRepository empleados,
+        IPuestoRepository puestos,
         IRefreshTokenRepository refreshTokens,
         IPasswordHasher passwordHasher,
         IUnitOfWork unitOfWork)
@@ -30,6 +37,7 @@ public class UsuarioService : IUsuarioService
         _roles = roles;
         _clientes = clientes;
         _empleados = empleados;
+        _puestos = puestos;
         _refreshTokens = refreshTokens;
         _passwordHasher = passwordHasher;
         _unitOfWork = unitOfWork;
@@ -40,13 +48,13 @@ public class UsuarioService : IUsuarioService
         CancellationToken cancellationToken = default)
     {
         var items = await _usuarios.SearchAsync(filter, cancellationToken);
-        return items.Select(Map).ToList();
+        return await MapManyAsync(items, cancellationToken);
     }
 
     public async Task<UsuarioDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
     {
         var usuario = await _usuarios.GetByIdAsync(id, cancellationToken);
-        return usuario is null ? null : Map(usuario);
+        return usuario is null ? null : await MapAsync(usuario, cancellationToken);
     }
 
     public async Task<IReadOnlyList<RolCatalogoDto>> ListRolesAsync(CancellationToken cancellationToken = default)
@@ -68,6 +76,22 @@ public class UsuarioService : IUsuarioService
         var rol = await _roles.GetByIdAsync(request.RolId, cancellationToken)
             ?? throw new AppException("Rol no encontrado.", StatusCodes.Status400BadRequest);
 
+        var esEmpleado = IsEmpleado(rol.Nombre);
+        FichaEmpleadoDatos? fichaDatos = null;
+        if (esEmpleado)
+        {
+            fichaDatos = await RequireFichaDatosAsync(
+                request.PuestoId,
+                request.TarifaHora,
+                request.Telefono,
+                request.EmpleadoId,
+                cancellationToken);
+        }
+        else
+        {
+            EnsureSinDatosFicha(request.PuestoId, request.TarifaHora, request.Telefono, request.EmpleadoId);
+        }
+
         var usuario = new Usuario
         {
             Nombre = request.Nombre.Trim(),
@@ -80,8 +104,12 @@ public class UsuarioService : IUsuarioService
         };
 
         await _usuarios.AddAsync(usuario, cancellationToken);
+
+        if (fichaDatos is not null)
+            await VincularOCrearFichaAsync(usuario, fichaDatos, cancellationToken);
+
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return Map(usuario);
+        return await MapAsync(usuario, cancellationToken);
     }
 
     public async Task<UsuarioDto> UpdateAsync(
@@ -102,6 +130,32 @@ public class UsuarioService : IUsuarioService
         var rol = await _roles.GetByIdAsync(request.RolId, cancellationToken)
             ?? throw new AppException("Rol no encontrado.", StatusCodes.Status400BadRequest);
 
+        var destinoEmpleado = IsEmpleado(rol.Nombre);
+        var fichaVinculada = await _empleados.GetByUsuarioIdAsync(usuario.Id, cancellationToken);
+        var necesitaDatosFicha = destinoEmpleado && fichaVinculada is null;
+
+        FichaEmpleadoDatos? fichaDatos = null;
+        if (necesitaDatosFicha)
+        {
+            fichaDatos = await RequireFichaDatosAsync(
+                request.PuestoId,
+                request.TarifaHora,
+                request.Telefono,
+                request.EmpleadoId,
+                cancellationToken);
+        }
+        else if (destinoEmpleado && fichaVinculada is not null)
+        {
+            if (request.EmpleadoId.HasValue && request.EmpleadoId.Value != fichaVinculada.Id)
+                throw new AppException(
+                    "Ese usuario ya está vinculado a otro empleado.",
+                    StatusCodes.Status409Conflict);
+        }
+        else
+        {
+            EnsureSinDatosFicha(request.PuestoId, request.TarifaHora, request.Telefono, request.EmpleadoId);
+        }
+
         if (rol.Id != usuario.RolId)
             await ApplyRolChangeAsync(usuario, rol, cancellationToken);
 
@@ -112,9 +166,18 @@ public class UsuarioService : IUsuarioService
         if (!string.IsNullOrWhiteSpace(request.Password))
             usuario.PasswordHash = _passwordHasher.Hash(request.Password);
 
+        if (fichaVinculada is not null)
+        {
+            fichaVinculada.Nombre = usuario.Nombre;
+            await _empleados.UpdateAsync(fichaVinculada, cancellationToken);
+        }
+
+        if (fichaDatos is not null)
+            await VincularOCrearFichaAsync(usuario, fichaDatos, cancellationToken);
+
         await _usuarios.UpdateAsync(usuario, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return Map(usuario);
+        return await MapAsync(usuario, cancellationToken);
     }
 
     public async Task<UsuarioDto> CambiarEstadoAsync(
@@ -153,12 +216,13 @@ public class UsuarioService : IUsuarioService
 
         await _usuarios.UpdateAsync(usuario, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return Map(usuario);
+        return await MapAsync(usuario, cancellationToken);
     }
 
     /// <summary>
-    /// Promoción/democión de rol (Admin). Desvincula fichas según D3/D5, conserva último Admin (D8)
-    /// y revoca refresh tokens (D10). No crea stubs Empleado (D4) ni Cliente (D7).
+    /// Promoción/democión de rol (Admin). Desvincula ficha Cliente (D3), conserva último Admin (D8)
+    /// y revoca refresh tokens (D10). La ficha Empleado permanece vinculada (D5).
+    /// Si el destino es Empleado y no hay ficha, se crea o vincula aparte, en la misma TX.
     /// </summary>
     private async Task ApplyRolChangeAsync(
         Usuario usuario,
@@ -188,19 +252,122 @@ public class UsuarioService : IUsuarioService
             }
         }
 
-        // D5: salir de Empleado → solo Empleados.UsuarioId = null (sin soft-delete).
-        if (!string.Equals(nuevoRol.Nombre, RolesSistema.Empleado, StringComparison.Ordinal))
-        {
-            var empleado = await _empleados.GetByUsuarioIdAsync(usuario.Id, cancellationToken);
-            if (empleado is not null)
-            {
-                empleado.UsuarioId = null;
-                await _empleados.UpdateAsync(empleado, cancellationToken);
-            }
-        }
+        // D5: al cambiar de rol la ficha Empleado sigue vinculada (UsuarioId no se pone en null).
 
         // D10: mismo criterio que desactivación.
         await _refreshTokens.RevokeActiveByUsuarioIdAsync(usuario.Id, DateTime.UtcNow, cancellationToken);
+    }
+
+    private async Task<FichaEmpleadoDatos> RequireFichaDatosAsync(
+        int? puestoId,
+        decimal? tarifaHora,
+        string? telefono,
+        int? empleadoId,
+        CancellationToken cancellationToken)
+    {
+        if (!puestoId.HasValue || puestoId.Value <= 0)
+            throw new AppException("El puesto es obligatorio.", StatusCodes.Status400BadRequest);
+
+        if (!tarifaHora.HasValue || tarifaHora.Value <= 0)
+            throw new AppException("La tarifa por hora debe ser mayor a 0.", StatusCodes.Status400BadRequest);
+
+        var telefonoNorm = NormalizeOptional(telefono);
+        if (telefonoNorm is not null && telefonoNorm.Length > 30)
+            throw new AppException("El teléfono no puede superar 30 caracteres.", StatusCodes.Status400BadRequest);
+
+        var puesto = await _puestos.GetByIdAsync(puestoId.Value, cancellationToken)
+            ?? throw new AppException("Puesto no encontrado.", StatusCodes.Status400BadRequest);
+
+        Empleado? fichaExistente = null;
+        if (empleadoId.HasValue)
+        {
+            if (empleadoId.Value <= 0)
+                throw new AppException("La ficha de empleado no es válida.", StatusCodes.Status400BadRequest);
+
+            fichaExistente = await _empleados.GetByIdAsync(empleadoId.Value, cancellationToken)
+                ?? throw new AppException("Empleado no encontrado.", StatusCodes.Status400BadRequest);
+        }
+
+        return new FichaEmpleadoDatos(
+            puesto,
+            decimal.Round(tarifaHora.Value, 2, MidpointRounding.AwayFromZero),
+            telefonoNorm,
+            fichaExistente);
+    }
+
+    private async Task VincularOCrearFichaAsync(
+        Usuario usuario,
+        FichaEmpleadoDatos datos,
+        CancellationToken cancellationToken)
+    {
+        var vinculada = usuario.Id > 0
+            ? await _empleados.GetByUsuarioIdAsync(usuario.Id, cancellationToken)
+            : null;
+
+        if (vinculada is not null)
+        {
+            if (datos.FichaExistente is not null && datos.FichaExistente.Id != vinculada.Id)
+                throw new AppException(
+                    "Ese usuario ya está vinculado a otro empleado.",
+                    StatusCodes.Status409Conflict);
+
+            AplicarDatosFicha(vinculada, datos, usuario);
+            await _empleados.UpdateAsync(vinculada, cancellationToken);
+            return;
+        }
+
+        if (datos.FichaExistente is not null)
+        {
+            if (datos.FichaExistente.UsuarioId.HasValue)
+                throw new AppException(
+                    "Esa ficha ya está vinculada a un usuario.",
+                    StatusCodes.Status409Conflict);
+
+            AplicarDatosFicha(datos.FichaExistente, datos, usuario);
+            datos.FichaExistente.Usuario = usuario;
+            datos.FichaExistente.UsuarioId = usuario.Id > 0 ? usuario.Id : null;
+            await _empleados.UpdateAsync(datos.FichaExistente, cancellationToken);
+            return;
+        }
+
+        var ficha = new Empleado
+        {
+            Nombre = usuario.Nombre,
+            PuestoId = datos.Puesto.Id,
+            Puesto = datos.Puesto,
+            Telefono = datos.Telefono,
+            TarifaHora = datos.TarifaHora,
+            HorasTrabajadas = 0m,
+            Usuario = usuario,
+            UsuarioId = usuario.Id > 0 ? usuario.Id : null,
+            Activo = true
+        };
+
+        await _empleados.AddAsync(ficha, cancellationToken);
+    }
+
+    private static void AplicarDatosFicha(Empleado ficha, FichaEmpleadoDatos datos, Usuario usuario)
+    {
+        ficha.Nombre = usuario.Nombre;
+        ficha.PuestoId = datos.Puesto.Id;
+        ficha.Puesto = datos.Puesto;
+        ficha.TarifaHora = datos.TarifaHora;
+        ficha.Telefono = datos.Telefono;
+    }
+
+    private static void EnsureSinDatosFicha(
+        int? puestoId,
+        decimal? tarifaHora,
+        string? telefono,
+        int? empleadoId)
+    {
+        if (puestoId.HasValue || tarifaHora.HasValue || empleadoId.HasValue
+            || !string.IsNullOrWhiteSpace(telefono))
+        {
+            throw new AppException(
+                "Los datos de ficha de empleado solo aplican al rol Empleado.",
+                StatusCodes.Status400BadRequest);
+        }
     }
 
     private static void EnsurePassword(string password, bool required)
@@ -244,7 +411,38 @@ public class UsuarioService : IUsuarioService
             StatusCodes.Status400BadRequest);
     }
 
-    private static UsuarioDto Map(Usuario usuario) => new()
+    private static string? NormalizeOptional(string? value)
+        => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static bool IsEmpleado(string? rol)
+        => string.Equals(rol, RolesSistema.Empleado, StringComparison.Ordinal);
+
+    private async Task<UsuarioDto> MapAsync(Usuario usuario, CancellationToken cancellationToken)
+    {
+        var cliente = await _clientes.GetByUsuarioIdAsync(usuario.Id, cancellationToken);
+        return Map(usuario, cliente);
+    }
+
+    private async Task<IReadOnlyList<UsuarioDto>> MapManyAsync(
+        IReadOnlyList<Usuario> usuarios,
+        CancellationToken cancellationToken)
+    {
+        if (usuarios.Count == 0)
+            return Array.Empty<UsuarioDto>();
+
+        var ids = usuarios.Select(u => u.Id).ToList();
+        var fichas = await _clientes.ListByUsuarioIdsAsync(ids, cancellationToken);
+        var porUsuario = fichas
+            .Where(c => c.UsuarioId.HasValue)
+            .GroupBy(c => c.UsuarioId!.Value)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        return usuarios
+            .Select(u => Map(u, porUsuario.GetValueOrDefault(u.Id)))
+            .ToList();
+    }
+
+    private static UsuarioDto Map(Usuario usuario, Cliente? cliente) => new()
     {
         Id = usuario.Id,
         Nombre = usuario.Nombre,
@@ -252,8 +450,16 @@ public class UsuarioService : IUsuarioService
         RolId = usuario.RolId,
         RolNombre = usuario.Rol?.Nombre ?? string.Empty,
         Estado = usuario.Estado,
-        UltimoAcceso = usuario.UltimoAcceso
+        UltimoAcceso = usuario.UltimoAcceso,
+        ClienteId = cliente?.Id,
+        Visitas = cliente is null ? null : cliente.Visitas
     };
+
+    private sealed record FichaEmpleadoDatos(
+        Puesto Puesto,
+        decimal TarifaHora,
+        string? Telefono,
+        Empleado? FichaExistente);
 
     private static class StatusCodes
     {

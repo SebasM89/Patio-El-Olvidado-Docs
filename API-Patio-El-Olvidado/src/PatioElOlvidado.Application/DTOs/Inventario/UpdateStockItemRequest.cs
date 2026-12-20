@@ -7,4 +7,6 @@ public class UpdateStockItemRequest
     public string? Descripcion { get; set; }
     public decimal StockMinimo { get; set; }
     public bool Activo { get; set; }
+    /// <summary>Valor nuevo del habitual. Null limpia. Reenviar el mismo id inactivo está permitido.</summary>
+    public int? ProveedorId { get; set; }
 }

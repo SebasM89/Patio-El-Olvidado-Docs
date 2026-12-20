@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { reportesService } from '../services/reportesService'
 import type {
   CajaRangoReporte,
@@ -35,10 +35,28 @@ const error = ref<string | null>(null)
 const ventas = ref<VentasReporte | null>(null)
 const caja = ref<CajaRangoReporte | null>(null)
 const nomina = ref<NominaReporte | null>(null)
+const busquedaEmpleado = ref('')
 
 function money(n: number) {
   return Number(n).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })
 }
+
+const busquedaEmpleadoActiva = computed(() => busquedaEmpleado.value.trim().length > 0)
+
+const nominaLineasVisibles = computed(() => {
+  const lineas = nomina.value?.lineas ?? []
+  const q = busquedaEmpleado.value.trim().toLowerCase()
+  if (!q) return lineas
+  return lineas.filter((l) => l.empleadoNombre.toLowerCase().includes(q))
+})
+
+const nominaHorasVisibles = computed(() =>
+  nominaLineasVisibles.value.reduce((acc, l) => acc + l.horas, 0),
+)
+
+const nominaMontoVisible = computed(() =>
+  nominaLineasVisibles.value.reduce((acc, l) => acc + l.monto, 0),
+)
 
 async function load() {
   loading.value = true
@@ -155,6 +173,15 @@ onMounted(load)
         Hasta (UTC)
         <input v-model="hasta" type="date" class="caja-fecha-input" />
       </label>
+      <label v-if="tab === 'nomina'" class="caja-fecha-label">
+        Buscar empleado
+        <input
+          v-model="busquedaEmpleado"
+          type="text"
+          class="caja-fecha-input caja-busqueda-input"
+          placeholder="Nombre"
+        />
+      </label>
       <Button label="Consultar" icon="pi pi-search" :loading="loading" @click="load" />
       <div class="caja-export-actions">
         <Button
@@ -175,6 +202,14 @@ onMounted(load)
         />
       </div>
     </div>
+
+    <Message
+      v-if="tab === 'nomina' && busquedaEmpleadoActiva"
+      severity="info"
+      :closable="false"
+    >
+      PDF y CSV exportan el rango completo, no el filtro de empleado.
+    </Message>
 
     <section v-if="tab === 'ventas' && ventas" class="caja-resumen">
       <p class="caja-fecha">
@@ -280,7 +315,7 @@ onMounted(load)
     <section v-if="tab === 'nomina' && nomina" class="caja-resumen">
       <p class="caja-fecha">
         Rango: <strong>{{ nomina.desde }}</strong> → <strong>{{ nomina.hasta }}</strong>
-        · Horas: {{ nomina.totalHoras.toFixed(2) }} · Monto: {{ money(nomina.totalMonto) }}
+        · Horas: {{ nominaHorasVisibles.toFixed(2) }} · Monto: {{ money(nominaMontoVisible) }}
       </p>
       <div class="reportes-table-wrap">
         <table class="reportes-table">
@@ -294,7 +329,7 @@ onMounted(load)
             </tr>
           </thead>
           <tbody>
-            <tr v-for="l in nomina.lineas" :key="l.id">
+            <tr v-for="l in nominaLineasVisibles" :key="l.id">
               <td>{{ l.empleadoNombre }}</td>
               <td>{{ l.periodoDesde }} → {{ l.periodoHasta }}</td>
               <td>{{ l.horas.toFixed(2) }}</td>
@@ -303,6 +338,9 @@ onMounted(load)
             </tr>
             <tr v-if="!nomina.lineas.length">
               <td colspan="5">Sin liquidaciones que intersecten el rango.</td>
+            </tr>
+            <tr v-else-if="!nominaLineasVisibles.length">
+              <td colspan="5">No hay liquidaciones para ese empleado.</td>
             </tr>
           </tbody>
         </table>

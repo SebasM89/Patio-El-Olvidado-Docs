@@ -8,4 +8,6 @@ public class CreateStockItemRequest
     public decimal StockMinimo { get; set; }
     public decimal CantidadInicial { get; set; }
     public bool Activo { get; set; } = true;
+    /// <summary>Proveedor habitual obligatorio en el alta. El movimiento Alta inicial lleva el mismo id. Otro vale para minorista o compra ocasional.</summary>
+    public int? ProveedorId { get; set; }
 }

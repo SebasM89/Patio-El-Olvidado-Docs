@@ -6,11 +6,14 @@ Autenticación
 
 Flujo promoción de roles (RN-16)
 Google primer login → siempre Cliente (+ ficha Clientes)
-→ Admin edita Usuario y cambia RolId (Admin|Empleado)
-→ misma TX: desvincular Clientes (UsuarioId null, Activo 0) y/o Empleados.UsuarioId null
+→ Admin abre Ficha y cambia RolId (Admin|Empleado)
+→ misma TX: desvincular Clientes (UsuarioId null, Activo 0)
+→ si el destino es Empleado y la cuenta no tiene ficha: crear ficha vinculada o vincular ficha existente sin usuario (puesto, tarifa, teléfono); el nombre de la ficha queda igual al de la cuenta
+→ si la cuenta ya tiene ficha de empleado: se reutiliza; el cambio de rol no pone Empleados.UsuarioId en null
 → revocar refresh tokens
-→ no stub Empleados al promover; no auto-Cliente al democionar
+→ no auto-Cliente al democionar
 → último Admin activo no puede perder el rol
+→ alta incompleta de Empleado no deja usuario huérfano
 
 Flujo Pedidos
 Menú
@@ -20,14 +23,24 @@ Menú
 → Caja
 
 Flujo Empleados
-Fichaje
+Alta de usuario rol Empleado (Usuarios) → ficha vinculada
+→ En /usuarios abrir Ficha de cualquier cuenta o de Fichas sin cuenta
+→ Si hay cuenta: editar datos de cuenta (Guardar cuenta); si hay ficha ligada, Empleados.Nombre = Usuarios.Nombre
+→ Si hay ficha de personal ligada: edición de puesto, tarifa, teléfono y activo; sin campo de nombre propio; Guardar ficha reenvía UsuarioId y no desvincula; el servidor persiste el nombre de la cuenta
+→ Si la ficha no tiene cuenta: Nombre editable
+→ Fichaje
 → Horas
 → Liquidación
+→ /empleados redirige a /usuarios
+→ /mis-horas solo rol Empleado
 
 Flujo Clientes
-Registro
-→ Historial
-→ Fidelización
+Admin en Usuarios → alta de cuenta Cliente (sin auto-crear ficha en alta local)
+→ Tabla: visitas e Historial si hay ficha vinculada (`clienteId`)
+→ Fidelización (RN-05) al crear pedido / cobro
+→ `/clientes` redirige: Admin a `/usuarios?seccion=clientes`; Empleado u otro a `/dashboard`
+→ Cliente: `/mi-historial`
+→ Pedidos y Reservas asocian cliente vía `GET /api/clientes`
 
 Flujo Reservas
 Reserva
@@ -35,7 +48,24 @@ Reserva
 → Confirmación
 
 Flujo Inventario
-Stock
+Alta de ítem (cantidad inicial obligatoria, stock mínimo no mayor que esa cantidad, proveedor obligatorio con opción Otro)
+→ Stock
 → Alertas
-→ Proveedor
-→ Reposición
+→ Reposición (entrada: selector sugiere el habitual activo; no actualiza el habitual)
+→ Consulta: búsqueda en tiempo real, filtro de unidad, filtro de proveedor y nombre del proveedor (habitual o última entrada)
+→ Consulta Empleado: nombre del proveedor en Inventario
+
+Flujo Notificaciones
+Campana arriba a la derecha en cualquier pantalla de Admin o Empleado, con conteo de no leídas
+→ Bandeja propia
+→ Búsqueda en tiempo real por título, mensaje o estado
+→ Marcar leída o no leída; el estado queda visible y el conteo de la campana se actualiza
+
+Flujo Proveedores
+Admin en Usuarios → misma lista, filtro Rol = Proveedor
+→ Alta en el encabezado
+→ Ficha: consultar y editar nombre, contacto, teléfono, email, notas y Activo
+→ Ficha (solo lectura): productos asociados por nombre (habitual o histórico de entradas)
+→ Baja lógica desde la fila (Activar/Desactivar) o desde Activo en la Ficha
+→ `/proveedores` redirige a `/usuarios?seccion=proveedores`
+→ Empleado: `/proveedores` redirige a `/inventario`

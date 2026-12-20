@@ -8,7 +8,7 @@ using PatioElOlvidado.Domain.Enums;
 namespace PatioElOlvidado.API.Controllers;
 
 /// <summary>
-/// RN-12: bandeja in-app. Admin y Empleado consultan y marcan las propias. Cliente queda fuera (403).
+/// RN-12: bandeja in-app. Admin y Empleado consultan y marcan como leídas o no leídas solo las propias. Cliente queda fuera (403).
 /// El id del destinatario sale del claim; no hay alta manual ni borrado.
 /// </summary>
 [ApiController]
@@ -51,6 +51,17 @@ public class NotificacionesController : ControllerBase
     public async Task<ActionResult<NotificacionDto>> MarcarLeida(int id, CancellationToken cancellationToken)
     {
         var updated = await _notificaciones.MarcarLeidaAsync(id, GetActorId(), cancellationToken);
+        return Ok(updated);
+    }
+
+    [HttpPatch("{id:int}/no-leida")]
+    [ProducesResponseType(typeof(NotificacionDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<NotificacionDto>> MarcarNoLeida(int id, CancellationToken cancellationToken)
+    {
+        var updated = await _notificaciones.MarcarNoLeidaAsync(id, GetActorId(), cancellationToken);
         return Ok(updated);
     }
 

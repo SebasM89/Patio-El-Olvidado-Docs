@@ -1,5 +1,6 @@
 import api from './api'
 import type {
+  CargarHorasManualPayload,
   CreateLiquidacionPayload,
   Empleado,
   EmpleadoFilter,
@@ -7,20 +8,21 @@ import type {
   Fichaje,
   Liquidacion,
   LiquidacionPreview,
+  PuestoCatalogo,
 } from '../types/empleado'
 
 export const empleadoService = {
   list(filter: EmpleadoFilter = {}) {
     return api.get<Empleado[]>('/api/empleados', { params: filter })
   },
+  listPuestos() {
+    return api.get<PuestoCatalogo[]>('/api/puestos')
+  },
   getById(id: number) {
     return api.get<Empleado>(`/api/empleados/${id}`)
   },
   getMe() {
     return api.get<Empleado>('/api/empleados/me')
-  },
-  create(payload: EmpleadoPayload) {
-    return api.post<Empleado>('/api/empleados', payload)
   },
   update(id: number, payload: EmpleadoPayload) {
     return api.put<Empleado>(`/api/empleados/${id}`, payload)
@@ -39,6 +41,9 @@ export const empleadoService = {
   },
   salida(id: number) {
     return api.post<Fichaje>(`/api/empleados/${id}/fichajes/salida`)
+  },
+  cargarHorasManual(id: number, payload: CargarHorasManualPayload) {
+    return api.post<Fichaje>(`/api/empleados/${id}/fichajes/manual`, payload)
   },
   entradaMe() {
     return api.post<Fichaje>('/api/empleados/me/fichajes/entrada')

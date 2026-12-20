@@ -18,6 +18,18 @@ public class ClienteRepository : IClienteRepository
     public Task<Cliente?> GetByUsuarioIdAsync(int usuarioId, CancellationToken cancellationToken = default)
         => _db.Clientes.FirstOrDefaultAsync(c => c.UsuarioId == usuarioId, cancellationToken);
 
+    public async Task<IReadOnlyList<Cliente>> ListByUsuarioIdsAsync(
+        IReadOnlyCollection<int> usuarioIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (usuarioIds.Count == 0)
+            return Array.Empty<Cliente>();
+
+        return await _db.Clientes
+            .Where(c => c.UsuarioId != null && usuarioIds.Contains(c.UsuarioId.Value))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<Cliente>> SearchAsync(
         ClienteFilterQuery filter,
         CancellationToken cancellationToken = default)

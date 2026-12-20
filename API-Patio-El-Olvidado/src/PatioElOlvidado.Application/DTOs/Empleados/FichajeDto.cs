@@ -7,5 +7,7 @@ public class FichajeDto
     public DateTime EntradaUtc { get; set; }
     public DateTime? SalidaUtc { get; set; }
     public decimal? Horas { get; set; }
+    /// <summary>Reloj | Manual.</summary>
+    public string Tipo { get; set; } = "Reloj";
     public bool Abierto => SalidaUtc is null;
 }

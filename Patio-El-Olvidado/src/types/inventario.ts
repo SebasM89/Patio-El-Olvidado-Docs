@@ -1,4 +1,14 @@
-export type UnidadStock = 'Unidad' | 'Kg' | 'L'
+export type UnidadStock =
+  | 'Unidad'
+  | 'Kg'
+  | 'g'
+  | 'L'
+  | 'ml'
+  | 'Botella'
+  | 'Lata'
+  | 'Caja'
+  | 'Docena'
+  | 'Barril'
 export type TipoMovimientoStock = 'Entrada' | 'Salida'
 
 export interface StockItem {
@@ -10,12 +20,26 @@ export interface StockItem {
   stockMinimo: number
   activo: boolean
   enAlerta: boolean
+  proveedorId?: number | null
+  proveedorNombre?: string | null
+  proveedorActivo?: boolean | null
+  ultimoProveedorEntradaId?: number | null
+  ultimoProveedorEntradaNombre?: string | null
+  ultimoProveedorEntradaActivo?: boolean | null
 }
 
 export interface StockItemFilter {
   q?: string
   activo?: boolean
   enAlerta?: boolean
+  unidad?: UnidadStock
+  proveedorId?: number
+}
+
+export interface ProveedorInventario {
+  id: number
+  nombre: string
+  activo: boolean
 }
 
 export interface CreateStockItemPayload {
@@ -25,6 +49,7 @@ export interface CreateStockItemPayload {
   stockMinimo: number
   cantidadInicial: number
   activo: boolean
+  proveedorId?: number | null
 }
 
 export interface UpdateStockItemPayload {
@@ -32,6 +57,7 @@ export interface UpdateStockItemPayload {
   descripcion?: string | null
   stockMinimo: number
   activo: boolean
+  proveedorId?: number | null
 }
 
 export interface MovimientoStock {

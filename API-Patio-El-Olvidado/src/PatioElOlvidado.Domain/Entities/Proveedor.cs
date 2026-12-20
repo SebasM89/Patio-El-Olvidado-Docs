@@ -14,4 +14,5 @@ public class Proveedor
     public bool Activo { get; set; } = true;
 
     public ICollection<MovimientoStock> Movimientos { get; set; } = new List<MovimientoStock>();
+    public ICollection<StockItem> StockItems { get; set; } = new List<StockItem>();
 }

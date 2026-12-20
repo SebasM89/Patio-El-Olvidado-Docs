@@ -316,6 +316,42 @@ public static class DbSeeder
                     DROP TABLE [HistorialClientes];
                 END
 
+                -- Puestos: catálogo fijo. Semilla idempotente por Nombre. Sin Activo ni ABM.
+                IF OBJECT_ID(N'dbo.Puestos', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE [Puestos] (
+                        [Id] INT NOT NULL IDENTITY(1,1),
+                        [Nombre] NVARCHAR(100) NOT NULL,
+                        CONSTRAINT [PK_Puestos] PRIMARY KEY ([Id])
+                    );
+                END
+
+                IF OBJECT_ID(N'dbo.Puestos', N'U') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.indexes
+                        WHERE name = N'UX_Puestos_Nombre'
+                          AND object_id = OBJECT_ID(N'dbo.Puestos'))
+                    CREATE UNIQUE INDEX [UX_Puestos_Nombre] ON [Puestos]([Nombre]);
+
+                IF OBJECT_ID(N'dbo.Puestos', N'U') IS NOT NULL
+                BEGIN
+                    INSERT INTO [Puestos] ([Nombre])
+                    SELECT v.[Nombre]
+                    FROM (VALUES
+                        (N'Mozo'),
+                        (N'Moza'),
+                        (N'Cocinero'),
+                        (N'Cajera'),
+                        (N'Cocinera'),
+                        (N'Bachero'),
+                        (N'Encargado'),
+                        (N'Pastelera'),
+                        (N'Ayudante de cocina')
+                    ) AS v([Nombre])
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM [Puestos] p WHERE p.[Nombre] = v.[Nombre]);
+                END
+
                 -- Empleados canónicos (RF-06): reemplaza legado snake_case + Turnos
                 IF OBJECT_ID(N'dbo.Empleados', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Empleados', N'Id') IS NULL
                 BEGIN
@@ -335,7 +371,7 @@ public static class DbSeeder
                     CREATE TABLE [Empleados] (
                         [Id] INT NOT NULL IDENTITY(1,1),
                         [Nombre] NVARCHAR(100) NOT NULL,
-                        [Puesto] NVARCHAR(100) NULL,
+                        [PuestoId] INT NULL,
                         [Telefono] NVARCHAR(30) NULL,
                         [TarifaHora] DECIMAL(10,2) NOT NULL,
                         [HorasTrabajadas] DECIMAL(10,4) NOT NULL CONSTRAINT [DF_Empleados_Horas] DEFAULT (0),
@@ -343,11 +379,13 @@ public static class DbSeeder
                         [Activo] BIT NOT NULL CONSTRAINT [DF_Empleados_Activo] DEFAULT (1),
                         CONSTRAINT [PK_Empleados] PRIMARY KEY ([Id]),
                         CONSTRAINT [FK_Empleados_Usuarios] FOREIGN KEY ([UsuarioId]) REFERENCES [Usuarios]([Id]) ON DELETE SET NULL,
+                        CONSTRAINT [FK_Empleados_Puestos] FOREIGN KEY ([PuestoId]) REFERENCES [Puestos]([Id]) ON DELETE NO ACTION,
                         CONSTRAINT [CK_Empleados_TarifaHora] CHECK ([TarifaHora] > 0),
                         CONSTRAINT [CK_Empleados_HorasTrabajadas] CHECK ([HorasTrabajadas] >= 0)
                     );
                     CREATE INDEX [IX_Empleados_Nombre] ON [Empleados]([Nombre]);
                     CREATE UNIQUE INDEX [IX_Empleados_UsuarioId] ON [Empleados]([UsuarioId]) WHERE [UsuarioId] IS NOT NULL;
+                    CREATE INDEX [IX_Empleados_PuestoId] ON [Empleados]([PuestoId]);
                 END
 
                 IF OBJECT_ID(N'dbo.Fichajes', N'U') IS NULL
@@ -358,12 +396,66 @@ public static class DbSeeder
                         [EntradaUtc] DATETIME2 NOT NULL,
                         [SalidaUtc] DATETIME2 NULL,
                         [Horas] DECIMAL(10,4) NULL,
+                        [Tipo] NVARCHAR(10) NOT NULL CONSTRAINT [DF_Fichajes_Tipo] DEFAULT (N'Reloj'),
                         CONSTRAINT [PK_Fichajes] PRIMARY KEY ([Id]),
-                        CONSTRAINT [FK_Fichajes_Empleados] FOREIGN KEY ([EmpleadoId]) REFERENCES [Empleados]([Id])
+                        CONSTRAINT [FK_Fichajes_Empleados] FOREIGN KEY ([EmpleadoId]) REFERENCES [Empleados]([Id]),
+                        CONSTRAINT [CK_Fichajes_Tipo] CHECK ([Tipo] IN (N'Reloj', N'Manual')),
+                        CONSTRAINT [CK_Fichajes_ManualCerrado] CHECK ([Tipo] <> N'Manual' OR ([SalidaUtc] IS NOT NULL AND [Horas] IS NOT NULL AND [Horas] > 0))
                     );
                     CREATE INDEX [IX_Fichajes_EmpleadoId] ON [Fichajes]([EmpleadoId]);
                     CREATE INDEX [IX_Fichajes_EntradaUtc] ON [Fichajes]([EntradaUtc]);
                 END
+
+                -- Fichajes.Tipo: patch idempotente. Filas actuales = Reloj. No borra fichajes.
+                IF OBJECT_ID(N'dbo.Fichajes', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Fichajes', N'Tipo') IS NULL
+                    ALTER TABLE [dbo].[Fichajes] ADD [Tipo] NVARCHAR(10) NOT NULL
+                        CONSTRAINT [DF_Fichajes_Tipo] DEFAULT (N'Reloj');
+
+                IF OBJECT_ID(N'dbo.Fichajes', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Fichajes', N'Tipo') IS NOT NULL
+                    EXEC(N'
+                        UPDATE [dbo].[Fichajes]
+                        SET [Tipo] = N''Reloj''
+                        WHERE [Tipo] IS NULL OR LTRIM(RTRIM([Tipo])) = N'''';
+                    ');
+
+                IF OBJECT_ID(N'dbo.Fichajes', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Fichajes', N'Tipo') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1
+                        FROM sys.default_constraints dc
+                        INNER JOIN sys.columns c
+                            ON dc.parent_object_id = c.object_id
+                           AND dc.parent_column_id = c.column_id
+                        WHERE dc.parent_object_id = OBJECT_ID(N'dbo.Fichajes')
+                          AND c.name = N'Tipo')
+                    EXEC(N'
+                        ALTER TABLE [dbo].[Fichajes] ADD CONSTRAINT [DF_Fichajes_Tipo]
+                            DEFAULT (N''Reloj'') FOR [Tipo];
+                    ');
+
+                IF OBJECT_ID(N'dbo.Fichajes', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Fichajes', N'Tipo') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.check_constraints
+                        WHERE name = N'CK_Fichajes_Tipo'
+                          AND parent_object_id = OBJECT_ID(N'dbo.Fichajes'))
+                    EXEC(N'
+                        ALTER TABLE [dbo].[Fichajes] ADD CONSTRAINT [CK_Fichajes_Tipo]
+                            CHECK ([Tipo] IN (N''Reloj'', N''Manual''));
+                    ');
+
+                IF OBJECT_ID(N'dbo.Fichajes', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Fichajes', N'Tipo') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.check_constraints
+                        WHERE name = N'CK_Fichajes_ManualCerrado'
+                          AND parent_object_id = OBJECT_ID(N'dbo.Fichajes'))
+                    EXEC(N'
+                        ALTER TABLE [dbo].[Fichajes] ADD CONSTRAINT [CK_Fichajes_ManualCerrado]
+                            CHECK ([Tipo] <> N''Manual'' OR ([SalidaUtc] IS NOT NULL AND [Horas] IS NOT NULL AND [Horas] > 0));
+                    ');
 
                 IF OBJECT_ID(N'dbo.Liquidaciones', N'U') IS NULL
                 BEGIN
@@ -385,6 +477,134 @@ public static class DbSeeder
                     );
                     CREATE INDEX [IX_Liquidaciones_EmpleadoId] ON [Liquidaciones]([EmpleadoId]);
                 END
+                """);
+
+            // Empleados.Puesto (texto) → PuestoId. Backfill y DROP idempotentes. No borra fichas ni fichajes.
+            await db.Database.ExecuteSqlRawAsync("""
+                IF OBJECT_ID(N'dbo.Puestos', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE [Puestos] (
+                        [Id] INT NOT NULL IDENTITY(1,1),
+                        [Nombre] NVARCHAR(100) NOT NULL,
+                        CONSTRAINT [PK_Puestos] PRIMARY KEY ([Id])
+                    );
+                END
+
+                IF OBJECT_ID(N'dbo.Puestos', N'U') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.indexes
+                        WHERE name = N'UX_Puestos_Nombre'
+                          AND object_id = OBJECT_ID(N'dbo.Puestos'))
+                    CREATE UNIQUE INDEX [UX_Puestos_Nombre] ON [Puestos]([Nombre]);
+
+                IF OBJECT_ID(N'dbo.Puestos', N'U') IS NOT NULL
+                BEGIN
+                    INSERT INTO [Puestos] ([Nombre])
+                    SELECT v.[Nombre]
+                    FROM (VALUES
+                        (N'Mozo'),
+                        (N'Moza'),
+                        (N'Cocinero'),
+                        (N'Cajera'),
+                        (N'Cocinera'),
+                        (N'Bachero'),
+                        (N'Encargado'),
+                        (N'Pastelera'),
+                        (N'Ayudante de cocina')
+                    ) AS v([Nombre])
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM [Puestos] p WHERE p.[Nombre] = v.[Nombre]);
+                END
+
+                IF OBJECT_ID(N'dbo.Empleados', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Empleados', N'PuestoId') IS NULL
+                    ALTER TABLE [Empleados] ADD [PuestoId] INT NULL;
+
+                IF OBJECT_ID(N'dbo.Empleados', N'U') IS NOT NULL
+                   AND OBJECT_ID(N'dbo.Puestos', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Empleados', N'Puesto') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Empleados', N'PuestoId') IS NOT NULL
+                    EXEC(N'
+                        INSERT INTO [Puestos] ([Nombre])
+                        SELECT DISTINCT LTRIM(RTRIM(e.[Puesto]))
+                        FROM [Empleados] e
+                        WHERE e.[Puesto] IS NOT NULL
+                          AND LTRIM(RTRIM(e.[Puesto])) <> N''''
+                          AND NOT EXISTS (
+                              SELECT 1 FROM [Puestos] p
+                              WHERE p.[Nombre] = LTRIM(RTRIM(e.[Puesto])));
+
+                        UPDATE e
+                        SET e.[PuestoId] = p.[Id]
+                        FROM [Empleados] e
+                        INNER JOIN [Puestos] p
+                            ON p.[Nombre] = LTRIM(RTRIM(e.[Puesto]))
+                        WHERE e.[Puesto] IS NOT NULL
+                          AND LTRIM(RTRIM(e.[Puesto])) <> N'''';
+
+                        UPDATE [Empleados]
+                        SET [PuestoId] = NULL
+                        WHERE [Puesto] IS NULL
+                           OR LTRIM(RTRIM([Puesto])) = N'''';
+                    ');
+
+                IF OBJECT_ID(N'dbo.Empleados', N'U') IS NOT NULL
+                   AND OBJECT_ID(N'dbo.Puestos', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Empleados', N'PuestoId') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1
+                        FROM sys.foreign_keys fk
+                        INNER JOIN sys.foreign_key_columns fkc
+                            ON fkc.constraint_object_id = fk.object_id
+                        INNER JOIN sys.columns c
+                            ON c.object_id = fkc.parent_object_id
+                           AND c.column_id = fkc.parent_column_id
+                        WHERE fk.parent_object_id = OBJECT_ID(N'dbo.Empleados')
+                          AND c.name = N'PuestoId')
+                    EXEC(N'
+                        ALTER TABLE [Empleados] WITH CHECK
+                        ADD CONSTRAINT [FK_Empleados_Puestos]
+                            FOREIGN KEY ([PuestoId]) REFERENCES [Puestos]([Id]) ON DELETE NO ACTION;
+                    ');
+
+                IF OBJECT_ID(N'dbo.Empleados', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Empleados', N'PuestoId') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.indexes
+                        WHERE name = N'IX_Empleados_PuestoId'
+                          AND object_id = OBJECT_ID(N'dbo.Empleados'))
+                    EXEC(N'
+                        CREATE INDEX [IX_Empleados_PuestoId] ON [Empleados]([PuestoId]);
+                    ');
+
+                IF OBJECT_ID(N'dbo.Empleados', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Empleados', N'Puesto') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Empleados', N'PuestoId') IS NOT NULL
+                    EXEC(N'
+                        IF NOT EXISTS (
+                            SELECT 1
+                            FROM [Empleados]
+                            WHERE [Puesto] IS NOT NULL
+                              AND LTRIM(RTRIM([Puesto])) <> N''''
+                              AND [PuestoId] IS NULL)
+                            ALTER TABLE [Empleados] DROP COLUMN [Puesto];
+                    ');
+
+                IF OBJECT_ID(N'dbo.Empleados', N'U') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.check_constraints
+                        WHERE name = N'CK_Empleados_TarifaHora'
+                          AND parent_object_id = OBJECT_ID(N'dbo.Empleados'))
+                    ALTER TABLE [Empleados] ADD CONSTRAINT [CK_Empleados_TarifaHora]
+                        CHECK ([TarifaHora] > 0);
+
+                IF OBJECT_ID(N'dbo.Empleados', N'U') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.check_constraints
+                        WHERE name = N'CK_Empleados_HorasTrabajadas'
+                          AND parent_object_id = OBJECT_ID(N'dbo.Empleados'))
+                    ALTER TABLE [Empleados] ADD CONSTRAINT [CK_Empleados_HorasTrabajadas]
+                        CHECK ([HorasTrabajadas] >= 0);
                 """);
 
             // Mesas / Reservas canónicas (CU08). No mapear Reservaciones legado.
@@ -450,7 +670,7 @@ public static class DbSeeder
                         Activo BIT NOT NULL CONSTRAINT DF_StockItems_Activo DEFAULT (1),
                         Version ROWVERSION NOT NULL,
                         CONSTRAINT PK_StockItems PRIMARY KEY (Id),
-                        CONSTRAINT CK_StockItems_Unidad CHECK (Unidad IN (N'Unidad', N'Kg', N'L')),
+                        CONSTRAINT CK_StockItems_Unidad CHECK (Unidad IN (N'Unidad', N'Kg', N'g', N'L', N'ml', N'Botella', N'Lata', N'Caja', N'Docena', N'Barril')),
                         CONSTRAINT CK_StockItems_CantidadActual CHECK (CantidadActual >= 0),
                         CONSTRAINT CK_StockItems_StockMinimo CHECK (StockMinimo >= 0)
                     );
@@ -476,9 +696,33 @@ public static class DbSeeder
                     );
                     CREATE INDEX IX_MovimientosStock_StockItemId_FechaUtc ON MovimientosStock(StockItemId, FechaUtc DESC);
                 END
+
+                IF OBJECT_ID(N'dbo.StockItems', N'U') IS NOT NULL
+                   AND (
+                        NOT EXISTS (
+                            SELECT 1 FROM sys.check_constraints
+                            WHERE name = N'CK_StockItems_Unidad'
+                              AND parent_object_id = OBJECT_ID(N'dbo.StockItems'))
+                        OR EXISTS (
+                            SELECT 1 FROM sys.check_constraints
+                            WHERE name = N'CK_StockItems_Unidad'
+                              AND parent_object_id = OBJECT_ID(N'dbo.StockItems')
+                              AND definition NOT LIKE N'%Botella%')
+                   )
+                BEGIN
+                    IF EXISTS (
+                        SELECT 1 FROM sys.check_constraints
+                        WHERE name = N'CK_StockItems_Unidad'
+                          AND parent_object_id = OBJECT_ID(N'dbo.StockItems'))
+                        ALTER TABLE StockItems DROP CONSTRAINT CK_StockItems_Unidad;
+
+                    ALTER TABLE StockItems WITH CHECK
+                        ADD CONSTRAINT CK_StockItems_Unidad
+                        CHECK (Unidad IN (N'Unidad', N'Kg', N'g', N'L', N'ml', N'Botella', N'Lata', N'Caja', N'Docena', N'Barril'));
+                END
                 """);
 
-            // Proveedores antes de la FK. Sin semilla. ALTER idempotente si MovimientosStock ya existe.
+            // Proveedores antes de la FK. Sin semilla. ALTER idempotente si MovimientosStock o StockItems ya existen.
             await db.Database.ExecuteSqlRawAsync("""
                 IF OBJECT_ID(N'dbo.Proveedores', N'U') IS NULL
                 BEGIN
@@ -533,6 +777,40 @@ public static class DbSeeder
                             ON MovimientosStock(ProveedorId)
                             WHERE ProveedorId IS NOT NULL;
                     ');
+
+                IF OBJECT_ID(N'dbo.StockItems', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.StockItems', N'ProveedorId') IS NULL
+                    ALTER TABLE StockItems ADD ProveedorId INT NULL;
+
+                IF OBJECT_ID(N'dbo.StockItems', N'U') IS NOT NULL
+                   AND OBJECT_ID(N'dbo.Proveedores', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.StockItems', N'ProveedorId') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.foreign_keys
+                        WHERE name = N'FK_StockItems_Proveedores')
+                    EXEC(N'
+                        ALTER TABLE StockItems ADD CONSTRAINT FK_StockItems_Proveedores
+                            FOREIGN KEY (ProveedorId) REFERENCES Proveedores(Id) ON DELETE NO ACTION;
+                    ');
+
+                IF OBJECT_ID(N'dbo.StockItems', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.StockItems', N'ProveedorId') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.indexes
+                        WHERE name = N'IX_StockItems_ProveedorId'
+                          AND object_id = OBJECT_ID(N'dbo.StockItems'))
+                    EXEC(N'
+                        CREATE INDEX IX_StockItems_ProveedorId
+                            ON StockItems(ProveedorId)
+                            WHERE ProveedorId IS NOT NULL;
+                    ');
+                """);
+
+            // Opción de alta para minorista o compra ocasional. No asigna ítems existentes.
+            await db.Database.ExecuteSqlRawAsync("""
+                IF OBJECT_ID(N'dbo.Proveedores', N'U') IS NOT NULL
+                   AND NOT EXISTS (SELECT 1 FROM dbo.Proveedores WHERE Nombre = N'Otro')
+                    INSERT INTO dbo.Proveedores (Nombre, Activo) VALUES (N'Otro', 1);
                 """);
 
             // Notificaciones. Sin semilla. No altera StockItems ni MovimientosStock.
@@ -628,6 +906,23 @@ public static class DbSeeder
                 new Mesa { Numero = 4, Capacidad = 6 });
             await db.SaveChangesAsync();
             logger.LogInformation("Mesas seed aplicadas (numeros 1-4, capacidades 2, 4, 4, 6)");
+        }
+
+        var puestosCatalogo = new[]
+        {
+            "Mozo", "Moza", "Cocinero", "Cajera", "Cocinera",
+            "Bachero", "Encargado", "Pastelera", "Ayudante de cocina"
+        };
+        var puestosExistentes = await db.Puestos.Select(p => p.Nombre).ToListAsync();
+        var puestosFaltantes = puestosCatalogo
+            .Where(nombre => !puestosExistentes.Contains(nombre, StringComparer.OrdinalIgnoreCase))
+            .Select(nombre => new Puesto { Nombre = nombre })
+            .ToList();
+        if (puestosFaltantes.Count > 0)
+        {
+            db.Puestos.AddRange(puestosFaltantes);
+            await db.SaveChangesAsync();
+            logger.LogInformation("Puestos seed aplicados (catálogo fijo, idempotente por Nombre)");
         }
 
         if (!await db.Roles.AnyAsync())
@@ -745,10 +1040,11 @@ public static class DbSeeder
         if (env.IsDevelopment() && !await db.Empleados.AnyAsync())
         {
             var usuarioEmpleado = await db.Usuarios.FirstOrDefaultAsync(u => u.Email == DevEmpleadoEmail);
+            var puestoMozo = await db.Puestos.FirstAsync(p => p.Nombre == "Mozo");
             db.Empleados.Add(new Empleado
             {
                 Nombre = "Empleado Dev",
-                Puesto = "Mozo",
+                PuestoId = puestoMozo.Id,
                 Telefono = "3333333333",
                 TarifaHora = 2500m,
                 HorasTrabajadas = 0m,

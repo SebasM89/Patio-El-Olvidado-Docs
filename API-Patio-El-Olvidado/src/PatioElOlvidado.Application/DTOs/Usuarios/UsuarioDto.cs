@@ -9,4 +9,8 @@ public class UsuarioDto
     public string RolNombre { get; set; } = string.Empty;
     public string Estado { get; set; } = string.Empty;
     public DateTime? UltimoAcceso { get; set; }
+    /// <summary>Ficha Clientes vinculada, aunque esté inactiva. Null si no hay ficha.</summary>
+    public int? ClienteId { get; set; }
+    /// <summary>Visitas de la ficha vinculada. Null si no hay ficha.</summary>
+    public int? Visitas { get; set; }
 }

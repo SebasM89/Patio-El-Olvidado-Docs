@@ -14,6 +14,7 @@ public class EmpleadoService : IEmpleadoService
     private readonly IFichajeRepository _fichajes;
     private readonly ILiquidacionRepository _liquidaciones;
     private readonly IUsuarioRepository _usuarios;
+    private readonly IPuestoRepository _puestos;
     private readonly IUnitOfWork _unitOfWork;
 
     public EmpleadoService(
@@ -21,12 +22,14 @@ public class EmpleadoService : IEmpleadoService
         IFichajeRepository fichajes,
         ILiquidacionRepository liquidaciones,
         IUsuarioRepository usuarios,
+        IPuestoRepository puestos,
         IUnitOfWork unitOfWork)
     {
         _empleados = empleados;
         _fichajes = fichajes;
         _liquidaciones = liquidaciones;
         _usuarios = usuarios;
+        _puestos = puestos;
         _unitOfWork = unitOfWork;
     }
 
@@ -60,28 +63,6 @@ public class EmpleadoService : IEmpleadoService
         return items.Select(Map).ToList();
     }
 
-    public async Task<EmpleadoDto> CreateAsync(
-        CreateEmpleadoRequest request,
-        CancellationToken cancellationToken = default)
-    {
-        await EnsureUsuarioLinkAsync(request.UsuarioId, excludeId: null, cancellationToken);
-
-        var empleado = new Empleado
-        {
-            Nombre = request.Nombre.Trim(),
-            Puesto = NormalizeOptional(request.Puesto),
-            Telefono = NormalizeOptional(request.Telefono),
-            TarifaHora = decimal.Round(request.TarifaHora, 2, MidpointRounding.AwayFromZero),
-            HorasTrabajadas = 0m,
-            UsuarioId = request.UsuarioId,
-            Activo = request.Activo
-        };
-
-        await _empleados.AddAsync(empleado, cancellationToken);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return Map(empleado);
-    }
-
     public async Task<EmpleadoDto> UpdateAsync(
         int id,
         UpdateEmpleadoRequest request,
@@ -90,10 +71,10 @@ public class EmpleadoService : IEmpleadoService
         var empleado = await _empleados.GetByIdAsync(id, cancellationToken)
             ?? throw new AppException("Empleado no encontrado.", StatusCodes.Status404NotFound);
 
-        await EnsureUsuarioLinkAsync(request.UsuarioId, excludeId: id, cancellationToken);
+        await EnsureUsuarioLinkAsync(empleado, request.UsuarioId, cancellationToken);
+        await ApplyPuestoAsync(empleado, request.PuestoId, cancellationToken);
 
-        empleado.Nombre = request.Nombre.Trim();
-        empleado.Puesto = NormalizeOptional(request.Puesto);
+        empleado.Nombre = await ResolveNombreAsync(request, cancellationToken);
         empleado.Telefono = NormalizeOptional(request.Telefono);
         empleado.TarifaHora = decimal.Round(request.TarifaHora, 2, MidpointRounding.AwayFromZero);
         empleado.UsuarioId = request.UsuarioId;
@@ -155,6 +136,53 @@ public class EmpleadoService : IEmpleadoService
     {
         var empleado = await RequirePerfilMeAsync(usuarioId, cancellationToken);
         return await CerrarFichajeAsync(empleado.Id, cancellationToken);
+    }
+
+    public async Task<FichajeDto> CargarHorasManualAsync(
+        int empleadoId,
+        CargarHorasManualRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureCargaManual(request);
+
+        var empleado = await RequireEmpleadoAsync(empleadoId, cancellationToken);
+
+        var abierto = await _fichajes.GetAbiertoByEmpleadoIdAsync(empleadoId, cancellationToken);
+        if (abierto is not null)
+            throw new AppException(
+                "Hay un fichaje abierto. Cerrá la salida antes de cargar horas a mano.",
+                StatusCodes.Status409Conflict);
+
+        var horas = FichajeRules.RedondearHoras(request.Horas);
+        var cerradosDelDia = await _fichajes.ListCerradosEnPeriodoAsync(
+            empleadoId,
+            request.Fecha,
+            request.Fecha,
+            cancellationToken);
+        var horasDelDia = FichajeRules.RedondearHoras(cerradosDelDia.Sum(f => f.Horas ?? 0m));
+        if (horasDelDia + horas > 24m)
+            throw new AppException(
+                "La suma de horas de ese día no puede superar 24.",
+                StatusCodes.Status400BadRequest);
+
+        var entradaUtc = request.Fecha.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var salidaUtc = entradaUtc.AddTicks((long)(horas * TimeSpan.TicksPerHour));
+
+        var fichaje = new Fichaje
+        {
+            EmpleadoId = empleadoId,
+            Tipo = FichajeTipo.Manual,
+            EntradaUtc = entradaUtc,
+            SalidaUtc = salidaUtc,
+            Horas = horas
+        };
+
+        empleado.HorasTrabajadas = FichajeRules.RedondearHoras(empleado.HorasTrabajadas + horas);
+
+        await _fichajes.AddAsync(fichaje, cancellationToken);
+        await _empleados.UpdateAsync(empleado, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return MapFichaje(fichaje);
     }
 
     public async Task<LiquidacionPreviewDto> PreviewLiquidacionAsync(
@@ -248,6 +276,7 @@ public class EmpleadoService : IEmpleadoService
         var fichaje = new Fichaje
         {
             EmpleadoId = empleadoId,
+            Tipo = FichajeTipo.Reloj,
             EntradaUtc = DateTime.UtcNow
         };
 
@@ -269,10 +298,7 @@ public class EmpleadoService : IEmpleadoService
         abierto.SalidaUtc = salida;
         abierto.Horas = horas;
 
-        empleado.HorasTrabajadas = decimal.Round(
-            empleado.HorasTrabajadas + horas,
-            4,
-            MidpointRounding.AwayFromZero);
+        empleado.HorasTrabajadas = FichajeRules.RedondearHoras(empleado.HorasTrabajadas + horas);
 
         await _fichajes.UpdateAsync(abierto, cancellationToken);
         await _empleados.UpdateAsync(empleado, cancellationToken);
@@ -314,26 +340,82 @@ public class EmpleadoService : IEmpleadoService
                 "No hay perfil de empleado vinculado a este usuario.",
                 StatusCodes.Status404NotFound);
 
+    /// <summary>
+    /// Null solo se admite si la ficha legado no tenía puesto. Si se informa, debe existir en Puestos.
+    /// </summary>
+    private async Task ApplyPuestoAsync(
+        Empleado empleado,
+        int? puestoId,
+        CancellationToken cancellationToken)
+    {
+        if (!puestoId.HasValue)
+        {
+            if (empleado.PuestoId.HasValue)
+                throw new AppException(
+                    "El puesto es obligatorio.",
+                    StatusCodes.Status400BadRequest);
+
+            empleado.PuestoId = null;
+            empleado.Puesto = null;
+            return;
+        }
+
+        if (puestoId.Value <= 0)
+            throw new AppException("El puesto no es válido.", StatusCodes.Status400BadRequest);
+
+        var puesto = await _puestos.GetByIdAsync(puestoId.Value, cancellationToken)
+            ?? throw new AppException("Puesto no encontrado.", StatusCodes.Status400BadRequest);
+
+        empleado.PuestoId = puesto.Id;
+        empleado.Puesto = puesto;
+    }
+
+    /// <summary>
+    /// Ficha ligada: el nombre persistido es el de la cuenta. Un nombre distinto en el PUT se pisa (200).
+    /// Ficha sin cuenta: se usa el nombre del request.
+    /// </summary>
+    private async Task<string> ResolveNombreAsync(
+        UpdateEmpleadoRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!request.UsuarioId.HasValue)
+            return request.Nombre.Trim();
+
+        var usuario = await _usuarios.GetByIdAsync(request.UsuarioId.Value, cancellationToken)
+            ?? throw new AppException("Usuario no encontrado.", StatusCodes.Status400BadRequest);
+
+        return usuario.Nombre;
+    }
+
+    /// <summary>
+    /// Reenviar el mismo UsuarioId ya grabado se permite aunque la cuenta esté Inactiva o no sea Empleado.
+    /// Asignar uno nuevo: usuario existente, Activo, sin otra ficha, cualquier rol.
+    /// UsuarioId null solo si la ficha ya estaba sin cuenta; si ya tiene vínculo, no se desvincula.
+    /// </summary>
     private async Task EnsureUsuarioLinkAsync(
+        Empleado empleado,
         int? usuarioId,
-        int? excludeId,
         CancellationToken cancellationToken)
     {
         if (!usuarioId.HasValue)
+        {
+            if (empleado.UsuarioId.HasValue)
+                throw new AppException(
+                    "No se puede desvincular una ficha que ya tiene cuenta.",
+                    StatusCodes.Status400BadRequest);
+            return;
+        }
+
+        if (empleado.UsuarioId == usuarioId.Value)
             return;
 
         var usuario = await _usuarios.GetByIdAsync(usuarioId.Value, cancellationToken)
             ?? throw new AppException("Usuario no encontrado.", StatusCodes.Status400BadRequest);
 
-        if (!string.Equals(usuario.Rol?.Nombre, RolesSistema.Empleado, StringComparison.Ordinal))
-            throw new AppException(
-                "Solo se puede vincular un usuario con rol Empleado.",
-                StatusCodes.Status400BadRequest);
-
         if (usuario.Estado != UsuarioEstado.Activo)
             throw new AppException("El usuario vinculado no está activo.", StatusCodes.Status400BadRequest);
 
-        if (await _empleados.UsuarioIdExistsAsync(usuarioId.Value, excludeId, cancellationToken))
+        if (await _empleados.UsuarioIdExistsAsync(usuarioId.Value, empleado.Id, cancellationToken))
             throw new AppException(
                 "Ese usuario ya está vinculado a otro empleado.",
                 StatusCodes.Status409Conflict);
@@ -347,11 +429,31 @@ public class EmpleadoService : IEmpleadoService
                 StatusCodes.Status400BadRequest);
     }
 
+    private static void EnsureCargaManual(CargarHorasManualRequest request)
+    {
+        if (request.Fecha == default)
+            throw new AppException("La fecha es obligatoria.", StatusCodes.Status400BadRequest);
+
+        var hoyUtc = DateOnly.FromDateTime(DateTime.UtcNow);
+        if (request.Fecha > hoyUtc)
+            throw new AppException("La fecha no puede ser futura.", StatusCodes.Status400BadRequest);
+
+        if (request.Horas <= 0)
+            throw new AppException("Las horas deben ser mayores a 0.", StatusCodes.Status400BadRequest);
+
+        if (request.Horas > 24m)
+            throw new AppException("Las horas no pueden superar 24.", StatusCodes.Status400BadRequest);
+
+        if (FichajeRules.RedondearHoras(request.Horas) != request.Horas)
+            throw new AppException("Las horas admiten hasta 4 decimales.", StatusCodes.Status400BadRequest);
+    }
+
     private static EmpleadoDto Map(Empleado e) => new()
     {
         Id = e.Id,
         Nombre = e.Nombre,
-        Puesto = e.Puesto,
+        PuestoId = e.PuestoId,
+        Puesto = e.Puesto?.Nombre,
         Telefono = e.Telefono,
         TarifaHora = e.TarifaHora,
         HorasTrabajadas = e.HorasTrabajadas,
@@ -365,7 +467,8 @@ public class EmpleadoService : IEmpleadoService
         EmpleadoId = f.EmpleadoId,
         EntradaUtc = f.EntradaUtc,
         SalidaUtc = f.SalidaUtc,
-        Horas = f.Horas
+        Horas = f.Horas,
+        Tipo = f.Tipo.ToString()
     };
 
     private static LiquidacionDto MapLiquidacion(Liquidacion l) => new()

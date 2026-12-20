@@ -15,4 +15,6 @@ public interface INotificacionService
     Task<NotificacionConteoDto> CountNoLeidasAsync(int usuarioId, CancellationToken cancellationToken = default);
 
     Task<NotificacionDto> MarcarLeidaAsync(int id, int usuarioId, CancellationToken cancellationToken = default);
+
+    Task<NotificacionDto> MarcarNoLeidaAsync(int id, int usuarioId, CancellationToken cancellationToken = default);
 }

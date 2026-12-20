@@ -16,6 +16,9 @@ public class StockItem
     public decimal StockMinimo { get; set; }
     public bool Activo { get; set; } = true;
     public byte[] Version { get; set; } = Array.Empty<byte>();
+    /// <summary>Proveedor habitual opcional. Independiente de <see cref="MovimientoStock.ProveedorId"/>.</summary>
+    public int? ProveedorId { get; set; }
 
     public ICollection<MovimientoStock> Movimientos { get; set; } = new List<MovimientoStock>();
+    public Proveedor? Proveedor { get; set; }
 }

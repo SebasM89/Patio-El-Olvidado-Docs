@@ -6,7 +6,7 @@ using PatioElOlvidado.Domain.Enums;
 
 namespace PatioElOlvidado.Application.Tests;
 
-/// <summary>RN-11: Admin muta proveedores; Empleado consulta; Cliente no está autorizado.</summary>
+/// <summary>RN-11: solo Admin consulta y muta el catálogo. Empleado y Cliente quedan fuera.</summary>
 public class ProveedorControllerAuthTests
 {
     [Theory]
@@ -26,7 +26,8 @@ public class ProveedorControllerAuthTests
     [Theory]
     [InlineData(nameof(ProveedoresController.List))]
     [InlineData(nameof(ProveedoresController.GetById))]
-    public void Lectura_AdminYEmpleado_SinCliente(string methodName)
+    [InlineData(nameof(ProveedoresController.GetFicha))]
+    public void Lectura_SoloAdmin_SinEmpleadoNiCliente(string methodName)
     {
         var method = typeof(ProveedoresController).GetMethod(methodName)
             ?? throw new InvalidOperationException($"Método {methodName} no encontrado.");
@@ -35,12 +36,12 @@ public class ProveedorControllerAuthTests
         Assert.NotNull(classAuth);
         var roles = classAuth!.Roles!.Split(',');
         Assert.Contains(RolesSistema.Admin, roles);
-        Assert.Contains(RolesSistema.Empleado, roles);
+        Assert.DoesNotContain(RolesSistema.Empleado, roles);
         Assert.DoesNotContain(RolesSistema.Cliente, roles);
 
-        var methodAdminOnly = method.GetCustomAttributes<AuthorizeAttribute>(inherit: false)
-            .Any(a => a.Roles == RolesSistema.Admin);
-        Assert.False(methodAdminOnly);
+        var methodEmpleado = method.GetCustomAttributes<AuthorizeAttribute>(inherit: false)
+            .Any(a => a.Roles != null && a.Roles.Contains(RolesSistema.Empleado));
+        Assert.False(methodEmpleado);
     }
 
     [Fact]
@@ -52,6 +53,8 @@ public class ProveedorControllerAuthTests
         Assert.Null(typeof(ProveedoresController).GetMethod(nameof(ProveedoresController.List))!
             .GetCustomAttribute<HttpGetAttribute>()?.Template);
         Assert.Equal("{id:int}", typeof(ProveedoresController).GetMethod(nameof(ProveedoresController.GetById))!
+            .GetCustomAttribute<HttpGetAttribute>()?.Template);
+        Assert.Equal("{id:int}/ficha", typeof(ProveedoresController).GetMethod(nameof(ProveedoresController.GetFicha))!
             .GetCustomAttribute<HttpGetAttribute>()?.Template);
         Assert.Null(typeof(ProveedoresController).GetMethod(nameof(ProveedoresController.Create))!
             .GetCustomAttribute<HttpPostAttribute>()?.Template);

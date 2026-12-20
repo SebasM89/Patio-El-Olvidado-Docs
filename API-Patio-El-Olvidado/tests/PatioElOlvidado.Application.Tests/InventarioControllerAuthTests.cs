@@ -29,6 +29,7 @@ public class InventarioControllerAuthTests
     [InlineData(nameof(InventarioController.Alertas))]
     [InlineData(nameof(InventarioController.GetById))]
     [InlineData(nameof(InventarioController.ListMovimientos))]
+    [InlineData(nameof(InventarioController.ListProveedores))]
     public void Lectura_AdminYEmpleado_SinCliente(string methodName)
     {
         var method = typeof(InventarioController).GetMethod(methodName)
@@ -57,11 +58,24 @@ public class InventarioControllerAuthTests
         Assert.Equal("alertas", alertas?.GetCustomAttribute<HttpGetAttribute>()?.Template);
         Assert.Equal("{id:int}", getById?.GetCustomAttribute<HttpGetAttribute>()?.Template);
 
+        var proveedores = typeof(InventarioController).GetMethod(nameof(InventarioController.ListProveedores));
+        Assert.Equal("proveedores", proveedores?.GetCustomAttribute<HttpGetAttribute>()?.Template);
+        Assert.True(proveedores!.MetadataToken < getById!.MetadataToken);
+
         var listMov = typeof(InventarioController).GetMethod(nameof(InventarioController.ListMovimientos));
         var postMov = typeof(InventarioController).GetMethod(nameof(InventarioController.RegistrarMovimiento));
         Assert.Equal("{id:int}/movimientos", listMov?.GetCustomAttribute<HttpGetAttribute>()?.Template);
         Assert.Equal("{id:int}/movimientos", postMov?.GetCustomAttribute<HttpPostAttribute>()?.Template);
 
         Assert.True(alertas!.MetadataToken < getById!.MetadataToken);
+    }
+
+    [Fact]
+    public void List_AceptaQueryUnidad()
+    {
+        var list = typeof(InventarioController).GetMethod(nameof(InventarioController.List));
+        Assert.NotNull(list);
+        Assert.Contains(list!.GetParameters(), p => p.Name == "unidad");
+        Assert.Contains(list.GetParameters(), p => p.Name == "proveedorId");
     }
 }

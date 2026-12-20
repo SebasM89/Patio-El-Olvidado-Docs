@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { inventarioService } from '../services/inventarioService'
 import { proveedorService } from '../services/proveedorService'
@@ -7,6 +7,7 @@ import type { Proveedor } from '../types/proveedor'
 import type {
   CreateStockItemPayload,
   MovimientoStock,
+  ProveedorInventario,
   RegistrarMovimientoPayload,
   StockItem,
   TipoMovimientoStock,
@@ -36,7 +37,8 @@ const success = ref<string | null>(null)
 const filters = reactive({
   q: '',
   activo: 'todos' as 'todos' | 'activos' | 'inactivos',
-  enAlerta: false,
+  unidad: 'todas' as 'todas' | UnidadStock,
+  proveedorId: 'todos' as 'todos' | number,
 })
 
 const activoOptions = [
@@ -44,21 +46,48 @@ const activoOptions = [
   { label: 'Activos', value: 'activos' },
   { label: 'Inactivos', value: 'inactivos' },
 ]
-const unidadOptions: UnidadStock[] = ['Unidad', 'Kg', 'L']
+const unidadOptions: UnidadStock[] = [
+  'Unidad',
+  'Kg',
+  'g',
+  'L',
+  'ml',
+  'Botella',
+  'Lata',
+  'Caja',
+  'Docena',
+  'Barril',
+]
+const unidadFilterOptions = [
+  { label: 'Todas', value: 'todas' },
+  ...unidadOptions.map((unidad) => ({ label: unidad, value: unidad })),
+]
+const proveedoresFiltro = ref<ProveedorInventario[]>([])
+const proveedorFilterOptions = computed(() => [
+  { label: 'Todos', value: 'todos' as const },
+  ...proveedoresFiltro.value.map((proveedor) => ({
+    label: proveedor.activo ? proveedor.nombre : `${proveedor.nombre} (inactivo)`,
+    value: proveedor.id,
+  })),
+])
 const tipoOptions: TipoMovimientoStock[] = ['Entrada', 'Salida']
 
 const dialogVisible = ref(false)
+const formError = ref<string | null>(null)
 const editingId = ref<number | null>(null)
+const editingCantidadActual = ref(0)
 const form = reactive({
   nombre: '',
   descripcion: '',
   unidad: 'Unidad' as UnidadStock,
-  stockMinimo: 0,
-  cantidadInicial: 0,
+  stockMinimo: null as number | null,
+  cantidadInicial: null as number | null,
   activo: true,
+  proveedorId: null as number | null,
 })
 
 const movVisible = ref(false)
+const movError = ref<string | null>(null)
 const movItem = ref<StockItem | null>(null)
 const movForm = reactive({
   tipo: 'Entrada' as TipoMovimientoStock,
@@ -67,6 +96,7 @@ const movForm = reactive({
   proveedorId: null as number | null,
 })
 const proveedoresActivos = ref<Proveedor[]>([])
+const catalogoProveedores = ref<Proveedor[]>([])
 
 const historialVisible = ref(false)
 const historialItem = ref<StockItem | null>(null)
@@ -74,6 +104,39 @@ const historial = ref<MovimientoStock[]>([])
 const historialLoading = ref(false)
 
 const dialogTitle = computed(() => (editingId.value ? 'Editar ítem' : 'Nuevo ítem'))
+
+const opcionesProveedorForm = computed(() => {
+  const activos = catalogoProveedores.value.filter((p) => p.activo)
+  const otro = activos.filter((p) => p.nombre === 'Otro')
+  const resto = activos.filter((p) => p.nombre !== 'Otro')
+  const actual = catalogoProveedores.value.find((p) => p.id === form.proveedorId)
+  if (actual && !actual.activo) {
+    return [{ ...actual, nombre: `${actual.nombre} (inactivo)` }, ...otro, ...resto]
+  }
+  return [...otro, ...resto]
+})
+
+function proveedorHabitualLabel(item: StockItem) {
+  if (!item.proveedorNombre) return '—'
+  return item.proveedorActivo === false ? `${item.proveedorNombre} (inactivo)` : item.proveedorNombre
+}
+
+function proveedorLabel(item: StockItem) {
+  if (item.proveedorNombre) return proveedorHabitualLabel(item)
+  if (item.ultimoProveedorEntradaNombre) {
+    const nombre =
+      item.ultimoProveedorEntradaActivo === false
+        ? `${item.ultimoProveedorEntradaNombre} (inactivo)`
+        : item.ultimoProveedorEntradaNombre
+    return `${nombre} (última entrada)`
+  }
+  return '—'
+}
+
+function habitualActivoId(item: StockItem) {
+  if (item.proveedorId && item.proveedorActivo) return item.proveedorId
+  return null
+}
 
 function qty(n: number) {
   return Number(n).toLocaleString('es-AR', { maximumFractionDigits: 3 })
@@ -83,38 +146,70 @@ function apiMessage(e: unknown, fallback: string) {
   return (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? fallback
 }
 
+let loadSeq = 0
+let searchTimer: ReturnType<typeof setTimeout> | null = null
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   error.value = null
   try {
     const { data } = await inventarioService.list({
-      q: filters.q || undefined,
+      q: filters.q.trim() || undefined,
       activo: filters.activo === 'todos' ? undefined : filters.activo === 'activos',
-      enAlerta: filters.enAlerta ? true : undefined,
+      unidad: filters.unidad === 'todas' ? undefined : filters.unidad,
+      proveedorId: filters.proveedorId === 'todos' ? undefined : filters.proveedorId,
     })
+    if (seq !== loadSeq) return
     items.value = data
   } catch (e: unknown) {
+    if (seq !== loadSeq) return
     error.value = apiMessage(e, 'No se pudo cargar el inventario.')
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
-function openCreate() {
+function scheduleSearch() {
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    void load()
+  }, 300)
+}
+
+async function loadCatalogoProveedores() {
+  if (!isAdmin.value) {
+    catalogoProveedores.value = []
+    return
+  }
+  try {
+    const { data } = await proveedorService.list()
+    catalogoProveedores.value = data
+  } catch {
+    catalogoProveedores.value = []
+  }
+}
+
+async function openCreate() {
+  formError.value = null
   editingId.value = null
   Object.assign(form, {
     nombre: '',
     descripcion: '',
     unidad: 'Unidad',
-    stockMinimo: 0,
-    cantidadInicial: 0,
+    stockMinimo: null,
+    cantidadInicial: null,
     activo: true,
+    proveedorId: null,
   })
+  await loadCatalogoProveedores()
   dialogVisible.value = true
 }
 
-function openEdit(item: StockItem) {
+async function openEdit(item: StockItem) {
+  formError.value = null
   editingId.value = item.id
+  editingCantidadActual.value = item.cantidadActual
   Object.assign(form, {
     nombre: item.nombre,
     descripcion: item.descripcion ?? '',
@@ -122,14 +217,40 @@ function openEdit(item: StockItem) {
     stockMinimo: item.stockMinimo,
     cantidadInicial: 0,
     activo: item.activo,
+    proveedorId: item.proveedorId ?? null,
   })
+  await loadCatalogoProveedores()
   dialogVisible.value = true
 }
 
 async function save() {
   if (!isAdmin.value) return
-  error.value = null
+  formError.value = null
   success.value = null
+  if (!form.nombre.trim()) {
+    formError.value = 'El nombre es obligatorio.'
+    return
+  }
+  if (!editingId.value && (form.cantidadInicial == null || Number(form.cantidadInicial) <= 0)) {
+    formError.value = 'La cantidad inicial es obligatoria y debe ser mayor a cero.'
+    return
+  }
+  if (form.stockMinimo == null || Number(form.stockMinimo) <= 0) {
+    formError.value = 'El stock mínimo es obligatorio y debe ser mayor a cero.'
+    return
+  }
+  if (!editingId.value && Number(form.stockMinimo) > Number(form.cantidadInicial)) {
+    formError.value = 'El stock mínimo no puede ser mayor que la cantidad inicial.'
+    return
+  }
+  if (editingId.value && editingCantidadActual.value > 0 && Number(form.stockMinimo) > editingCantidadActual.value) {
+    formError.value = 'El stock mínimo no puede ser mayor que la cantidad actual.'
+    return
+  }
+  if (!editingId.value && !form.proveedorId) {
+    formError.value = 'El proveedor es obligatorio.'
+    return
+  }
   try {
     if (editingId.value) {
       const payload: UpdateStockItemPayload = {
@@ -137,6 +258,7 @@ async function save() {
         descripcion: form.descripcion.trim() || null,
         stockMinimo: Number(form.stockMinimo),
         activo: form.activo,
+        proveedorId: form.proveedorId,
       }
       await inventarioService.update(editingId.value, payload)
       success.value = 'Ítem actualizado.'
@@ -146,8 +268,9 @@ async function save() {
         descripcion: form.descripcion.trim() || null,
         unidad: form.unidad,
         stockMinimo: Number(form.stockMinimo),
-        cantidadInicial: Number(form.cantidadInicial) || 0,
+        cantidadInicial: Number(form.cantidadInicial),
         activo: form.activo,
+        proveedorId: form.proveedorId,
       }
       await inventarioService.create(payload)
       success.value = 'Ítem creado.'
@@ -155,7 +278,7 @@ async function save() {
     dialogVisible.value = false
     await load()
   } catch (e: unknown) {
-    error.value = apiMessage(e, 'No se pudo guardar el ítem.')
+    formError.value = apiMessage(e, 'No se pudo guardar el ítem.')
   }
 }
 
@@ -169,6 +292,7 @@ async function desactivar(item: StockItem) {
       descripcion: item.descripcion ?? null,
       stockMinimo: item.stockMinimo,
       activo: false,
+      proveedorId: item.proveedorId ?? null,
     })
     success.value = `"${item.nombre}" quedó inactivo.`
     await load()
@@ -178,8 +302,15 @@ async function desactivar(item: StockItem) {
 }
 
 async function openMovimiento(item: StockItem) {
+  movError.value = null
+  if (!isAdmin.value) return
   movItem.value = item
-  Object.assign(movForm, { tipo: 'Entrada', cantidad: null, motivo: '', proveedorId: null })
+  Object.assign(movForm, {
+    tipo: 'Entrada',
+    cantidad: null,
+    motivo: '',
+    proveedorId: habitualActivoId(item),
+  })
   movVisible.value = true
   try {
     const { data } = await proveedorService.list({ activo: true })
@@ -189,10 +320,28 @@ async function openMovimiento(item: StockItem) {
   }
 }
 
+watch(
+  () => movForm.tipo,
+  (tipo) => {
+    if (tipo === 'Salida') {
+      movForm.proveedorId = null
+      return
+    }
+    if (movItem.value) movForm.proveedorId = habitualActivoId(movItem.value)
+  },
+)
+
 async function registrarMovimiento() {
-  if (!isAdmin.value || !movItem.value || movForm.cantidad == null) return
-  error.value = null
+  if (!isAdmin.value || !movItem.value) return
+  movError.value = null
   success.value = null
+  if (movForm.cantidad == null || Number(movForm.cantidad) <= 0) {
+    movError.value =
+      movForm.tipo === 'Entrada'
+        ? 'La cantidad adquirida es obligatoria y debe ser mayor a cero.'
+        : 'La cantidad es obligatoria y debe ser mayor a cero.'
+    return
+  }
   const payload: RegistrarMovimientoPayload = {
     tipo: movForm.tipo,
     cantidad: Number(movForm.cantidad),
@@ -205,7 +354,7 @@ async function registrarMovimiento() {
     movVisible.value = false
     await load()
   } catch (e: unknown) {
-    error.value = apiMessage(e, 'No se pudo registrar el movimiento.')
+    movError.value = apiMessage(e, 'No se pudo registrar el movimiento.')
   }
 }
 
@@ -225,7 +374,37 @@ async function openHistorial(item: StockItem) {
   }
 }
 
-onMounted(load)
+watch(
+  () => filters.q,
+  () => {
+    scheduleSearch()
+  },
+)
+
+watch(
+  () => [filters.activo, filters.unidad, filters.proveedorId] as const,
+  () => {
+    void load()
+  },
+)
+
+async function loadProveedoresFiltro() {
+  try {
+    const { data } = await inventarioService.proveedoresFiltro()
+    proveedoresFiltro.value = data
+  } catch {
+    proveedoresFiltro.value = []
+  }
+}
+
+onMounted(() => {
+  void load()
+  void loadProveedoresFiltro()
+})
+
+onUnmounted(() => {
+  if (searchTimer) clearTimeout(searchTimer)
+})
 </script>
 
 <template>
@@ -233,13 +412,17 @@ onMounted(load)
     <header class="menu-header">
       <div>
         <h1>Inventario</h1>
-        <p>Stock, movimientos y alertas</p>
+        <p>Stock, movimientos, proveedor habitual y alertas</p>
       </div>
       <div class="header-actions">
         <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>
         <Button v-if="isAdmin" label="Nuevo ítem" icon="pi pi-plus" @click="openCreate" />
       </div>
     </header>
+
+    <p class="hint">
+      Cantidad actual es lo que hay ahora en stock. En Movimientos, Cantidad adquirida es lo que entró en ese registro. Stock mínimo es el umbral de alerta: si el ítem está activo y la cantidad actual es menor o igual al mínimo, queda en alerta. La cantidad actual solo cambia al registrar un movimiento. El precio de venta se carga en Menú. Este módulo no registra precio de compra al proveedor.
+    </p>
 
     <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
     <Message v-if="success" severity="success" :closable="true" @close="success = null">{{
@@ -249,7 +432,12 @@ onMounted(load)
     <section class="filters">
       <div class="filter-field">
         <label for="q">Buscar</label>
-        <InputText id="q" v-model="filters.q" placeholder="Nombre o descripción" class="w-full" />
+        <InputText
+          id="q"
+          v-model="filters.q"
+          placeholder="Nombre, descripción o proveedor"
+          class="w-full"
+        />
       </div>
       <div class="filter-field">
         <label for="activo">Estado</label>
@@ -262,33 +450,44 @@ onMounted(load)
           class="w-full"
         />
       </div>
-      <div class="filter-field check">
-        <label for="enAlerta">Solo en alerta</label>
-        <Checkbox id="enAlerta" v-model="filters.enAlerta" binary />
+      <div class="filter-field">
+        <label for="unidadFiltro">Unidad</label>
+        <Select
+          id="unidadFiltro"
+          v-model="filters.unidad"
+          :options="unidadFilterOptions"
+          option-label="label"
+          option-value="value"
+          class="w-full"
+        />
       </div>
-      <div class="filter-actions">
-        <Button label="Filtrar" icon="pi pi-search" :loading="loading" @click="load" />
+      <div class="filter-field">
+        <label for="proveedorFiltro">Proveedor</label>
+        <Select
+          id="proveedorFiltro"
+          v-model="filters.proveedorId"
+          :options="proveedorFilterOptions"
+          option-label="label"
+          option-value="value"
+          class="w-full"
+        />
       </div>
     </section>
 
     <DataTable :value="items" :loading="loading" striped-rows class="menu-table" data-key="id">
       <Column field="nombre" header="Nombre" />
-      <Column field="unidad" header="Unidad" style="width: 7rem" />
-      <Column header="Saldo">
+      <Column header="Proveedor">
+        <template #body="{ data }">{{ proveedorLabel(data) }}</template>
+      </Column>
+      <Column header="Cantidad actual">
         <template #body="{ data }">{{ qty(data.cantidadActual) }}</template>
       </Column>
-      <Column header="Mínimo">
+      <Column header="Stock mínimo">
         <template #body="{ data }">{{ qty(data.stockMinimo) }}</template>
       </Column>
       <Column header="Estado">
         <template #body="{ data }">
           <Tag :value="data.activo ? 'Activo' : 'Inactivo'" :severity="data.activo ? 'success' : 'danger'" />
-        </template>
-      </Column>
-      <Column header="Alerta">
-        <template #body="{ data }">
-          <Tag v-if="data.enAlerta" value="En alerta" severity="warn" />
-          <span v-else>—</span>
         </template>
       </Column>
       <Column header="Acciones" style="width: 14rem">
@@ -341,6 +540,9 @@ onMounted(load)
       :style="{ width: 'min(480px, 95vw)' }"
     >
       <form class="product-form" @submit.prevent="save">
+        <Message v-if="formError" severity="error" :closable="true" @close="formError = null">
+          {{ formError }}
+        </Message>
         <label for="nombre">Nombre</label>
         <InputText id="nombre" v-model="form.nombre" class="w-full" required />
 
@@ -360,23 +562,40 @@ onMounted(load)
           <InputNumber
             id="cantidadInicial"
             v-model="form.cantidadInicial"
-            :min="0"
+            :min="0.001"
             :max-fraction-digits="3"
             :min-fraction-digits="0"
             class="w-full"
           />
+          <p class="hint">Obligatoria y mayor a cero. Queda como cantidad actual. Después la cantidad actual solo cambia con un movimiento.</p>
         </template>
-        <p v-else class="hint">La unidad y el saldo no se editan. El saldo cambia con un movimiento.</p>
+        <p v-else class="hint">La unidad y la cantidad actual no se editan. La cantidad actual cambia con un movimiento.</p>
+
+        <label for="proveedorHabitual">{{ editingId ? 'Proveedor habitual (opcional)' : 'Proveedor' }}</label>
+        <Select
+          id="proveedorHabitual"
+          v-model="form.proveedorId"
+          :options="opcionesProveedorForm"
+          option-label="nombre"
+          option-value="id"
+          :placeholder="editingId ? 'Sin proveedor' : 'Elegí un proveedor'"
+          :show-clear="!!editingId"
+          class="w-full"
+        />
+        <p v-if="!editingId" class="hint">Obligatorio. Usá Otro para un minorista o una compra ocasional.</p>
 
         <label for="stockMinimo">Stock mínimo</label>
         <InputNumber
           id="stockMinimo"
           v-model="form.stockMinimo"
-          :min="0"
+          :min="0.001"
           :max-fraction-digits="3"
           :min-fraction-digits="0"
           class="w-full"
         />
+        <p class="hint">
+          {{ editingId ? 'Obligatorio, mayor a cero y, si hay stock, no mayor que la cantidad actual.' : 'Obligatorio, mayor a cero y no mayor que la cantidad inicial.' }} Si el ítem está activo y la cantidad actual queda en este valor o por debajo, entra en alerta.
+        </p>
 
         <div class="check-row">
           <Checkbox id="activo" v-model="form.activo" binary />
@@ -397,11 +616,15 @@ onMounted(load)
       :style="{ width: 'min(420px, 95vw)' }"
     >
       <form class="product-form" @submit.prevent="registrarMovimiento">
-        <p v-if="movItem">Saldo actual: {{ qty(movItem.cantidadActual) }} {{ movItem.unidad }}</p>
+        <Message v-if="movError" severity="error" :closable="true" @close="movError = null">
+          {{ movError }}
+        </Message>
+        <p v-if="movItem">Cantidad actual: {{ qty(movItem.cantidadActual) }} {{ movItem.unidad }}</p>
+        <p class="hint">{{ movForm.tipo === 'Entrada' ? 'Cantidad adquirida es lo que entra en este movimiento.' : 'Cantidad es lo que sale en este movimiento.' }}</p>
         <label for="tipo">Tipo</label>
         <Select id="tipo" v-model="movForm.tipo" :options="tipoOptions" class="w-full" />
 
-        <label for="cantidad">Cantidad</label>
+        <label for="cantidad">{{ movForm.tipo === 'Entrada' ? 'Cantidad adquirida' : 'Cantidad' }}</label>
         <InputNumber
           id="cantidad"
           v-model="movForm.cantidad"
@@ -409,7 +632,6 @@ onMounted(load)
           :max-fraction-digits="3"
           :min-fraction-digits="0"
           class="w-full"
-          required
         />
 
         <template v-if="movForm.tipo === 'Entrada'">
@@ -440,14 +662,15 @@ onMounted(load)
       v-model:visible="historialVisible"
       :header="historialItem ? `Movimientos — ${historialItem.nombre}` : 'Movimientos'"
       modal
-      :style="{ width: 'min(720px, 95vw)' }"
+      :style="{ width: 'min(780px, 95vw)' }"
     >
+      <p v-if="historialItem" class="hint">Proveedor habitual: {{ proveedorHabitualLabel(historialItem) }}</p>
       <DataTable :value="historial" :loading="historialLoading" striped-rows data-key="id">
         <Column header="Fecha">
           <template #body="{ data }">{{ new Date(data.fechaUtc).toLocaleString('es-AR') }}</template>
         </Column>
         <Column field="tipo" header="Tipo" />
-        <Column header="Cantidad">
+        <Column header="Cantidad adquirida">
           <template #body="{ data }">{{ qty(data.cantidad) }}</template>
         </Column>
         <Column header="Motivo">

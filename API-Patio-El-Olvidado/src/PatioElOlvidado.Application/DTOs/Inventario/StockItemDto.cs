@@ -10,4 +10,11 @@ public class StockItemDto
     public decimal StockMinimo { get; set; }
     public bool Activo { get; set; }
     public bool EnAlerta { get; set; }
+    public int? ProveedorId { get; set; }
+    public string? ProveedorNombre { get; set; }
+    public bool? ProveedorActivo { get; set; }
+    /// <summary>Proveedor de la última entrada con proveedor. No reemplaza el habitual.</summary>
+    public int? UltimoProveedorEntradaId { get; set; }
+    public string? UltimoProveedorEntradaNombre { get; set; }
+    public bool? UltimoProveedorEntradaActivo { get; set; }
 }

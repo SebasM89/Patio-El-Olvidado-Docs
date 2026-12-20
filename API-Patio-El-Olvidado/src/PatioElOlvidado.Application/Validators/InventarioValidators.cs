@@ -19,17 +19,25 @@ public class CreateStockItemRequestValidator : AbstractValidator<CreateStockItem
         RuleFor(x => x.Unidad)
             .NotEmpty()
             .Must(u => InventarioEnumParser.TryParseUnidad(u, out _))
-            .WithMessage("La unidad debe ser Unidad, Kg o L.");
+            .WithMessage("La unidad debe ser Unidad, Kg, g, L, ml, Botella, Lata, Caja, Docena o Barril.");
 
         RuleFor(x => x.StockMinimo)
-            .GreaterThanOrEqualTo(0).WithMessage("El stock mínimo no puede ser negativo.")
+            .GreaterThan(0).WithMessage("El stock mínimo es obligatorio y debe ser mayor a cero.")
             .PrecisionScale(12, 3, ignoreTrailingZeros: true)
             .WithMessage("El stock mínimo admite hasta 3 decimales.");
 
         RuleFor(x => x.CantidadInicial)
-            .GreaterThanOrEqualTo(0).WithMessage("La cantidad inicial no puede ser negativa.")
+            .GreaterThan(0).WithMessage("La cantidad inicial es obligatoria y debe ser mayor a cero.")
             .PrecisionScale(12, 3, ignoreTrailingZeros: true)
             .WithMessage("La cantidad inicial admite hasta 3 decimales.");
+
+        RuleFor(x => x.StockMinimo)
+            .LessThanOrEqualTo(x => x.CantidadInicial)
+            .WithMessage("El stock mínimo no puede ser mayor que la cantidad inicial.");
+
+        RuleFor(x => x.ProveedorId)
+            .NotNull().WithMessage("El proveedor es obligatorio.")
+            .GreaterThan(0).WithMessage("El proveedor no existe o no está activo.");
     }
 }
 
@@ -46,9 +54,13 @@ public class UpdateStockItemRequestValidator : AbstractValidator<UpdateStockItem
             .When(x => !string.IsNullOrWhiteSpace(x.Descripcion));
 
         RuleFor(x => x.StockMinimo)
-            .GreaterThanOrEqualTo(0).WithMessage("El stock mínimo no puede ser negativo.")
+            .GreaterThan(0).WithMessage("El stock mínimo es obligatorio y debe ser mayor a cero.")
             .PrecisionScale(12, 3, ignoreTrailingZeros: true)
             .WithMessage("El stock mínimo admite hasta 3 decimales.");
+
+        RuleFor(x => x.ProveedorId)
+            .GreaterThan(0).WithMessage("El proveedor no existe o no está activo.")
+            .When(x => x.ProveedorId.HasValue);
     }
 }
 

@@ -27,6 +27,7 @@ public class UsuariosControllerAuthTests
     [Theory]
     [InlineData(nameof(UsuariosController.List))]
     [InlineData(nameof(UsuariosController.GetById))]
+    [InlineData(nameof(UsuariosController.GetResumen))]
     [InlineData(nameof(UsuariosController.Create))]
     [InlineData(nameof(UsuariosController.Update))]
     [InlineData(nameof(UsuariosController.CambiarEstado))]
@@ -38,9 +39,25 @@ public class UsuariosControllerAuthTests
     }
 
     [Fact]
+    public void PuestosController_RouteYAdmin()
+    {
+        var route = typeof(PuestosController).GetCustomAttribute<RouteAttribute>();
+        Assert.Equal("api/puestos", route?.Template);
+        AssertAdminOnly(typeof(PuestosController));
+    }
+
+    [Fact]
     public void RolesList_SoloAdmin()
     {
         var method = typeof(RolesController).GetMethod(nameof(RolesController.List))
+            ?? throw new InvalidOperationException("List no encontrado.");
+        AssertMethodAdminOnly(method);
+    }
+
+    [Fact]
+    public void PuestosList_SoloAdmin()
+    {
+        var method = typeof(PuestosController).GetMethod(nameof(PuestosController.List))
             ?? throw new InvalidOperationException("List no encontrado.");
         AssertMethodAdminOnly(method);
     }
@@ -52,6 +69,16 @@ public class UsuariosControllerAuthTests
             ?? throw new InvalidOperationException("CambiarEstado no encontrado.");
         var patch = method.GetCustomAttribute<HttpPatchAttribute>();
         Assert.Equal("{id:int}/estado", patch?.Template);
+    }
+
+    [Fact]
+    public void GetResumen_EsGetSobreResumen()
+    {
+        var method = typeof(UsuariosController).GetMethod(nameof(UsuariosController.GetResumen))
+            ?? throw new InvalidOperationException("GetResumen no encontrado.");
+        var get = method.GetCustomAttribute<HttpGetAttribute>();
+        Assert.Equal("{id:int}/resumen", get?.Template);
+        AssertMethodAdminOnly(method);
     }
 
     private static void AssertAdminOnly(Type controller)

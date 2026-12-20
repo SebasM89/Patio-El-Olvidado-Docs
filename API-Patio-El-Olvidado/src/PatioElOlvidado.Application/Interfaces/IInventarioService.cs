@@ -10,6 +10,9 @@ public interface IInventarioService
 
     Task<IReadOnlyList<StockItemDto>> ListAlertasAsync(CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<ProveedorInventarioDto>> ListProveedoresFiltroAsync(
+        CancellationToken cancellationToken = default);
+
     Task<StockItemDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default);
 
     Task<StockItemDto> CreateAsync(

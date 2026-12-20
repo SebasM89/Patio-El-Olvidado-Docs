@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Conventions;
 using Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using PatioElOlvidado.Domain.Entities;
+using PatioElOlvidado.Domain.Enums;
 
 namespace PatioElOlvidado.Infrastructure.Persistence;
 
@@ -27,6 +28,7 @@ public class AppDbContext : DbContext
     public DbSet<Pago> Pagos => Set<Pago>();
     public DbSet<Cliente> Clientes => Set<Cliente>();
     public DbSet<Empleado> Empleados => Set<Empleado>();
+    public DbSet<Puesto> Puestos => Set<Puesto>();
     public DbSet<Fichaje> Fichajes => Set<Fichaje>();
     public DbSet<Liquidacion> Liquidaciones => Set<Liquidacion>();
     public DbSet<Mesa> Mesas => Set<Mesa>();
@@ -189,12 +191,26 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.SetNull);
         });
 
-        modelBuilder.Entity<Empleado>(entity =>
+        modelBuilder.Entity<Puesto>(entity =>
         {
-            entity.ToTable("Empleados");
+            entity.ToTable("Puestos");
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Nombre).HasMaxLength(100).IsRequired();
-            entity.Property(x => x.Puesto).HasMaxLength(100);
+            entity.HasIndex(x => x.Nombre)
+                .IsUnique()
+                .HasDatabaseName("UX_Puestos_Nombre");
+        });
+
+        modelBuilder.Entity<Empleado>(entity =>
+        {
+            entity.ToTable("Empleados", t =>
+            {
+                t.HasCheckConstraint("CK_Empleados_TarifaHora", "[TarifaHora] > 0");
+                t.HasCheckConstraint("CK_Empleados_HorasTrabajadas", "[HorasTrabajadas] >= 0");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Nombre).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.PuestoId).IsRequired(false);
             entity.Property(x => x.Telefono).HasMaxLength(30);
             entity.Property(x => x.TarifaHora).HasPrecision(10, 2).IsRequired();
             entity.Property(x => x.HorasTrabajadas).HasPrecision(10, 4).IsRequired();
@@ -203,18 +219,39 @@ public class AppDbContext : DbContext
             entity.HasIndex(x => x.UsuarioId)
                 .IsUnique()
                 .HasFilter("[UsuarioId] IS NOT NULL");
+            entity.HasIndex(x => x.PuestoId)
+                .HasDatabaseName("IX_Empleados_PuestoId");
             entity.HasOne(x => x.Usuario)
                 .WithMany()
                 .HasForeignKey(x => x.UsuarioId)
                 .OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(x => x.Puesto)
+                .WithMany(x => x.Empleados)
+                .HasForeignKey(x => x.PuestoId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .IsRequired(false)
+                .HasConstraintName("FK_Empleados_Puestos");
         });
 
         modelBuilder.Entity<Fichaje>(entity =>
         {
-            entity.ToTable("Fichajes");
+            entity.ToTable("Fichajes", t =>
+            {
+                t.HasCheckConstraint(
+                    "CK_Fichajes_Tipo",
+                    "[Tipo] IN (N'Reloj', N'Manual')");
+                t.HasCheckConstraint(
+                    "CK_Fichajes_ManualCerrado",
+                    "[Tipo] <> N'Manual' OR ([SalidaUtc] IS NOT NULL AND [Horas] IS NOT NULL AND [Horas] > 0)");
+            });
             entity.HasKey(x => x.Id);
             entity.Property(x => x.EntradaUtc).IsRequired();
             entity.Property(x => x.Horas).HasPrecision(10, 4);
+            entity.Property(x => x.Tipo)
+                .HasConversion<string>()
+                .HasMaxLength(10)
+                .IsRequired()
+                .HasDefaultValue(FichajeTipo.Reloj);
             entity.HasIndex(x => x.EmpleadoId);
             entity.HasIndex(x => x.EntradaUtc);
             entity.HasOne(x => x.Empleado)
@@ -373,7 +410,7 @@ public class AppDbContext : DbContext
             {
                 t.HasCheckConstraint(
                     "CK_StockItems_Unidad",
-                    "[Unidad] IN (N'Unidad', N'Kg', N'L')");
+                    "[Unidad] IN (N'Unidad', N'Kg', N'g', N'L', N'ml', N'Botella', N'Lata', N'Caja', N'Docena', N'Barril')");
                 t.HasCheckConstraint("CK_StockItems_CantidadActual", "[CantidadActual] >= 0");
                 t.HasCheckConstraint("CK_StockItems_StockMinimo", "[StockMinimo] >= 0");
             });
@@ -401,6 +438,14 @@ public class AppDbContext : DbContext
                 .HasDatabaseName("UX_StockItems_Nombre");
             entity.HasIndex(x => x.Activo)
                 .HasDatabaseName("IX_StockItems_Activo");
+            entity.HasIndex(x => x.ProveedorId)
+                .HasFilter("[ProveedorId] IS NOT NULL")
+                .HasDatabaseName("IX_StockItems_ProveedorId");
+            entity.HasOne(x => x.Proveedor)
+                .WithMany(x => x.StockItems)
+                .HasForeignKey(x => x.ProveedorId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_StockItems_Proveedores");
         });
 
         modelBuilder.Entity<MovimientoStock>(entity =>

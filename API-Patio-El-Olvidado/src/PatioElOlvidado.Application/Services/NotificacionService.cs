@@ -55,6 +55,25 @@ public class NotificacionService : INotificacionService
         return Map(notificacion);
     }
 
+    public async Task<NotificacionDto> MarcarNoLeidaAsync(
+        int id,
+        int usuarioId,
+        CancellationToken cancellationToken = default)
+    {
+        var notificacion = await _notificaciones.GetByIdAsync(id, cancellationToken);
+        if (notificacion is null || notificacion.UsuarioId != usuarioId)
+            throw new AppException("Notificación no encontrada.", StatusCodes.Status404NotFound);
+
+        if (notificacion.Leida)
+        {
+            notificacion.Leida = false;
+            notificacion.LeidaUtc = null;
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+
+        return Map(notificacion);
+    }
+
     private static NotificacionDto Map(Notificacion notificacion) => new()
     {
         Id = notificacion.Id,

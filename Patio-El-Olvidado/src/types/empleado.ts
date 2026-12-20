@@ -1,12 +1,18 @@
 export interface Empleado {
   id: number
   nombre: string
+  puestoId: number | null
   puesto: string | null
   telefono: string | null
   tarifaHora: number
   horasTrabajadas: number
   usuarioId: number | null
   activo: boolean
+}
+
+export interface PuestoCatalogo {
+  id: number
+  nombre: string
 }
 
 export interface EmpleadoFilter {
@@ -16,12 +22,14 @@ export interface EmpleadoFilter {
 
 export interface EmpleadoPayload {
   nombre: string
-  puesto?: string | null
+  puestoId?: number | null
   telefono?: string | null
   tarifaHora: number
   usuarioId?: number | null
   activo: boolean
 }
+
+export type FichajeTipo = 'Reloj' | 'Manual'
 
 export interface Fichaje {
   id: number
@@ -29,7 +37,13 @@ export interface Fichaje {
   entradaUtc: string
   salidaUtc: string | null
   horas: number | null
+  tipo: FichajeTipo
   abierto: boolean
+}
+
+export interface CargarHorasManualPayload {
+  fecha: string
+  horas: number
 }
 
 export interface LiquidacionPreview {

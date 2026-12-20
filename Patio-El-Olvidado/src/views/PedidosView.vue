@@ -393,7 +393,6 @@ onMounted(async () => {
       <div class="header-actions">
         <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>
         <RouterLink v-if="isStaff" to="/caja" class="back-link">Caja del día</RouterLink>
-        <RouterLink v-if="isStaff" to="/clientes" class="back-link">Clientes</RouterLink>
         <Button label="Nuevo pedido" icon="pi pi-plus" @click="openCreate" />
       </div>
     </header>

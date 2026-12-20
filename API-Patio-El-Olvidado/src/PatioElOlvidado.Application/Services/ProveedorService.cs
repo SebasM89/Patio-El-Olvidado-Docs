@@ -6,7 +6,7 @@ using PatioElOlvidado.Domain.Entities;
 namespace PatioElOlvidado.Application.Services;
 
 /// <summary>
-/// RN-11: Admin crea, edita y da de baja lógica. La autorización está en el controller.
+/// RN-11: Admin crea, edita, consulta y da de baja lógica. La autorización está en el controller.
 /// El nombre es único sin distinguir mayúsculas.
 /// </summary>
 public class ProveedorService : IProveedorService

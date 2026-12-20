@@ -34,6 +34,36 @@ function hours(n: number | null | undefined) {
   return Number(n).toLocaleString('es-AR', { maximumFractionDigits: 4 })
 }
 
+function esManual(f: Fichaje) {
+  return f.tipo === 'Manual'
+}
+
+function parseUtcInstant(value: string) {
+  const trimmed = value.trim()
+  if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(trimmed)) return new Date(trimmed)
+  if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) return new Date(`${trimmed}Z`)
+  return new Date(trimmed)
+}
+
+function formatFechaHoraLocal(value: string | null) {
+  if (!value) return '—'
+  return parseUtcInstant(value).toLocaleString('es-AR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+}
+
+function formatFechaCivil(value: string) {
+  if (!value) return '—'
+  const [y, m, d] = value.slice(0, 10).split('-').map(Number)
+  if (!y || !m || !d) return value
+  return new Date(y, m - 1, d).toLocaleDateString('es-AR')
+}
+
 async function load() {
   loading.value = true
   error.value = null
@@ -179,11 +209,16 @@ onMounted(load)
     <DataTable :value="fichajes" :loading="loading" striped-rows class="menu-table" data-key="id">
       <Column field="id" header="#" style="width: 4rem" />
       <Column header="Entrada">
-        <template #body="{ data }">{{ new Date(data.entradaUtc).toLocaleString('es-AR') }}</template>
+        <template #body="{ data }">
+          {{ esManual(data) ? 'Carga manual' : formatFechaHoraLocal(data.entradaUtc) }}
+        </template>
       </Column>
       <Column header="Salida">
         <template #body="{ data }">
-          {{ data.salidaUtc ? new Date(data.salidaUtc).toLocaleString('es-AR') : 'Abierto' }}
+          <template v-if="esManual(data)">{{ formatFechaCivil(data.entradaUtc) }} · {{ hours(data.horas) }} h</template>
+          <template v-else>
+            {{ data.salidaUtc ? formatFechaHoraLocal(data.salidaUtc) : 'Abierto' }}
+          </template>
         </template>
       </Column>
       <Column header="Horas">
@@ -205,7 +240,7 @@ onMounted(load)
         <template #body="{ data }">{{ money(data.monto) }}</template>
       </Column>
       <Column header="Generada">
-        <template #body="{ data }">{{ new Date(data.generadaEnUtc).toLocaleString('es-AR') }}</template>
+        <template #body="{ data }">{{ formatFechaHoraLocal(data.generadaEnUtc) }}</template>
       </Column>
       <template #empty>Sin liquidaciones generadas por administración.</template>
     </DataTable>

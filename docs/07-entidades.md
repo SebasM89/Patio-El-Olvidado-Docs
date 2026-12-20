@@ -48,16 +48,21 @@
 
 ## Administrador
 
+## Puesto (tabla Puestos)
+- id INT IDENTITY PK
+- nombre NVARCHAR(100) NOT NULL, único (UX_Puestos_Nombre)
+- Sin Activo y sin ABM. Catálogo semilla: Mozo, Moza, Cocinero, Cajera, Cocinera, Bachero, Encargado, Pastelera, Ayudante de cocina.
+
 ## Empleado
 - id
 - nombre
-- puesto (opcional)
+- puestoId (FK opcional legado → Puestos ON DELETE NO ACTION; obligatorio en altas nuevas)
 - telefono (opcional)
 - tarifaHora (> 0)
 - horasTrabajadas (≥ 0; se incrementa al cerrar fichaje)
-- usuarioId (opcional, único → Usuarios rol Empleado)
+- usuarioId (opcional, único → Usuarios; puede referenciar cualquier rol)
 - activo (soft-delete)
-- **Invariante (RN-16):** si el Usuario deja de ser Empleado, `usuarioId` se pone en null (sin soft-delete del Empleado). No se crea stub Empleado al promover un Usuario a rol Empleado.
+- **Invariante (RN-16):** al crear Usuario rol Empleado o promover a Empleado, la misma transacción crea la ficha vinculada o reutiliza/vincula una ficha existente sin usuario. `puestoId` debe existir en Puestos. `tarifaHora` > 0. El módulo Empleados no crea fichas. Al cambiar de rol, la ficha sigue vinculada: `usuarioId` NO se pone en null (sin soft-delete del Empleado). `Empleados.UsuarioId` puede apuntar a un Usuario de cualquier rol.
 
 ## Fichaje
 - id
@@ -65,6 +70,7 @@
 - entradaUtc
 - salidaUtc (nullable mientras abierto)
 - horas (nullable; al cerrar = salida − entrada)
+- tipo (NVARCHAR(10) NOT NULL DEFAULT N'Reloj'; Reloj | Manual). Manual exige salidaUtc y horas > 0.
 
 ## Liquidacion
 - id
@@ -151,12 +157,14 @@
 - id INT IDENTITY PK
 - nombre NVARCHAR(100) NOT NULL, único (UX_StockItems_Nombre)
 - descripcion NVARCHAR(300) NULL
-- unidad NVARCHAR(10) NOT NULL, nombre del enum (Unidad | Kg | L)
+- unidad NVARCHAR(10) NOT NULL, nombre del enum (Unidad | Kg | g | L | ml | Botella | Lata | Caja | Docena | Barril)
 - cantidadActual DECIMAL(12,3) NOT NULL DEFAULT 0, CHECK >= 0
-- stockMinimo DECIMAL(12,3) NOT NULL DEFAULT 0, CHECK >= 0
+- stockMinimo DECIMAL(12,3) NOT NULL DEFAULT 0, CHECK >= 0. En el alta debe ser mayor a cero y no mayor que la cantidad inicial. En la edición sigue siendo mayor a cero y, si la cantidad actual es mayor a cero, no puede superarla.
 - activo BIT NOT NULL DEFAULT 1
 - version ROWVERSION NOT NULL
 - índice IX_StockItems_Activo (Activo)
+- proveedorId INT NULL, FK Proveedores ON DELETE NO ACTION (FK_StockItems_Proveedores). En el alta es obligatorio; los ítems previos pueden seguir sin habitual hasta editarlos. Independiente de MovimientosStock.ProveedorId. El habitual puede apuntar a un proveedor luego dado de baja. Sin CHECK extra.
+- índice filtrado IX_StockItems_ProveedorId (ProveedorId) WHERE ProveedorId IS NOT NULL
 - Sin FK a Productos. Sin semilla.
 
 ### MovimientoStock (tabla MovimientosStock)
@@ -167,7 +175,7 @@
 - motivo NVARCHAR(200) NULL
 - fechaUtc DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 - registradoPorUsuarioId INT NOT NULL, FK Usuarios ON DELETE NO ACTION
-- proveedorId INT NULL, FK Proveedores ON DELETE NO ACTION. Solo entradas: CHECK CK_MovimientosStock_ProveedorSoloEntrada (ProveedorId IS NULL OR Tipo = N'Entrada')
+- proveedorId INT NULL, FK Proveedores ON DELETE NO ACTION. Solo entradas: CHECK CK_MovimientosStock_ProveedorSoloEntrada (ProveedorId IS NULL OR Tipo = N'Entrada'). Independiente del proveedor habitual de StockItems.ProveedorId.
 - índice IX_MovimientosStock_StockItemId_FechaUtc (StockItemId, FechaUtc DESC)
 - índice filtrado IX_MovimientosStock_ProveedorId (ProveedorId) WHERE ProveedorId IS NOT NULL
 - Sin semilla.
@@ -181,7 +189,7 @@
 - notas NVARCHAR(300) NULL
 - activo BIT NOT NULL DEFAULT 1
 - índice IX_Proveedores_Activo (Activo)
-- Sin ROWVERSION, sin semilla, sin CUIT.
+- Sin ROWVERSION, sin CUIT. Semilla única: `Otro`, activo, para minorista o compra ocasional en el alta de inventario. No asigna ítems existentes.
 
 ## Promocion (tabla Promociones)
 - id INT IDENTITY PK

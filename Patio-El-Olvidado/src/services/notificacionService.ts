@@ -13,4 +13,7 @@ export const notificacionService = {
   marcarLeida(id: number) {
     return api.patch<Notificacion>(`/api/notificaciones/${id}/leida`)
   },
+  marcarNoLeida(id: number) {
+    return api.patch<Notificacion>(`/api/notificaciones/${id}/no-leida`)
+  },
 }

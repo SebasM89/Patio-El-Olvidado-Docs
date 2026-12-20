@@ -43,6 +43,13 @@ async function onGoogleCredential(idToken: string) {
 
 const { enabled: googleEnabled, buttonHost, loadError: googleLoadError } =
   useGoogleSignIn(onGoogleCredential)
+
+const googleConfigHint = ref<string | null>(null)
+
+function onGoogleUnavailable() {
+  googleConfigHint.value =
+    'El inicio de sesión con Google está disponible, pero falta configurar el Client ID en este ambiente.'
+}
 </script>
 
 <template>
@@ -69,13 +76,21 @@ const { enabled: googleEnabled, buttonHost, loadError: googleLoadError } =
 
       <Button type="submit" label="Entrar" :loading="auth.loading" class="w-full" />
 
-      <template v-if="googleEnabled">
-        <div class="auth-divider" aria-hidden="true">
-          <span>o</span>
-        </div>
-        <div ref="buttonHost" class="google-btn-host" />
-        <Message v-if="googleLoadError" severity="warn" :closable="false">{{ googleLoadError }}</Message>
-      </template>
+      <div class="auth-divider" aria-hidden="true">
+        <span>o</span>
+      </div>
+      <div v-if="googleEnabled" ref="buttonHost" class="google-btn-host" />
+      <Button
+        v-else
+        type="button"
+        label="Continuar con Google"
+        severity="secondary"
+        outlined
+        class="w-full"
+        @click="onGoogleUnavailable"
+      />
+      <Message v-if="googleLoadError" severity="warn" :closable="false">{{ googleLoadError }}</Message>
+      <Message v-if="googleConfigHint" severity="warn" :closable="false">{{ googleConfigHint }}</Message>
 
       <RouterLink class="link" to="/forgot-password">¿Olvidaste tu contraseña?</RouterLink>
     </form>

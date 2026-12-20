@@ -112,11 +112,40 @@ public class NotificacionServiceTests
         Assert.False(ajenaStored.Leida);
     }
 
+    [Fact]
+    public async Task MarcarNoLeida_Propia_Idempotente_AjenaOInexistente404()
+    {
+        var (service, db, dueno, otro) = CreateSut();
+        var propia = Aviso(dueno.Id, DateTime.UtcNow, leida: true, movimientoId: 1);
+        var ajena = Aviso(otro.Id, DateTime.UtcNow, leida: true, movimientoId: 2);
+        db.Notificaciones.AddRange(propia, ajena);
+        await db.SaveChangesAsync();
+
+        var marcada = await service.MarcarNoLeidaAsync(propia.Id, dueno.Id);
+        Assert.False(marcada.Leida);
+        Assert.Null(marcada.LeidaUtc);
+
+        var otraVez = await service.MarcarNoLeidaAsync(propia.Id, dueno.Id);
+        Assert.False(otraVez.Leida);
+        Assert.Null(otraVez.LeidaUtc);
+
+        var conteo = await service.CountNoLeidasAsync(dueno.Id);
+        Assert.Equal(1, conteo.Cantidad);
+
+        var exAjena = await Assert.ThrowsAsync<AppException>(() => service.MarcarNoLeidaAsync(ajena.Id, dueno.Id));
+        var exMissing = await Assert.ThrowsAsync<AppException>(() => service.MarcarNoLeidaAsync(9999, dueno.Id));
+        Assert.Equal(404, exAjena.StatusCode);
+        Assert.Equal(404, exMissing.StatusCode);
+
+        var ajenaStored = await db.Notificaciones.SingleAsync(n => n.Id == ajena.Id);
+        Assert.True(ajenaStored.Leida);
+    }
+
     private static Notificacion Aviso(int usuarioId, DateTime fechaUtc, bool leida, int movimientoId) => new()
     {
         UsuarioId = usuarioId,
         Titulo = "Stock en alerta",
-        Mensaje = "Harina quedó con saldo 1 Kg (mínimo 2).",
+        Mensaje = "Harina quedó con cantidad actual 1 Kg (mínimo 2).",
         Tipo = TipoNotificacion.StockAlerta,
         Leida = leida,
         LeidaUtc = leida ? fechaUtc : null,

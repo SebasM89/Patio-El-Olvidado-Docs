@@ -33,16 +33,37 @@ public class InventarioController : ControllerBase
 
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<StockItemDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<IReadOnlyList<StockItemDto>>> List(
         [FromQuery] string? q,
         [FromQuery] bool? activo,
         [FromQuery] bool? enAlerta,
+        [FromQuery] string? unidad,
+        [FromQuery] int? proveedorId,
         CancellationToken cancellationToken)
     {
         var result = await _inventario.ListAsync(
-            new StockItemFilterQuery { Q = q, Activo = activo, EnAlerta = enAlerta },
+            new StockItemFilterQuery
+            {
+                Q = q,
+                Activo = activo,
+                EnAlerta = enAlerta,
+                Unidad = unidad,
+                ProveedorId = proveedorId
+            },
             cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>Declarado antes de {id}. Nombres para el filtro; no es el catálogo de proveedores.</summary>
+    [HttpGet("proveedores")]
+    [ProducesResponseType(typeof(IReadOnlyList<ProveedorInventarioDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<ProveedorInventarioDto>>> ListProveedores(
+        CancellationToken cancellationToken)
+    {
+        var result = await _inventario.ListProveedoresFiltroAsync(cancellationToken);
         return Ok(result);
     }
 

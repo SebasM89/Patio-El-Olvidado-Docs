@@ -14,4 +14,7 @@ public static class FichajeRules
 
     public static decimal CalcularMonto(decimal horas, decimal tarifaHora)
         => decimal.Round(horas * tarifaHora, 2, MidpointRounding.AwayFromZero);
+
+    public static decimal RedondearHoras(decimal horas)
+        => decimal.Round(horas, 4, MidpointRounding.AwayFromZero);
 }

@@ -5,6 +5,7 @@ import type {
   Usuario,
   UsuarioFilter,
   UsuarioPayload,
+  UsuarioResumen,
 } from '../types/usuario'
 
 export const usuarioService = {
@@ -14,8 +15,14 @@ export const usuarioService = {
   getById(id: number) {
     return api.get<Usuario>(`/api/usuarios/${id}`)
   },
+  getResumen(id: number) {
+    return api.get<UsuarioResumen>(`/api/usuarios/${id}/resumen`)
+  },
   listRoles() {
     return api.get<RolCatalogo[]>('/api/roles')
+  },
+  listPuestos() {
+    return api.get<{ id: number; nombre: string }[]>('/api/puestos')
   },
   create(payload: UsuarioPayload) {
     return api.post<Usuario>('/api/usuarios', payload)

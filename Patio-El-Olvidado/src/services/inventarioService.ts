@@ -3,6 +3,7 @@ import type {
   CreateStockItemPayload,
   MovimientoStock,
   RegistrarMovimientoPayload,
+  ProveedorInventario,
   StockItem,
   StockItemFilter,
   UpdateStockItemPayload,
@@ -14,6 +15,9 @@ export const inventarioService = {
   },
   alertas() {
     return api.get<StockItem[]>('/api/inventario/alertas')
+  },
+  proveedoresFiltro() {
+    return api.get<ProveedorInventario[]>('/api/inventario/proveedores')
   },
   getById(id: number) {
     return api.get<StockItem>(`/api/inventario/${id}`)

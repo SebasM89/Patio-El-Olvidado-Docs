@@ -174,22 +174,43 @@ INSERT INTO Mesas (Numero, Capacidad) VALUES
 (3, 4),
 (4, 6);
 
+-- Tabla Puestos (catalogo fijo de puestos de empleados; sin Activo ni ABM)
+CREATE TABLE Puestos (
+    Id INT NOT NULL IDENTITY(1,1),
+    Nombre NVARCHAR(100) NOT NULL,
+    CONSTRAINT PK_Puestos PRIMARY KEY (Id)
+);
+CREATE UNIQUE INDEX UX_Puestos_Nombre ON Puestos(Nombre);
+
+INSERT INTO Puestos (Nombre) VALUES
+(N'Mozo'),
+(N'Moza'),
+(N'Cocinero'),
+(N'Cajera'),
+(N'Cocinera'),
+(N'Bachero'),
+(N'Encargado'),
+(N'Pastelera'),
+(N'Ayudante de cocina');
+
 -- Tabla Empleados (RF-06 / CU06 ? modelo can?nico; reemplaza legado snake_case)
 CREATE TABLE Empleados (
     Id INT PRIMARY KEY IDENTITY(1,1),
     Nombre NVARCHAR(100) NOT NULL,
-    Puesto NVARCHAR(100) NULL,
+    PuestoId INT NULL,                        -- FK opcional legado; obligatorio en altas nuevas
     Telefono NVARCHAR(30) NULL,
     TarifaHora DECIMAL(10,2) NOT NULL,
     HorasTrabajadas DECIMAL(10,4) NOT NULL CONSTRAINT DF_Empleados_Horas DEFAULT (0),
-    UsuarioId INT NULL,                       -- opcional: usuario rol Empleado
+    UsuarioId INT NULL,                       -- opcional, único: puede referenciar cualquier rol; al cambiar de rol la ficha sigue vinculada
     Activo BIT NOT NULL CONSTRAINT DF_Empleados_Activo DEFAULT (1),
     CONSTRAINT FK_Empleados_Usuarios FOREIGN KEY (UsuarioId) REFERENCES Usuarios(Id) ON DELETE SET NULL,
+    CONSTRAINT FK_Empleados_Puestos FOREIGN KEY (PuestoId) REFERENCES Puestos(Id) ON DELETE NO ACTION,
     CONSTRAINT CK_Empleados_TarifaHora CHECK (TarifaHora > 0),
     CONSTRAINT CK_Empleados_HorasTrabajadas CHECK (HorasTrabajadas >= 0)
 );
 CREATE INDEX IX_Empleados_Nombre ON Empleados(Nombre);
 CREATE UNIQUE INDEX IX_Empleados_UsuarioId ON Empleados(UsuarioId) WHERE UsuarioId IS NOT NULL;
+CREATE INDEX IX_Empleados_PuestoId ON Empleados(PuestoId);
 
 -- Tabla Fichajes (RF-06 ? sustituye sem?ntica de Turnos legado)
 CREATE TABLE Fichajes (
@@ -198,7 +219,10 @@ CREATE TABLE Fichajes (
     EntradaUtc DATETIME2 NOT NULL,
     SalidaUtc DATETIME2 NULL,
     Horas DECIMAL(10,4) NULL,
-    CONSTRAINT FK_Fichajes_Empleados FOREIGN KEY (EmpleadoId) REFERENCES Empleados(Id)
+    Tipo NVARCHAR(10) NOT NULL CONSTRAINT DF_Fichajes_Tipo DEFAULT (N'Reloj'),
+    CONSTRAINT FK_Fichajes_Empleados FOREIGN KEY (EmpleadoId) REFERENCES Empleados(Id),
+    CONSTRAINT CK_Fichajes_Tipo CHECK (Tipo IN (N'Reloj', N'Manual')),
+    CONSTRAINT CK_Fichajes_ManualCerrado CHECK (Tipo <> N'Manual' OR (SalidaUtc IS NOT NULL AND Horas IS NOT NULL AND Horas > 0))
 );
 CREATE INDEX IX_Fichajes_EmpleadoId ON Fichajes(EmpleadoId);
 CREATE INDEX IX_Fichajes_EntradaUtc ON Fichajes(EntradaUtc);
@@ -350,6 +374,7 @@ CREATE TABLE Pagos (
 CREATE INDEX IX_Pagos_PedidoId ON Pagos(PedidoId);
 
 -- Tabla StockItems (Inventario). Sin FK a Productos. Sin semilla.
+-- ProveedorId (proveedor habitual) no está en el CREATE publicado: ALTER idempotente después de Proveedores.
 CREATE TABLE StockItems (
     Id INT NOT NULL IDENTITY(1,1),
     Nombre NVARCHAR(100) NOT NULL,
@@ -360,7 +385,7 @@ CREATE TABLE StockItems (
     Activo BIT NOT NULL CONSTRAINT DF_StockItems_Activo DEFAULT (1),
     Version ROWVERSION NOT NULL,
     CONSTRAINT PK_StockItems PRIMARY KEY (Id),
-    CONSTRAINT CK_StockItems_Unidad CHECK (Unidad IN (N'Unidad', N'Kg', N'L')),
+    CONSTRAINT CK_StockItems_Unidad CHECK (Unidad IN (N'Unidad', N'Kg', N'g', N'L', N'ml', N'Botella', N'Lata', N'Caja', N'Docena', N'Barril')),
     CONSTRAINT CK_StockItems_CantidadActual CHECK (CantidadActual >= 0),
     CONSTRAINT CK_StockItems_StockMinimo CHECK (StockMinimo >= 0)
 );
@@ -398,6 +423,9 @@ CREATE TABLE Proveedores (
 );
 CREATE UNIQUE INDEX UX_Proveedores_Nombre ON Proveedores(Nombre);
 CREATE INDEX IX_Proveedores_Activo ON Proveedores(Activo);
+-- Opción de alta para minorista o compra ocasional. No asigna ítems existentes.
+IF NOT EXISTS (SELECT 1 FROM Proveedores WHERE Nombre = N'Otro')
+    INSERT INTO Proveedores (Nombre, Activo) VALUES (N'Otro', 1);
 
 -- ProveedorId no está en el CREATE publicado de MovimientosStock.
 -- El ALTER es seguro en una base nueva (COL_LENGTH) y en una que ya tiene la tabla.
@@ -429,6 +457,32 @@ IF NOT EXISTS (
     EXEC(N'
         CREATE INDEX IX_MovimientosStock_ProveedorId
             ON MovimientosStock(ProveedorId)
+            WHERE ProveedorId IS NOT NULL;
+    ');
+
+-- ProveedorId no está en el CREATE publicado de StockItems.
+-- El ALTER es seguro en una base nueva (COL_LENGTH) y en una que ya tiene la tabla.
+-- Sin CHECK extra: el habitual puede apuntar a un proveedor luego dado de baja.
+-- Sin UPDATE de filas existentes. Sin DELETE. Independiente de MovimientosStock.ProveedorId.
+IF COL_LENGTH(N'dbo.StockItems', N'ProveedorId') IS NULL
+    ALTER TABLE StockItems ADD ProveedorId INT NULL;
+
+-- EXEC: la columna se agrega en este mismo batch; el enlace del nombre no puede ser estático.
+IF NOT EXISTS (
+    SELECT 1 FROM sys.foreign_keys
+    WHERE name = N'FK_StockItems_Proveedores')
+    EXEC(N'
+        ALTER TABLE StockItems ADD CONSTRAINT FK_StockItems_Proveedores
+            FOREIGN KEY (ProveedorId) REFERENCES Proveedores(Id) ON DELETE NO ACTION;
+    ');
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = N'IX_StockItems_ProveedorId'
+      AND object_id = OBJECT_ID(N'dbo.StockItems'))
+    EXEC(N'
+        CREATE INDEX IX_StockItems_ProveedorId
+            ON StockItems(ProveedorId)
             WHERE ProveedorId IS NOT NULL;
     ');
 

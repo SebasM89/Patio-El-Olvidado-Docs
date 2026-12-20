@@ -7,7 +7,6 @@ public interface IEmpleadoService
     Task<EmpleadoDto?> GetByIdAsync(int id, int usuarioId, string rol, CancellationToken cancellationToken = default);
     Task<EmpleadoDto?> GetMeAsync(int usuarioId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<EmpleadoDto>> ListAsync(EmpleadoFilterQuery filter, CancellationToken cancellationToken = default);
-    Task<EmpleadoDto> CreateAsync(CreateEmpleadoRequest request, CancellationToken cancellationToken = default);
     Task<EmpleadoDto> UpdateAsync(int id, UpdateEmpleadoRequest request, CancellationToken cancellationToken = default);
     Task DeleteAsync(int id, CancellationToken cancellationToken = default);
 
@@ -17,6 +16,10 @@ public interface IEmpleadoService
     Task<FichajeDto> RegistrarEntradaMeAsync(int usuarioId, CancellationToken cancellationToken = default);
     Task<FichajeDto> RegistrarSalidaAsync(int empleadoId, CancellationToken cancellationToken = default);
     Task<FichajeDto> RegistrarSalidaMeAsync(int usuarioId, CancellationToken cancellationToken = default);
+    Task<FichajeDto> CargarHorasManualAsync(
+        int empleadoId,
+        CargarHorasManualRequest request,
+        CancellationToken cancellationToken = default);
 
     Task<LiquidacionPreviewDto> PreviewLiquidacionAsync(
         int empleadoId,

@@ -1,10 +1,12 @@
 Entradas
-- Usuarios
+- Usuarios (alta: nombre, email, password, rol; si el rol es Empleado: puesto, tarifa y teléfono. Ficha de cuenta: nombre, email, password opcional, rol; estado y último acceso solo lectura. Ficha de personal ligada: puestoId, teléfono, tarifa, activo, fichaje, carga manual y liquidación; el nombre es el de la cuenta. Ficha sin cuenta: Nombre, puestoId, teléfono, tarifa, activo, fichaje, carga manual y liquidación. Proveedores: nombre, contacto, teléfono, email, notas, activo. Tabla: visitas e historial de cuentas con ficha Cliente vinculada)
+- Inventario (ítem: nombre, descripción, unidad, cantidad inicial obligatoria mayor a cero, mínimo obligatorio mayor a cero y no mayor que la cantidad inicial; en edición, si hay stock, el mínimo no puede ser mayor que la cantidad actual; activo, proveedorId obligatorio en el alta, con opción Otro; consulta: q, activo, unidad, proveedorId; movimiento: tipo, cantidad, motivo, proveedorId opcional en entrada)
 - Productos
 - Pedidos
 - Pagos
 - Clientes
-- Empleados
+- Empleados (edición de ficha existente desde Usuarios; puestoId de catálogo)
+- Puestos (catálogo de solo lectura)
 - Reservas
 
 Salidas
@@ -12,6 +14,12 @@ Salidas
 - Comprobantes
 - Reportes
 - Caja diaria
-- Historial de clientes
+- Historial de clientes (Admin en Usuarios si hay `clienteId`; Cliente en `/mi-historial`)
 - Liquidaciones
+- Catálogo de puestos
 - Estadísticas
+- Resumen de actividad por usuario (Admin y Cliente)
+- Listado de Usuarios con visitas de ficha Cliente vinculada (`clienteId`, `visitas`; null si no hay ficha)
+- Ficha de cuenta, de personal y de proveedor (Usuarios). La ficha de proveedor lista los productos asociados por nombre, sin repetir datos de Inventario.
+- Catálogo de proveedores (Usuarios, solo Admin)
+- Inventario con cantidad actual, proveedor habitual (id, nombre y si está activo), fallback de última entrada e historial de movimientos con cantidad adquirida

@@ -12,7 +12,10 @@ namespace PatioElOlvidado.Application.Services;
 /// <summary>
 /// RN-09: CantidadActual solo cambia junto con un movimiento, en la misma transacción.
 /// RN-10: la autorización (Admin muta, Empleado consulta) está en el controller.
-/// RN-11: proveedor opcional solo en Entrada; debe existir y estar activo. El vínculo no se edita.
+/// RN-11: en el alta el proveedor habitual es obligatorio y puede ser Otro. En la edición puede quedar vacío.
+/// Alta o cambio exige existente y activo; reenviar el mismo id inactivo se permite. Null limpia.
+/// Entrada: proveedor opcional, existente y activo; el servidor no copia el habitual si el body trae null.
+/// El vínculo del movimiento no se edita.
 /// RN-12: el cruce a alerta inserta un aviso por admin activo, en la misma transacción, antes de guardar.
 /// </summary>
 public class InventarioService : IInventarioService
@@ -50,18 +53,56 @@ public class InventarioService : IInventarioService
         var items = await _items.ListAsync(filter.Activo, cancellationToken);
         IEnumerable<StockItem> query = items;
 
+        if (!string.IsNullOrWhiteSpace(filter.Unidad))
+        {
+            if (!InventarioEnumParser.TryParseUnidad(filter.Unidad, out var unidad))
+                throw new AppException("La unidad debe ser Unidad, Kg, g, L, ml, Botella, Lata, Caja, Docena o Barril.", StatusCodes.Status400BadRequest);
+            query = query.Where(x => x.Unidad == unidad);
+        }
+
         if (!string.IsNullOrWhiteSpace(filter.Q))
         {
             var q = filter.Q.Trim();
-            query = query.Where(x =>
-                x.Nombre.Contains(q, StringComparison.OrdinalIgnoreCase)
-                || (x.Descripcion?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false));
+            query = query.Where(x => CoincideBusqueda(x, q));
         }
 
         if (filter.EnAlerta.HasValue)
             query = query.Where(x => EstaEnAlerta(x) == filter.EnAlerta.Value);
 
+        if (filter.ProveedorId.HasValue)
+        {
+            if (filter.ProveedorId.Value <= 0)
+                throw new AppException("El proveedor no existe.", StatusCodes.Status400BadRequest);
+
+            var proveedor = await _proveedores.GetByIdAsync(filter.ProveedorId.Value, cancellationToken);
+            if (proveedor is null)
+                throw new AppException("El proveedor no existe.", StatusCodes.Status400BadRequest);
+
+            query = query.Where(x => CoincideProveedor(x, filter.ProveedorId.Value));
+        }
+
         return query.Select(MapItem).ToList();
+    }
+
+    public async Task<IReadOnlyList<ProveedorInventarioDto>> ListProveedoresFiltroAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var items = await _items.ListAsync(null, cancellationToken);
+        var proveedores = new Dictionary<int, ProveedorInventarioDto>();
+
+        foreach (var item in items)
+        {
+            if (item.Proveedor is not null)
+                proveedores[item.Proveedor.Id] = MapProveedorFiltro(item.Proveedor);
+
+            foreach (var movimiento in item.Movimientos)
+            {
+                if (movimiento.Tipo == TipoMovimientoStock.Entrada && movimiento.Proveedor is not null)
+                    proveedores[movimiento.Proveedor.Id] = MapProveedorFiltro(movimiento.Proveedor);
+            }
+        }
+
+        return proveedores.Values.OrderBy(x => x.Nombre).ToList();
     }
 
     public Task<IReadOnlyList<StockItemDto>> ListAlertasAsync(CancellationToken cancellationToken = default)
@@ -92,11 +133,18 @@ public class InventarioService : IInventarioService
         var nombre = RequireNombre(request.Nombre);
         await EnsureNombreUnicoAsync(nombre, item.Id, cancellationToken);
 
-        if (request.StockMinimo < 0)
-            throw new AppException("El stock mínimo no puede ser negativo.", StatusCodes.Status400BadRequest);
+        if (request.StockMinimo <= 0)
+            throw new AppException("El stock mínimo es obligatorio y debe ser mayor a cero.", StatusCodes.Status400BadRequest);
+
+        if (item.CantidadActual > 0 && request.StockMinimo > item.CantidadActual)
+            throw new AppException("El stock mínimo no puede ser mayor que la cantidad actual.", StatusCodes.Status400BadRequest);
 
         var cantidad = item.CantidadActual;
         var unidad = item.Unidad;
+        var proveedor = await RequireProveedorHabitualAsync(
+            request.ProveedorId,
+            item.ProveedorId,
+            cancellationToken);
 
         item.Nombre = nombre;
         item.Descripcion = NormalizeOptional(request.Descripcion);
@@ -104,10 +152,13 @@ public class InventarioService : IInventarioService
         item.Activo = request.Activo;
         item.CantidadActual = cantidad;
         item.Unidad = unidad;
+        item.ProveedorId = proveedor?.Id;
+        item.Proveedor = proveedor;
 
         await _items.UpdateAsync(item, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return MapItem(item);
+        var stored = await _items.GetByIdAsync(item.Id, cancellationToken) ?? item;
+        return MapItem(stored);
     }
 
     public async Task<IReadOnlyList<MovimientoStockDto>> ListMovimientosAsync(
@@ -145,18 +196,26 @@ public class InventarioService : IInventarioService
     {
         var nombre = RequireNombre(request.Nombre);
         if (!InventarioEnumParser.TryParseUnidad(request.Unidad, out var unidad))
-            throw new AppException("La unidad debe ser Unidad, Kg o L.", StatusCodes.Status400BadRequest);
+            throw new AppException("La unidad debe ser Unidad, Kg, g, L, ml, Botella, Lata, Caja, Docena o Barril.", StatusCodes.Status400BadRequest);
 
-        if (request.StockMinimo < 0)
-            throw new AppException("El stock mínimo no puede ser negativo.", StatusCodes.Status400BadRequest);
+        if (request.StockMinimo <= 0)
+            throw new AppException("El stock mínimo es obligatorio y debe ser mayor a cero.", StatusCodes.Status400BadRequest);
 
-        if (request.CantidadInicial < 0)
-            throw new AppException("La cantidad inicial no puede ser negativa.", StatusCodes.Status400BadRequest);
+        if (request.CantidadInicial <= 0)
+            throw new AppException("La cantidad inicial es obligatoria y debe ser mayor a cero.", StatusCodes.Status400BadRequest);
 
-        if (request.CantidadInicial > 0 && !request.Activo)
+        if (request.StockMinimo > request.CantidadInicial)
+            throw new AppException("El stock mínimo no puede ser mayor que la cantidad inicial.", StatusCodes.Status400BadRequest);
+
+        if (!request.ProveedorId.HasValue)
+            throw new AppException("El proveedor es obligatorio.", StatusCodes.Status400BadRequest);
+
+        if (!request.Activo)
             throw new AppException("Un ítem inactivo no acepta movimientos.", StatusCodes.Status400BadRequest);
 
         await EnsureNombreUnicoAsync(nombre, null, cancellationToken);
+
+        var proveedor = await RequireProveedorHabitualAsync(request.ProveedorId, null, cancellationToken);
 
         var item = new StockItem
         {
@@ -165,7 +224,9 @@ public class InventarioService : IInventarioService
             Unidad = unidad,
             CantidadActual = 0,
             StockMinimo = request.StockMinimo,
-            Activo = request.Activo
+            Activo = request.Activo,
+            ProveedorId = proveedor?.Id,
+            Proveedor = proveedor
         };
 
         await _items.AddAsync(item, cancellationToken);
@@ -174,7 +235,7 @@ public class InventarioService : IInventarioService
         {
             var usuario = await RequireUsuarioAsync(registradoPorUsuarioId, cancellationToken);
             item.CantidadActual = request.CantidadInicial;
-            await _movimientos.AddAsync(new MovimientoStock
+            var altaInicial = new MovimientoStock
             {
                 StockItem = item,
                 Tipo = TipoMovimientoStock.Entrada,
@@ -182,12 +243,17 @@ public class InventarioService : IInventarioService
                 Motivo = MotivoAltaInicial,
                 FechaUtc = DateTime.UtcNow,
                 RegistradoPorUsuarioId = usuario.Id,
-                RegistradoPorUsuario = usuario
-            }, cancellationToken);
+                RegistradoPorUsuario = usuario,
+                ProveedorId = proveedor?.Id,
+                Proveedor = proveedor
+            };
+            item.Movimientos.Add(altaInicial);
+            await _movimientos.AddAsync(altaInicial, cancellationToken);
         }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return MapItem(item);
+        var stored = await _items.GetByIdAsync(item.Id, cancellationToken) ?? item;
+        return MapItem(stored);
     }
 
     private async Task<MovimientoStockDto> RegistrarCoreAsync(
@@ -213,7 +279,7 @@ public class InventarioService : IInventarioService
         var proveedor = await RequireProveedorSiCorrespondeAsync(tipo, request.ProveedorId, cancellationToken);
 
         if (tipo == TipoMovimientoStock.Salida && request.Cantidad > item.CantidadActual)
-            throw new AppException("La salida supera el saldo disponible.", StatusCodes.Status400BadRequest);
+            throw new AppException("La salida supera la cantidad actual.", StatusCodes.Status400BadRequest);
 
         var usuario = await RequireUsuarioAsync(registradoPorUsuarioId, cancellationToken);
 
@@ -222,7 +288,7 @@ public class InventarioService : IInventarioService
             : item.CantidadActual - request.Cantidad;
 
         if (nuevoSaldo < 0)
-            throw new AppException("La salida supera el saldo disponible.", StatusCodes.Status400BadRequest);
+            throw new AppException("La salida supera la cantidad actual.", StatusCodes.Status400BadRequest);
 
         var movimiento = new MovimientoStock
         {
@@ -284,7 +350,7 @@ public class InventarioService : IInventarioService
     private static string MensajeStockAlerta(StockItem item)
     {
         var mensaje =
-            $"{item.Nombre} quedó con saldo {FormatoCantidad(item.CantidadActual)} {item.Unidad} (mínimo {FormatoCantidad(item.StockMinimo)}).";
+            $"{item.Nombre} quedó con cantidad actual {FormatoCantidad(item.CantidadActual)} {item.Unidad} (mínimo {FormatoCantidad(item.StockMinimo)}).";
         return mensaje.Length <= 500 ? mensaje : mensaje[..500];
     }
 
@@ -306,8 +372,31 @@ public class InventarioService : IInventarioService
     }
 
     /// <summary>
+    /// Null = sin habitual. Alta o cambio a un id: existe y activo.
+    /// Reenviar el mismo id ya grabado se permite aunque esté inactivo.
+    /// </summary>
+    private async Task<Proveedor?> RequireProveedorHabitualAsync(
+        int? proveedorId,
+        int? habitualActualId,
+        CancellationToken cancellationToken)
+    {
+        if (!proveedorId.HasValue)
+            return null;
+
+        var proveedor = await _proveedores.GetByIdAsync(proveedorId.Value, cancellationToken);
+        if (proveedor is null)
+            throw new AppException("El proveedor no existe o no está activo.", StatusCodes.Status400BadRequest);
+
+        var mismoHabitual = habitualActualId.HasValue && habitualActualId.Value == proveedor.Id;
+        if (!proveedor.Activo && !mismoHabitual)
+            throw new AppException("El proveedor no existe o no está activo.", StatusCodes.Status400BadRequest);
+
+        return proveedor;
+    }
+
+    /// <summary>
     /// Null no vincula proveedor. Salida con id rechaza. Entrada exige proveedor existente y activo.
-    /// Se resuelve antes de tocar el saldo.
+    /// Se resuelve antes de tocar el saldo. No copia el habitual del ítem.
     /// </summary>
     private async Task<Proveedor?> RequireProveedorSiCorrespondeAsync(
         TipoMovimientoStock tipo,
@@ -362,17 +451,69 @@ public class InventarioService : IInventarioService
     internal static bool EstaEnAlerta(StockItem item)
         => item.Activo && item.CantidadActual <= item.StockMinimo;
 
-    private static StockItemDto MapItem(StockItem item) => new()
+    /// <summary>
+    /// q trim, parcial, case-insensitive: nombre, descripción, habitual y cualquier proveedor de una entrada.
+    /// No busca por unidad.
+    /// </summary>
+    private static bool CoincideProveedor(StockItem item, int proveedorId)
     {
-        Id = item.Id,
-        Nombre = item.Nombre,
-        Descripcion = item.Descripcion,
-        Unidad = item.Unidad.ToString(),
-        CantidadActual = item.CantidadActual,
-        StockMinimo = item.StockMinimo,
-        Activo = item.Activo,
-        EnAlerta = EstaEnAlerta(item)
+        if (item.ProveedorId == proveedorId)
+            return true;
+
+        return item.Movimientos.Any(m =>
+            m.Tipo == TipoMovimientoStock.Entrada && m.ProveedorId == proveedorId);
+    }
+
+    private static ProveedorInventarioDto MapProveedorFiltro(Proveedor proveedor) => new()
+    {
+        Id = proveedor.Id,
+        Nombre = proveedor.Nombre,
+        Activo = proveedor.Activo
     };
+
+    private static bool CoincideBusqueda(StockItem item, string q)
+    {
+        if (item.Nombre.Contains(q, StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (item.Descripcion?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
+            return true;
+        if (item.Proveedor?.Nombre.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
+            return true;
+
+        return item.Movimientos.Any(m =>
+            m.Tipo == TipoMovimientoStock.Entrada
+            && m.ProveedorId != null
+            && (m.Proveedor?.Nombre.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false));
+    }
+
+    private static MovimientoStock? UltimaEntradaConProveedor(StockItem item)
+        => item.Movimientos
+            .Where(m => m.Tipo == TipoMovimientoStock.Entrada && m.ProveedorId != null)
+            .OrderByDescending(m => m.FechaUtc)
+            .ThenByDescending(m => m.Id)
+            .FirstOrDefault();
+
+    private static StockItemDto MapItem(StockItem item)
+    {
+        var ultima = UltimaEntradaConProveedor(item);
+        return new StockItemDto
+        {
+            Id = item.Id,
+            Nombre = item.Nombre,
+            Descripcion = item.Descripcion,
+            Unidad = item.Unidad.ToString(),
+            CantidadActual = item.CantidadActual,
+            StockMinimo = item.StockMinimo,
+            Activo = item.Activo,
+            EnAlerta = EstaEnAlerta(item),
+            ProveedorId = item.ProveedorId,
+            ProveedorNombre = item.Proveedor?.Nombre,
+            ProveedorActivo = item.Proveedor is null ? null : item.Proveedor.Activo,
+            UltimoProveedorEntradaId = ultima?.ProveedorId,
+            UltimoProveedorEntradaNombre = ultima?.Proveedor?.Nombre,
+            UltimoProveedorEntradaActivo = ultima?.Proveedor is null ? null : ultima.Proveedor.Activo
+        };
+    }
 
     private static MovimientoStockDto MapMovimiento(MovimientoStock movimiento, string? registradoPorNombre) => new()
     {
