@@ -69,6 +69,36 @@ public class QuestPdfVentasExporter : IVentasPdfExporter
                             table.Cell().AlignRight().Text($"{d.CantidadPagos}");
                         }
                     });
+
+                    col.Item().PaddingTop(12).Text("Ranking por producto").SemiBold().FontSize(12);
+                    col.Item().Text("Pedidos Cobrado cuya fecha de cobro (máx. FechaPago Completado) cae en el rango UTC. El importe de líneas puede no coincidir con el total cobrado: el descuento RN-05 no se prorratea.")
+                        .FontSize(8).FontColor(Colors.Grey.Darken1);
+                    col.Item().Table(table =>
+                    {
+                        table.ColumnsDefinition(columns =>
+                        {
+                            columns.ConstantColumn(50);
+                            columns.RelativeColumn(2.2f);
+                            columns.RelativeColumn();
+                            columns.RelativeColumn();
+                        });
+
+                        table.Header(header =>
+                        {
+                            header.Cell().Text("#").SemiBold();
+                            header.Cell().Text("Producto").SemiBold();
+                            header.Cell().AlignRight().Text("Cantidad").SemiBold();
+                            header.Cell().AlignRight().Text("Importe líneas").SemiBold();
+                        });
+
+                        foreach (var p in reporte.Productos)
+                        {
+                            table.Cell().Text($"{p.Ranking}");
+                            table.Cell().Text(p.Nombre);
+                            table.Cell().AlignRight().Text($"{p.CantidadVendida}");
+                            table.Cell().AlignRight().Text($"{p.ImporteLineas:0.00}");
+                        }
+                    });
                 });
 
                 page.Footer().AlignCenter().Text(text =>

@@ -18,7 +18,7 @@ Google primer login → siempre Cliente (+ ficha Clientes)
 Flujo Pedidos
 Menú
 → Pedido
-→ Listado: filtro en tiempo real por estado (incluye Cobrado), tipo, fechas, cliente y acción (staff: Entregar / Cobrar con saldo pendiente / Cancelar); sin botón Filtrar. El botón Cobrar se oculta si el pedido no es cobrable. En fila Cobrado, Admin ve Pagos.
+→ Listado: filtro en tiempo real por estado (incluye Cobrado), tipo, Desde/Hasta (día civil Buenos Aires → UTC ISO con Z; Hasta inclusivo), cliente y acción (staff: Entregar / Cobrar con saldo pendiente / Cancelar); sin botón Filtrar. Limpiar filtros restablece Todos y vacía las fechas. Hasta menor que Desde: aviso y tabla vacía, sin GET. Cliente ve fechas y Limpiar; no ve Cliente ni Acción. El botón Cobrar se oculta si el pedido no es cobrable. En fila Cobrado, Admin ve Pagos.
 → Cocina (Listo saldado ya es Cobrado: no se marca Entregado)
 → Pago: cobro completo → Cobrado; parcial no cambia el estado
 → Caja
@@ -66,6 +66,15 @@ Campana arriba a la derecha en cualquier pantalla de Admin o Empleado, con conte
 → Bandeja propia
 → Búsqueda en tiempo real por título, mensaje o estado
 → Marcar leída o no leída; el estado queda visible y el conteo de la campana se actualiza
+
+Flujo Reportes
+Admin abre `/reportes` (fechas UTC; default 1.º del mes → hoy)
+→ Pestañas Ventas / Caja / Nómina
+→ Día (UTC) iguala Desde y Hasta y consulta; Desde/Hasta consultan en tiempo real; sin botón Consultar; Actualizar recarga
+→ Limpiar filtros vacía fechas y Buscar empleado, pone Producto en Todos, no llama a la API y pide elegir rango
+→ Falta fecha o Hasta < Desde: sin GET, datos vacíos y aviso
+→ Ventas: totales por método, tabla diaria y ranking de productos de pedidos Cobrado por fecha de cobro; Select Producto (Todos, catálogo, filtro) recorta el ranking por productoId en el cliente
+→ PDF/CSV del rango completo; deshabilitados si no hay reporte o el rango es inválido
 
 Flujo Proveedores
 Admin en Usuarios → misma lista, filtro Rol = Proveedor

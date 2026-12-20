@@ -21,6 +21,7 @@ public class ReportesServiceTests
         var db = new AppDbContext(options);
         var sut = new ReportesService(
             new PagoRepository(db),
+            new PedidoRepository(db),
             new CajaRepository(db),
             new LiquidacionRepository(db),
             new QuestPdfVentasExporter(),
@@ -94,6 +95,7 @@ public class ReportesServiceTests
         Assert.Equal(2, dto.Dias.Count);
         Assert.Equal(150m, dto.Dias[0].Total);
         Assert.Equal(25m, dto.Dias[1].Total);
+        Assert.Empty(dto.Productos);
     }
 
     [Fact]
@@ -282,6 +284,257 @@ public class ReportesServiceTests
         Assert.Equal("text/csv", csv.ContentType);
         Assert.Contains("TotalEfectivo", text);
         Assert.Contains("Resumen", text);
+        Assert.Contains("Ranking", text);
+        Assert.Contains("CantidadVendida", text);
+        Assert.Contains("ImporteLineas", text);
+    }
+
+    private static async Task<(int CajaId, int UsuarioId)> SeedCajaYUsuarioAsync(AppDbContext db, DateOnly dia)
+    {
+        var rol = new Rol { Nombre = RolesSistema.Admin, Descripcion = "Admin" };
+        db.Roles.Add(rol);
+        await db.SaveChangesAsync();
+        var usuario = new Usuario
+        {
+            Nombre = "Admin Test",
+            Email = $"admin-{Guid.NewGuid():N}@test.local",
+            PasswordHash = "hash",
+            RolId = rol.Id,
+            Estado = "Activo"
+        };
+        db.Usuarios.Add(usuario);
+        db.Cajas.Add(new Caja { Fecha = dia });
+        await db.SaveChangesAsync();
+        return (db.Cajas.Single(c => c.Fecha == dia).Id, usuario.Id);
+    }
+
+    private static async Task<Producto> AddProductoAsync(AppDbContext db, string nombre, decimal precio, bool activo = true)
+    {
+        var producto = new Producto
+        {
+            Nombre = nombre,
+            Precio = precio,
+            Categoria = "Platos",
+            Activo = activo
+        };
+        db.Productos.Add(producto);
+        await db.SaveChangesAsync();
+        return producto;
+    }
+
+    private static async Task<Pedido> AddPedidoConDetalleAsync(
+        AppDbContext db,
+        int usuarioId,
+        string estado,
+        DateTime fechaCreacion,
+        params (Producto Producto, int Cantidad, decimal PrecioUnitario)[] lineas)
+    {
+        var subtotal = lineas.Sum(l => l.Cantidad * l.PrecioUnitario);
+        var pedido = new Pedido
+        {
+            Tipo = PedidoTipo.Local,
+            Estado = estado,
+            Subtotal = subtotal,
+            Total = subtotal,
+            CreadoPorUsuarioId = usuarioId,
+            FechaCreacion = fechaCreacion
+        };
+        db.Pedidos.Add(pedido);
+        await db.SaveChangesAsync();
+        foreach (var l in lineas)
+        {
+            db.DetallePedidos.Add(new DetallePedido
+            {
+                PedidoId = pedido.Id,
+                ProductoId = l.Producto.Id,
+                Cantidad = l.Cantidad,
+                PrecioUnitario = l.PrecioUnitario
+            });
+        }
+        await db.SaveChangesAsync();
+        return pedido;
+    }
+
+    [Fact]
+    public async Task Ventas_Ranking_SoloCobrados_OrdenCantidadNombreYFechaCobro()
+    {
+        var (sut, db, _) = CreateSut();
+        var dia = new DateOnly(2026, 9, 10);
+        var (cajaId, usuarioId) = await SeedCajaYUsuarioAsync(db, dia);
+
+        var milanesa = await AddProductoAsync(db, "Milanesa", 2000m);
+        var empanada = await AddProductoAsync(db, "Empanada", 500m, activo: false);
+        var agua = await AddProductoAsync(db, "Agua", 300m);
+
+        // Cobrado en rango; FechaCreacion fuera de rango no excluye.
+        var cobrado = await AddPedidoConDetalleAsync(
+            db, usuarioId, PedidoEstado.Cobrado,
+            new DateTime(2026, 8, 1, 12, 0, 0, DateTimeKind.Utc),
+            (milanesa, 2, 2000m),
+            (empanada, 5, 500m));
+        db.Pagos.Add(new Pago
+        {
+            PedidoId = cobrado.Id,
+            Metodo = PagoMetodo.Efectivo,
+            Estado = PagoEstado.Completado,
+            Monto = 6500m,
+            FechaPago = new DateTime(2026, 9, 10, 18, 0, 0, DateTimeKind.Utc),
+            CajaId = cajaId
+        });
+
+        // Empate de cantidad con Empanada (3): Agua va después por nombre.
+        var cobradoAgua = await AddPedidoConDetalleAsync(
+            db, usuarioId, PedidoEstado.Cobrado,
+            new DateTime(2026, 9, 10, 10, 0, 0, DateTimeKind.Utc),
+            (agua, 3, 300m));
+        db.Pagos.Add(new Pago
+        {
+            PedidoId = cobradoAgua.Id,
+            Metodo = PagoMetodo.Tarjeta,
+            Estado = PagoEstado.Completado,
+            Monto = 900m,
+            FechaPago = new DateTime(2026, 9, 10, 19, 0, 0, DateTimeKind.Utc),
+            CajaId = cajaId
+        });
+
+        // Parcial: no entra.
+        var parcial = await AddPedidoConDetalleAsync(
+            db, usuarioId, PedidoEstado.Listo,
+            new DateTime(2026, 9, 10, 11, 0, 0, DateTimeKind.Utc),
+            (milanesa, 10, 2000m));
+        db.Pagos.Add(new Pago
+        {
+            PedidoId = parcial.Id,
+            Metodo = PagoMetodo.Efectivo,
+            Estado = PagoEstado.Completado,
+            Monto = 1000m,
+            FechaPago = new DateTime(2026, 9, 10, 12, 0, 0, DateTimeKind.Utc),
+            CajaId = cajaId
+        });
+
+        // Cobrado pero fecha de cobro fuera de rango.
+        var fuera = await AddPedidoConDetalleAsync(
+            db, usuarioId, PedidoEstado.Cobrado,
+            new DateTime(2026, 9, 10, 8, 0, 0, DateTimeKind.Utc),
+            (agua, 20, 300m));
+        db.Pagos.Add(new Pago
+        {
+            PedidoId = fuera.Id,
+            Metodo = PagoMetodo.Efectivo,
+            Estado = PagoEstado.Completado,
+            Monto = 6000m,
+            FechaPago = new DateTime(2026, 9, 9, 23, 0, 0, DateTimeKind.Utc),
+            CajaId = cajaId
+        });
+
+        // Anulado no cuenta como fecha de cobro; el Completado posterior sí.
+        var conAnulado = await AddPedidoConDetalleAsync(
+            db, usuarioId, PedidoEstado.Cobrado,
+            new DateTime(2026, 9, 10, 9, 0, 0, DateTimeKind.Utc),
+            (milanesa, 1, 2000m));
+        db.Pagos.AddRange(
+            new Pago
+            {
+                PedidoId = conAnulado.Id,
+                Metodo = PagoMetodo.Efectivo,
+                Estado = PagoEstado.Anulado,
+                Monto = 2000m,
+                FechaPago = new DateTime(2026, 9, 11, 10, 0, 0, DateTimeKind.Utc),
+                CajaId = cajaId
+            },
+            new Pago
+            {
+                PedidoId = conAnulado.Id,
+                Metodo = PagoMetodo.Transferencia,
+                Estado = PagoEstado.Completado,
+                Monto = 2000m,
+                FechaPago = new DateTime(2026, 9, 10, 20, 0, 0, DateTimeKind.Utc),
+                CajaId = cajaId
+            });
+        await db.SaveChangesAsync();
+
+        var dto = await sut.GetVentasAsync(Rango(dia, dia));
+
+        Assert.Equal(3, dto.Productos.Count);
+        Assert.Equal(1, dto.Productos[0].Ranking);
+        Assert.Equal(empanada.Id, dto.Productos[0].ProductoId);
+        Assert.Equal("Empanada", dto.Productos[0].Nombre);
+        Assert.Equal(5, dto.Productos[0].CantidadVendida);
+        Assert.Equal(2500m, dto.Productos[0].ImporteLineas);
+
+        Assert.Equal(2, dto.Productos[1].Ranking);
+        Assert.Equal("Agua", dto.Productos[1].Nombre);
+        Assert.Equal(3, dto.Productos[1].CantidadVendida);
+
+        Assert.Equal(3, dto.Productos[2].Ranking);
+        Assert.Equal("Milanesa", dto.Productos[2].Nombre);
+        Assert.Equal(3, dto.Productos[2].CantidadVendida);
+        Assert.Equal(6000m, dto.Productos[2].ImporteLineas);
+    }
+
+    [Fact]
+    public async Task Ventas_Ranking_SiDejaDeEstarCobrado_Sale()
+    {
+        var (sut, db, _) = CreateSut();
+        var dia = new DateOnly(2026, 9, 10);
+        var (cajaId, usuarioId) = await SeedCajaYUsuarioAsync(db, dia);
+        var producto = await AddProductoAsync(db, "Flan", 800m);
+        var pedido = await AddPedidoConDetalleAsync(
+            db, usuarioId, PedidoEstado.Cobrado,
+            new DateTime(2026, 9, 10, 10, 0, 0, DateTimeKind.Utc),
+            (producto, 2, 800m));
+        db.Pagos.Add(new Pago
+        {
+            PedidoId = pedido.Id,
+            Metodo = PagoMetodo.Efectivo,
+            Estado = PagoEstado.Completado,
+            Monto = 1600m,
+            FechaPago = new DateTime(2026, 9, 10, 15, 0, 0, DateTimeKind.Utc),
+            CajaId = cajaId
+        });
+        await db.SaveChangesAsync();
+
+        var antes = await sut.GetVentasAsync(Rango(dia, dia));
+        Assert.Single(antes.Productos);
+
+        pedido.Estado = PedidoEstado.Listo;
+        await db.SaveChangesAsync();
+
+        var despues = await sut.GetVentasAsync(Rango(dia, dia));
+        Assert.Empty(despues.Productos);
+    }
+
+    [Fact]
+    public async Task ExportVentas_IncluyeRankingCompleto()
+    {
+        var (sut, db, _) = CreateSut();
+        var dia = new DateOnly(2026, 9, 10);
+        var (cajaId, usuarioId) = await SeedCajaYUsuarioAsync(db, dia);
+        var producto = await AddProductoAsync(db, "Provoleta", 1200m);
+        var pedido = await AddPedidoConDetalleAsync(
+            db, usuarioId, PedidoEstado.Cobrado,
+            new DateTime(2026, 9, 10, 10, 0, 0, DateTimeKind.Utc),
+            (producto, 4, 1200m));
+        db.Pagos.Add(new Pago
+        {
+            PedidoId = pedido.Id,
+            Metodo = PagoMetodo.Efectivo,
+            Estado = PagoEstado.Completado,
+            Monto = 4800m,
+            FechaPago = new DateTime(2026, 9, 10, 16, 0, 0, DateTimeKind.Utc),
+            CajaId = cajaId
+        });
+        await db.SaveChangesAsync();
+
+        var query = Rango(dia, dia);
+        var csv = await sut.ExportVentasCsvAsync(query);
+        var text = Encoding.UTF8.GetString(csv.Content);
+        Assert.Contains("Provoleta", text);
+        Assert.Contains("Producto", text);
+
+        var pdf = await sut.ExportVentasPdfAsync(query);
+        Assert.True(pdf.Content.Length > 100);
+        Assert.Equal(0x25, pdf.Content[0]);
     }
 
     [Fact]

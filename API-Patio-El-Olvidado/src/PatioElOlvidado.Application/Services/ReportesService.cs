@@ -8,6 +8,7 @@ namespace PatioElOlvidado.Application.Services;
 public class ReportesService : IReportesService
 {
     private readonly IPagoRepository _pagos;
+    private readonly IPedidoRepository _pedidos;
     private readonly ICajaRepository _cajas;
     private readonly ILiquidacionRepository _liquidaciones;
     private readonly IVentasPdfExporter _ventasPdf;
@@ -19,6 +20,7 @@ public class ReportesService : IReportesService
 
     public ReportesService(
         IPagoRepository pagos,
+        IPedidoRepository pedidos,
         ICajaRepository cajas,
         ILiquidacionRepository liquidaciones,
         IVentasPdfExporter ventasPdf,
@@ -29,6 +31,7 @@ public class ReportesService : IReportesService
         INominaCsvExporter nominaCsv)
     {
         _pagos = pagos;
+        _pedidos = pedidos;
         _cajas = cajas;
         _liquidaciones = liquidaciones;
         _ventasPdf = ventasPdf;
@@ -97,6 +100,37 @@ public class ReportesService : IReportesService
             })
             .ToList();
 
+        var cobrados = await _pedidos.ListCobradosByFechaCobroRangoAsync(
+            query.Desde, query.Hasta, cancellationToken);
+
+        var productos = cobrados
+            .SelectMany(p => p.Detalles)
+            .GroupBy(d => d.ProductoId)
+            .Select(g =>
+            {
+                var nombre = g.Select(d => d.Producto?.Nombre).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n))
+                    ?? string.Empty;
+                return new
+                {
+                    ProductoId = g.Key,
+                    Nombre = nombre,
+                    CantidadVendida = g.Sum(d => d.Cantidad),
+                    ImporteLineas = g.Sum(d => d.Cantidad * d.PrecioUnitario)
+                };
+            })
+            .OrderByDescending(x => x.CantidadVendida)
+            .ThenBy(x => x.Nombre, StringComparer.Ordinal)
+            .ThenBy(x => x.ProductoId)
+            .Select((x, i) => new VentasProductoDto
+            {
+                Ranking = i + 1,
+                ProductoId = x.ProductoId,
+                Nombre = x.Nombre,
+                CantidadVendida = x.CantidadVendida,
+                ImporteLineas = x.ImporteLineas
+            })
+            .ToList();
+
         return new VentasReporteDto
         {
             Desde = query.Desde,
@@ -107,7 +141,8 @@ public class ReportesService : IReportesService
             Total = efectivo + tarjeta + transferencia,
             CantidadPagos = pagos.Count,
             CantidadPedidos = pagos.Select(p => p.PedidoId).Distinct().Count(),
-            Dias = dias
+            Dias = dias,
+            Productos = productos
         };
     }
 

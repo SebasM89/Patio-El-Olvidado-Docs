@@ -8,7 +8,7 @@
 6. Clientes (API `/api/clientes` para pedidos, reservas e historial; la gestión Admin de cuentas Cliente, visitas e historial vive en Usuarios. `/clientes` redirige. El Empleado no gestiona clientes en UI)
 7. Empleados (API `/api/empleados` y `/mis-horas`; la gestión Admin vive en Usuarios. Sin alta de fichas. Puesto = catálogo `GET /api/puestos`. `/empleados` redirige a `/usuarios`)
 8. Caja
-9. Reportes
+9. Reportes (Ventas, Caja y Nómina; ranking de productos vendidos cobrados; fechas UTC)
 10. Reservas (alta y edición de Confirmada; mesa y personas separados; RN-06; finalización automática al cumplir horaFin en hora de Buenos Aires)
 11. Inventario (ítems, movimientos, alertas, proveedor habitual, precio de compra, filtro de unidad y filtro de proveedor; el Empleado consulta el nombre y el precio)
 12. Proveedores (API `/api/proveedores` solo Admin, incluida la ficha `/ficha`; la gestión vive en Usuarios. `/proveedores` redirige)

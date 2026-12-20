@@ -47,6 +47,29 @@ public class CsvHelperVentasExporter : IVentasCsvExporter
                 csv.WriteField("");
                 csv.NextRecord();
             }
+
+            csv.WriteField("Ranking");
+            csv.WriteField("ProductoId");
+            csv.WriteField("Nombre");
+            csv.WriteField("CantidadVendida");
+            csv.WriteField("ImporteLineas");
+            csv.WriteField("");
+            csv.WriteField("");
+            csv.WriteField("");
+            csv.NextRecord();
+
+            foreach (var p in reporte.Productos)
+            {
+                csv.WriteField("Producto");
+                csv.WriteField(p.Ranking.ToString(CultureInfo.InvariantCulture));
+                csv.WriteField(p.ProductoId.ToString(CultureInfo.InvariantCulture));
+                csv.WriteField(p.Nombre);
+                csv.WriteField(p.CantidadVendida.ToString(CultureInfo.InvariantCulture));
+                csv.WriteField(p.ImporteLineas.ToString("0.00", CultureInfo.InvariantCulture));
+                csv.WriteField("");
+                csv.WriteField("");
+                csv.NextRecord();
+            }
         }
 
         return stream.ToArray();
