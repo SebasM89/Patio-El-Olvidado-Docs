@@ -11,6 +11,15 @@ public interface IPedidoRepository
         int? soloCreadoPorUsuarioId,
         CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Pedido>> ListByClienteIdAsync(int clienteId, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Pedidos Cobrado con detalles, producto y pagos, cuya fecha de cobro
+    /// (Max FechaPago Completado) cae en [desde 00:00 UTC, hasta+1 00:00).
+    /// No filtra por FechaCreacion ni Caja.Fecha. No persiste FechaCobro.
+    /// </summary>
+    Task<IReadOnlyList<Pedido>> ListCobradosByFechaCobroRangoAsync(
+        DateOnly desde,
+        DateOnly hasta,
+        CancellationToken cancellationToken = default);
     Task AddAsync(Pedido pedido, CancellationToken cancellationToken = default);
     Task UpdateAsync(Pedido pedido, CancellationToken cancellationToken = default);
     void RemoveDetalles(IEnumerable<DetallePedido> detalles);

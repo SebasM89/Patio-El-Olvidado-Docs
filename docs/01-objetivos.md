@@ -33,6 +33,6 @@ Digitalizar y automatizar las operaciones del restaurante.
 - Liquidaciones
 
 ### Reportes
-- Ventas
+- Ventas (incluye productos vendidos cobrados)
 - Caja
 - Nómina

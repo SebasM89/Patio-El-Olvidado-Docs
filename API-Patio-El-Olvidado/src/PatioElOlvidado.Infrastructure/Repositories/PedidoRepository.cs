@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using PatioElOlvidado.Application.DTOs.Pedidos;
 using PatioElOlvidado.Application.Interfaces;
 using PatioElOlvidado.Domain.Entities;
+using PatioElOlvidado.Domain.Enums;
 using PatioElOlvidado.Infrastructure.Persistence;
 
 namespace PatioElOlvidado.Infrastructure.Repositories;
@@ -78,6 +79,34 @@ public class PedidoRepository : IPedidoRepository
             .OrderByDescending(p => p.FechaCreacion)
             .ThenByDescending(p => p.Id)
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Pedido>> ListCobradosByFechaCobroRangoAsync(
+        DateOnly desde,
+        DateOnly hasta,
+        CancellationToken cancellationToken = default)
+    {
+        var fromUtc = desde.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var toExclusiveUtc = hasta.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+
+        var cobrados = await _db.Pedidos
+            .Include(p => p.Detalles)
+            .ThenInclude(d => d.Producto)
+            .Include(p => p.Pagos)
+            .AsSplitQuery()
+            .Where(p => p.Estado == PedidoEstado.Cobrado)
+            .ToListAsync(cancellationToken);
+
+        return cobrados
+            .Where(p =>
+            {
+                var completados = p.Pagos.Where(pg => pg.Estado == PagoEstado.Completado).ToList();
+                if (completados.Count == 0)
+                    return false;
+                var fechaCobro = completados.Max(pg => pg.FechaPago);
+                return fechaCobro >= fromUtc && fechaCobro < toExclusiveUtc;
+            })
+            .ToList();
     }
 
     public async Task AddAsync(Pedido pedido, CancellationToken cancellationToken = default)

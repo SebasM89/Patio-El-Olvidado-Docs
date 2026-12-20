@@ -10,6 +10,7 @@ const avisos = useNotificacionesStore()
 const router = useRouter()
 const esStaff = computed(() => auth.rol === 'Admin' || auth.rol === 'Empleado')
 const esAdmin = computed(() => auth.rol === 'Admin')
+const esEmpleado = computed(() => auth.rol === 'Empleado')
 const noLeidas = computed(() => (avisos.listo ? avisos.noLeidas : null))
 
 const rolLabel = computed(() => auth.rol ?? 'Sin rol')
@@ -113,6 +114,91 @@ const gruposAdmin = computed(() => [
   },
 ])
 
+const gruposEmpleado = computed(() => [
+  {
+    id: 'admin',
+    titulo: 'Administración',
+    descripcion: 'Comunicación del restaurante',
+    items: [
+      {
+        to: '/historia',
+        titulo: 'Historia',
+        desc: 'Consultar la historia del restaurante',
+      },
+    ],
+  },
+  {
+    id: 'stock',
+    titulo: 'Abastecimiento',
+    descripcion: 'Stock y alertas',
+    items: [
+      {
+        to: '/inventario',
+        titulo: 'Inventario',
+        desc: 'Consulta de stock, proveedor y alertas',
+      },
+      {
+        to: '/notificaciones',
+        titulo: 'Notificaciones',
+        desc: conteoTexto.value,
+        badge: noLeidas.value,
+      },
+    ],
+  },
+  {
+    id: 'caja',
+    titulo: 'Caja y reportes',
+    descripcion: 'Cobros del día',
+    items: [
+      {
+        to: '/caja',
+        titulo: 'Caja del día',
+        desc: 'Totales por método',
+      },
+    ],
+  },
+  {
+    id: 'salon',
+    titulo: 'Salón',
+    descripcion: 'Pedidos, mesas y carta',
+    items: [
+      {
+        to: '/pedidos',
+        titulo: 'Pedidos',
+        desc: 'Gestionar pedidos local / para llevar y cobrar',
+      },
+      {
+        to: '/reservas',
+        titulo: 'Reservas',
+        desc: 'Agenda del día, alta, cancelación y cierre',
+      },
+      {
+        to: '/menu',
+        titulo: 'Gestión de menú',
+        desc: 'Ver catálogo',
+      },
+    ],
+  },
+  {
+    id: 'personal',
+    titulo: 'Personal',
+    descripcion: 'Horas propias',
+    items: [
+      {
+        to: '/mis-horas',
+        titulo: 'Mis horas',
+        desc: 'Fichaje propio y saldo de horas',
+      },
+    ],
+  },
+])
+
+const gruposPanel = computed(() => {
+  if (esAdmin.value) return gruposAdmin.value
+  if (esEmpleado.value) return gruposEmpleado.value
+  return null
+})
+
 async function onLogout() {
   await auth.logout()
   await router.push('/login')
@@ -124,7 +210,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="dashboard" :class="{ 'dashboard-admin': esAdmin }">
+  <div
+    class="dashboard"
+    :class="{ 'dashboard-admin': esAdmin, 'dashboard-empleado': esEmpleado }"
+  >
     <header class="dashboard-header">
       <div>
         <h1>Patio El Olvidado</h1>
@@ -138,8 +227,8 @@ onMounted(() => {
       <p><strong>Email:</strong> {{ auth.usuario?.email }}</p>
       <p><strong>Rol:</strong> {{ rolLabel }}</p>
 
-      <div v-if="esAdmin" class="dashboard-groups">
-        <section v-for="grupo in gruposAdmin" :key="grupo.id" class="dashboard-group">
+      <div v-if="gruposPanel" class="dashboard-groups">
+        <section v-for="grupo in gruposPanel" :key="grupo.id" class="dashboard-group">
           <header class="dashboard-group-header">
             <h2>{{ grupo.titulo }}</h2>
             <p>{{ grupo.descripcion }}</p>
@@ -166,58 +255,23 @@ onMounted(() => {
           <span class="nav-title">Gestión de menú</span>
           <span class="nav-desc">Ver catálogo</span>
         </RouterLink>
-        <RouterLink
-          v-if="auth.rol === 'Empleado' || auth.rol === 'Cliente'"
-          to="/historia"
-          class="nav-card"
-        >
+        <RouterLink to="/historia" class="nav-card">
           <span class="nav-title">Historia</span>
           <span class="nav-desc">Consultar la historia del restaurante</span>
         </RouterLink>
-        <RouterLink v-if="auth.rol === 'Cliente'" to="/promociones" class="nav-card">
+        <RouterLink to="/promociones" class="nav-card">
           <span class="nav-title">Promociones</span>
           <span class="nav-desc">Promociones vigentes hoy</span>
         </RouterLink>
         <RouterLink to="/pedidos" class="nav-card">
           <span class="nav-title">Pedidos</span>
-          <span class="nav-desc">
-            {{
-              auth.rol === 'Cliente'
-                ? 'Crear y seguir tus pedidos'
-                : 'Gestionar pedidos local / para llevar y cobrar'
-            }}
-          </span>
+          <span class="nav-desc">Crear y seguir tus pedidos</span>
         </RouterLink>
         <RouterLink to="/reservas" class="nav-card">
           <span class="nav-title">Reservas</span>
-          <span class="nav-desc">
-            {{
-              auth.rol === 'Cliente'
-                ? 'Reservar una mesa y cancelar tus turnos'
-                : 'Agenda del día, alta, cancelación y cierre'
-            }}
-          </span>
+          <span class="nav-desc">Reservar una mesa y cancelar tus turnos</span>
         </RouterLink>
-        <RouterLink v-if="auth.rol === 'Empleado'" to="/caja" class="nav-card">
-          <span class="nav-title">Caja del día</span>
-          <span class="nav-desc">Totales por método</span>
-        </RouterLink>
-        <RouterLink v-if="auth.rol === 'Empleado'" to="/inventario" class="nav-card">
-          <span class="nav-title">Inventario</span>
-          <span class="nav-desc">Consulta de stock, proveedor y alertas</span>
-        </RouterLink>
-        <RouterLink v-if="esStaff" to="/notificaciones" class="nav-card">
-          <span class="nav-title">
-            Notificaciones
-            <span v-if="noLeidas" class="nav-badge">{{ noLeidas }}</span>
-          </span>
-          <span class="nav-desc">{{ conteoTexto }}</span>
-        </RouterLink>
-        <RouterLink v-if="auth.rol === 'Empleado'" to="/mis-horas" class="nav-card">
-          <span class="nav-title">Mis horas</span>
-          <span class="nav-desc">Fichaje propio y saldo de horas</span>
-        </RouterLink>
-        <RouterLink v-if="auth.rol === 'Cliente'" to="/mi-historial" class="nav-card">
+        <RouterLink to="/mi-historial" class="nav-card">
           <span class="nav-title">Mi historial</span>
           <span class="nav-desc">Consultá tus consumos y visitas</span>
         </RouterLink>

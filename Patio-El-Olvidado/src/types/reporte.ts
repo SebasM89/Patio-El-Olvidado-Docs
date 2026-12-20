@@ -7,6 +7,14 @@ export interface VentasDia {
   cantidadPagos: number
 }
 
+export interface VentasProducto {
+  ranking: number
+  productoId: number
+  nombre: string
+  cantidadVendida: number
+  importeLineas: number
+}
+
 export interface VentasReporte {
   desde: string
   hasta: string
@@ -17,6 +25,7 @@ export interface VentasReporte {
   cantidadPagos: number
   cantidadPedidos: number
   dias: VentasDia[]
+  productos: VentasProducto[]
 }
 
 export interface CajaRangoReporte {

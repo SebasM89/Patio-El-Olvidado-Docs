@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { pedidoService } from '../services/pedidoService'
 import { productoService } from '../services/productoService'
@@ -11,6 +11,7 @@ import type { Pago, PagoMetodo } from '../types/pago'
 import type { Cliente } from '../types/cliente'
 import Button from 'primevue/button'
 import InputNumber from 'primevue/inputnumber'
+import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import Dialog from 'primevue/dialog'
 import Message from 'primevue/message'
@@ -35,7 +36,14 @@ const filters = reactive({
   tipo: 'todos' as string,
   clienteId: 'todos' as 'todos' | number,
   accion: 'todos' as string,
+  desde: '',
+  hasta: '',
 })
+
+const rangoAviso = ref<string | null>(null)
+let skipFilterWatch = false
+
+const TZ_BA = 'America/Argentina/Buenos_Aires'
 
 const dialogVisible = ref(false)
 const editingId = ref<number | null>(null)
@@ -158,6 +166,61 @@ function money(n: number) {
   return Number(n).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })
 }
 
+function parseYmd(ymd: string): { y: number; m: number; d: number } | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd.trim())
+  if (!match) return null
+  return { y: Number(match[1]), m: Number(match[2]), d: Number(match[3]) }
+}
+
+/** Offset de `timeZone` en el instante `utcMs`, en minutos al este de UTC. */
+function tzOffsetMinutes(utcMs: number, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(utcMs))
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((p) => p.type === type)?.value)
+  let hour = get('hour')
+  if (hour === 24) hour = 0
+  const asUtc = Date.UTC(get('year'), get('month') - 1, get('day'), hour, get('minute'), get('second'))
+  const utcSeconds = utcMs - (utcMs % 1000)
+  return (asUtc - utcSeconds) / 60000
+}
+
+/** Instant UTC de un civil local en Buenos Aires (sin parsear YYYY-MM-DD como UTC). */
+function civilBaToUtcMs(ymd: string, hour: number, minute: number, second: number, ms: number): number {
+  const parsed = parseYmd(ymd)
+  if (!parsed) return Number.NaN
+  const guess = Date.UTC(parsed.y, parsed.m - 1, parsed.d, hour, minute, second, ms)
+  const offset = tzOffsetMinutes(guess, TZ_BA)
+  let utc = guess - offset * 60000
+  const offset2 = tzOffsetMinutes(utc, TZ_BA)
+  if (offset2 !== offset) utc = guess - offset2 * 60000
+  return utc
+}
+
+function inicioDiaBaUtcIso(ymd: string): string | undefined {
+  const utc = civilBaToUtcMs(ymd, 0, 0, 0, 0)
+  if (Number.isNaN(utc)) return undefined
+  return new Date(utc).toISOString()
+}
+
+function finDiaBaUtcIso(ymd: string): string | undefined {
+  const utc = civilBaToUtcMs(ymd, 23, 59, 59, 999)
+  if (Number.isNaN(utc)) return undefined
+  return new Date(utc).toISOString()
+}
+
+function rangoFechasInvalido() {
+  return Boolean(filters.desde && filters.hasta && filters.hasta < filters.desde)
+}
+
 function estadoSeverity(estado: string) {
   switch (estado) {
     case 'EnPreparacion':
@@ -204,6 +267,13 @@ async function loadClientes() {
 }
 
 async function load() {
+  if (rangoFechasInvalido()) {
+    rangoAviso.value = 'Hasta debe ser mayor o igual a Desde.'
+    pedidos.value = []
+    loading.value = false
+    return
+  }
+  rangoAviso.value = null
   loading.value = true
   error.value = null
   try {
@@ -212,6 +282,8 @@ async function load() {
       tipo: filters.tipo !== 'todos' ? filters.tipo : undefined,
       clienteId:
         isStaff.value && filters.clienteId !== 'todos' ? filters.clienteId : undefined,
+      desde: filters.desde ? inicioDiaBaUtcIso(filters.desde) : undefined,
+      hasta: filters.hasta ? finDiaBaUtcIso(filters.hasta) : undefined,
     })
     pedidos.value = data
   } catch (e: unknown) {
@@ -221,6 +293,20 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+async function limpiarFiltros() {
+  skipFilterWatch = true
+  filters.estado = 'todos'
+  filters.tipo = 'todos'
+  filters.clienteId = 'todos'
+  filters.accion = 'todos'
+  filters.desde = ''
+  filters.hasta = ''
+  rangoAviso.value = null
+  await nextTick()
+  skipFilterWatch = false
+  await load()
 }
 
 function openCreate() {
@@ -436,8 +522,9 @@ async function anularPago(pago: Pago) {
 }
 
 watch(
-  () => [filters.estado, filters.tipo, filters.clienteId] as const,
+  () => [filters.estado, filters.tipo, filters.clienteId, filters.desde, filters.hasta] as const,
   () => {
+    if (skipFilterWatch) return
     void load()
   },
 )
@@ -468,6 +555,9 @@ onMounted(async () => {
     </header>
 
     <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
+    <Message v-if="rangoAviso" severity="warn" :closable="true" @close="rangoAviso = null">{{
+      rangoAviso
+    }}</Message>
     <Message v-if="success" severity="success" :closable="true" @close="success = null">{{
       success
     }}</Message>
@@ -516,6 +606,24 @@ onMounted(async () => {
           option-label="label"
           option-value="value"
           class="w-full"
+        />
+      </div>
+      <div class="filter-field">
+        <label for="desde">Desde</label>
+        <InputText id="desde" v-model="filters.desde" type="date" class="w-full" />
+      </div>
+      <div class="filter-field">
+        <label for="hasta">Hasta</label>
+        <InputText id="hasta" v-model="filters.hasta" type="date" class="w-full" />
+      </div>
+      <div class="filter-actions">
+        <Button
+          label="Limpiar filtros"
+          icon="pi pi-filter-slash"
+          severity="secondary"
+          outlined
+          :disabled="loading"
+          @click="limpiarFiltros"
         />
       </div>
     </section>
