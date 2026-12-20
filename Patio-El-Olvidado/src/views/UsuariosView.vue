@@ -74,7 +74,7 @@ const fichasFilters = reactive({
 })
 
 const dialogVisible = ref(false)
-const proveedorDialogVisible = ref(false)
+const categoriaAlta = ref<number | typeof ROL_PROVEEDOR | null>(null)
 const proveedorForm = reactive({
   nombre: '',
   contacto: '',
@@ -132,7 +132,11 @@ const mostrarFichasSinCuenta = computed(
 )
 
 const dialogTitle = computed(() => 'Nuevo usuario')
-const proveedorDialogTitle = computed(() => 'Nuevo proveedor')
+const altaCategoriaOptions = computed(() => [
+  ...roles.value.map((r) => ({ label: r.nombre, value: r.id as number | typeof ROL_PROVEEDOR })),
+  { label: 'Proveedor', value: ROL_PROVEEDOR },
+])
+const esAltaProveedor = computed(() => categoriaAlta.value === ROL_PROVEEDOR)
 const rolSeleccionado = computed(() => roles.value.find((r) => r.id === form.rolId) ?? null)
 const esRolEmpleado = computed(() => rolSeleccionado.value?.nombre === 'Empleado')
 const necesitaFicha = computed(() => esRolEmpleado.value)
@@ -294,6 +298,13 @@ function mensajeNombreInvalido(nombre: string) {
   return null
 }
 
+function mensajeNombreProveedor(nombre: string) {
+  const trimmed = nombre.trim()
+  if (!trimmed) return 'El nombre es obligatorio.'
+  if (trimmed.length > 100) return 'El nombre admite hasta 100 caracteres.'
+  return null
+}
+
 function fichaDeUsuario(u: Usuario) {
   return empleados.value.find((e) => e.usuarioId === u.id) ?? null
 }
@@ -397,6 +408,17 @@ function resetFichaForm() {
   form.empleadoId = null
 }
 
+function resetProveedorForm() {
+  Object.assign(proveedorForm, {
+    nombre: '',
+    contacto: '',
+    telefono: '',
+    email: '',
+    notas: '',
+    activo: true,
+  })
+}
+
 async function load() {
   if (!isAdmin.value) return
   loading.value = true
@@ -467,13 +489,20 @@ async function openCreate() {
   form.nombre = ''
   form.email = ''
   form.password = ''
+  resetProveedorForm()
   dialogError.value = null
   try {
     await ensureCatalogos()
   } catch (e: unknown) {
     dialogError.value = apiMessage(e, 'No se pudieron cargar roles o puestos.')
   }
-  form.rolId = roles.value[0]?.id ?? null
+  if (filtroProveedor.value) {
+    categoriaAlta.value = ROL_PROVEEDOR
+    form.rolId = null
+  } else {
+    form.rolId = roles.value[0]?.id ?? null
+    categoriaAlta.value = form.rolId
+  }
   resetFichaForm()
   dialogVisible.value = true
   void loadEmpleados()
@@ -583,7 +612,12 @@ function cerrarResumen() {
 }
 
 async function save() {
-  if (!isAdmin.value || form.rolId == null) return
+  if (!isAdmin.value) return
+  if (esAltaProveedor.value) {
+    await saveProveedor()
+    return
+  }
+  if (form.rolId == null) return
   dialogError.value = null
   success.value = null
   const nombreError = mensajeNombreInvalido(form.nombre)
@@ -636,19 +670,6 @@ function pedirCambioEstado(fila: FilaListado, estado: 'Activo' | 'Inactivo') {
   confirmVisible.value = true
 }
 
-function openCreateProveedor() {
-  Object.assign(proveedorForm, {
-    nombre: '',
-    contacto: '',
-    telefono: '',
-    email: '',
-    notas: '',
-    activo: true,
-  })
-  dialogError.value = null
-  proveedorDialogVisible.value = true
-}
-
 function payloadProveedor() {
   return {
     nombre: proveedorForm.nombre.trim(),
@@ -664,14 +685,30 @@ async function saveProveedor() {
   if (!isAdmin.value) return
   dialogError.value = null
   success.value = null
+  const nombreError = mensajeNombreProveedor(proveedorForm.nombre)
+  if (nombreError) {
+    dialogError.value = nombreError
+    return
+  }
   saving.value = true
   try {
+    const nombre = proveedorForm.nombre.trim()
+    const { data: existentes } = await proveedorService.list()
+    const duplicado = existentes.some(
+      (p) => p.nombre.trim().toLowerCase() === nombre.toLowerCase(),
+    )
+    if (duplicado) {
+      dialogError.value = 'Ya existe un proveedor con ese nombre.'
+      return
+    }
     await proveedorService.create(payloadProveedor())
     success.value = 'Proveedor creado.'
-    proveedorDialogVisible.value = false
+    dialogVisible.value = false
     await load()
   } catch (e: unknown) {
     dialogError.value = apiMessage(e, 'No se pudo guardar el proveedor.')
+    await nextTick()
+    document.querySelector('.p-dialog .p-message')?.scrollIntoView({ block: 'nearest' })
   } finally {
     saving.value = false
   }
@@ -788,6 +825,10 @@ watch(
   },
 )
 
+watch(categoriaAlta, (value) => {
+  form.rolId = typeof value === 'number' ? value : null
+})
+
 watch(
   () => route.query.fichas,
   () => {
@@ -831,17 +872,10 @@ onUnmounted(() => {
       <div class="header-actions">
         <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>
         <Button
-          v-if="isAdmin && !filtroProveedor"
+          v-if="isAdmin"
           label="Nuevo usuario"
           icon="pi pi-plus"
           @click="openCreate"
-        />
-        <Button
-          v-if="isAdmin && (filtroProveedor || filters.rol === TODOS)"
-          label="Nuevo proveedor"
-          icon="pi pi-plus"
-          :severity="filtroProveedor ? undefined : 'secondary'"
-          @click="openCreateProveedor"
         />
       </div>
     </header>
@@ -1212,6 +1246,41 @@ onUnmounted(() => {
       :style="{ width: 'min(480px, 95vw)' }"
     >
       <form class="product-form" @submit.prevent="save">
+        <label for="categoriaAlta">Categoría</label>
+        <Select
+          id="categoriaAlta"
+          v-model="categoriaAlta"
+          :options="altaCategoriaOptions"
+          option-label="label"
+          option-value="value"
+          placeholder="Elegí una categoría"
+          class="w-full"
+        />
+
+        <template v-if="esAltaProveedor">
+          <label for="provNombre">Nombre</label>
+          <InputText id="provNombre" v-model="proveedorForm.nombre" class="w-full" required maxlength="100" />
+          <p class="hint">Obligatorio. Hasta 100 caracteres. Único en el catálogo.</p>
+
+          <label for="provContacto">Contacto</label>
+          <InputText id="provContacto" v-model="proveedorForm.contacto" class="w-full" maxlength="100" />
+
+          <label for="provTelefono">Teléfono</label>
+          <InputText id="provTelefono" v-model="proveedorForm.telefono" class="w-full" maxlength="30" />
+
+          <label for="provEmail">Email (opcional)</label>
+          <InputText id="provEmail" v-model="proveedorForm.email" type="email" class="w-full" maxlength="150" />
+
+          <label for="provNotas">Notas</label>
+          <Textarea id="provNotas" v-model="proveedorForm.notas" rows="2" class="w-full" auto-resize maxlength="300" />
+
+          <div class="check-row">
+            <Checkbox id="provActivoForm" v-model="proveedorForm.activo" binary />
+            <label for="provActivoForm">Activo</label>
+          </div>
+        </template>
+
+        <template v-else>
         <label for="nombre">Nombre</label>
         <InputText id="nombre" v-model="form.nombre" class="w-full" required maxlength="100" />
         <p class="hint">Mínimo 4 letras, sin números.</p>
@@ -1230,17 +1299,6 @@ onUnmounted(() => {
           autocomplete="new-password"
         />
         <p class="hint">Obligatoria al crear. Mínimo 8 caracteres.</p>
-
-        <label for="rolId">Rol</label>
-        <Select
-          id="rolId"
-          v-model="form.rolId"
-          :options="roles"
-          option-label="nombre"
-          option-value="id"
-          placeholder="Elegí un rol"
-          class="w-full"
-        />
         <template v-if="necesitaFicha">
           <label for="puestoId">Puesto</label>
           <Select
@@ -1283,6 +1341,7 @@ onUnmounted(() => {
             Si elegís una ficha sin usuario, se vincula y se conservan horas y fichajes.
           </p>
         </template>
+        </template>
 
         <Message v-if="dialogError" severity="error" :closable="true" @close="dialogError = null">
           {{ dialogError }}
@@ -1290,51 +1349,12 @@ onUnmounted(() => {
 
         <div class="form-actions">
           <Button type="button" label="Cancelar" severity="secondary" text @click="dialogVisible = false" />
-          <Button type="submit" label="Guardar" :loading="saving" :disabled="form.rolId == null" />
-        </div>
-      </form>
-    </Dialog>
-
-    <Dialog
-      v-model:visible="proveedorDialogVisible"
-      :header="proveedorDialogTitle"
-      modal
-      :style="{ width: 'min(480px, 95vw)' }"
-    >
-      <form class="product-form" @submit.prevent="saveProveedor">
-        <label for="provNombre">Nombre</label>
-        <InputText id="provNombre" v-model="proveedorForm.nombre" class="w-full" required maxlength="100" />
-
-        <label for="provContacto">Contacto</label>
-        <InputText id="provContacto" v-model="proveedorForm.contacto" class="w-full" maxlength="100" />
-
-        <label for="provTelefono">Teléfono</label>
-        <InputText id="provTelefono" v-model="proveedorForm.telefono" class="w-full" maxlength="30" />
-
-        <label for="provEmail">Email</label>
-        <InputText id="provEmail" v-model="proveedorForm.email" type="email" class="w-full" maxlength="150" />
-
-        <label for="provNotas">Notas</label>
-        <Textarea id="provNotas" v-model="proveedorForm.notas" rows="2" class="w-full" auto-resize maxlength="300" />
-
-        <div class="check-row">
-          <Checkbox id="provActivoForm" v-model="proveedorForm.activo" binary />
-          <label for="provActivoForm">Activo</label>
-        </div>
-
-        <Message v-if="dialogError" severity="error" :closable="true" @close="dialogError = null">
-          {{ dialogError }}
-        </Message>
-
-        <div class="form-actions">
           <Button
-            type="button"
-            label="Cancelar"
-            severity="secondary"
-            text
-            @click="proveedorDialogVisible = false"
+            type="submit"
+            label="Guardar"
+            :loading="saving"
+            :disabled="categoriaAlta == null"
           />
-          <Button type="submit" label="Guardar" :loading="saving" />
         </div>
       </form>
     </Dialog>

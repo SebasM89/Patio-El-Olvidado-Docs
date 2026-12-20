@@ -14,7 +14,7 @@ RN-05
 La quinta visita genera un descuento automático.
 
 RN-06
-Una reserva no puede superponerse con otra.
+Una reserva no puede superponerse con otra. Mesa y personas son campos separados; personas no puede superar la capacidad de la mesa. Si cambia la mesa, se revalida y no se pisa personas con la capacidad. Ocupada o ya reservada significa otra reserva Confirmada de la misma mesa y fecha con horario superpuesto. Cancelada y Finalizada no ocupan. El contacto de extremos no es solape. Alta y edición responden 409. La edición excluye la propia reserva del chequeo. Una Confirmada pasa a Finalizada cuando ahoraLocal >= Fecha+HoraFin en America/Argentina/Buenos_Aires (en Windows, Argentina Standard Time si IANA no resuelve). Cancelada no se toca. No se crea ni edita con horaFin ya cumplido. Staff puede finalizar a mano una Confirmada vigente.
 
 RN-07
 Los empleados solo pueden registrar sus propias horas.

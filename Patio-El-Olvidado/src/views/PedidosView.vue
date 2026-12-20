@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { pedidoService } from '../services/pedidoService'
 import { productoService } from '../services/productoService'
@@ -31,8 +31,10 @@ const error = ref<string | null>(null)
 const success = ref<string | null>(null)
 
 const filters = reactive({
-  estado: '' as string,
-  tipo: '' as string,
+  estado: 'todos' as string,
+  tipo: 'todos' as string,
+  clienteId: 'todos' as 'todos' | number,
+  accion: 'todos' as string,
 })
 
 const dialogVisible = ref(false)
@@ -62,11 +64,18 @@ const tipoOptions = [
 ]
 
 const estadoOptions = [
-  { label: 'Todos', value: '' },
+  { label: 'Todos', value: 'todos' },
   { label: 'En preparación', value: 'EnPreparacion' },
   { label: 'Listo', value: 'Listo' },
   { label: 'Entregado', value: 'Entregado' },
   { label: 'Cancelado', value: 'Cancelado' },
+]
+
+const accionOptions = [
+  { label: 'Todos', value: 'todos' },
+  { label: 'Entregar', value: 'entregar' },
+  { label: 'Cobrar', value: 'cobrar' },
+  { label: 'Cancelar', value: 'cancelar' },
 ]
 
 const metodoOptions = [
@@ -107,6 +116,31 @@ const clienteOptions = computed(() => [
     value: c.id as number | null,
   })),
 ])
+
+const clienteFilterOptions = computed(() => [
+  { label: 'Todos', value: 'todos' as const },
+  ...clientes.value.map((c) => ({
+    label: `${c.nombre} · ${c.telefono} (${c.visitas} visitas)`,
+    value: c.id,
+  })),
+])
+
+/** Pedidos donde la acción de staff se puede ejecutar ahora. AND con el listado ya filtrado por API. */
+const pedidosVisibles = computed(() => {
+  if (!isStaff.value || filters.accion === 'todos') return pedidos.value
+  return pedidos.value.filter((p) => {
+    switch (filters.accion) {
+      case 'entregar':
+        return p.estado === 'Listo'
+      case 'cancelar':
+        return p.estado === 'EnPreparacion' || p.estado === 'Listo'
+      case 'cobrar':
+        return (p.estado === 'Listo' || p.estado === 'Entregado') && Number(p.saldo) > 0.01
+      default:
+        return true
+    }
+  })
+})
 
 const cobroPagado = computed(() =>
   cobroPagos.value
@@ -169,8 +203,10 @@ async function load() {
   error.value = null
   try {
     const { data } = await pedidoService.list({
-      estado: filters.estado || undefined,
-      tipo: filters.tipo || undefined,
+      estado: filters.estado !== 'todos' ? filters.estado : undefined,
+      tipo: filters.tipo !== 'todos' ? filters.tipo : undefined,
+      clienteId:
+        isStaff.value && filters.clienteId !== 'todos' ? filters.clienteId : undefined,
     })
     pedidos.value = data
   } catch (e: unknown) {
@@ -332,6 +368,7 @@ async function registrarPago() {
         data.filter((x) => x.estado === 'Completado').reduce((a, x) => a + Number(x.monto), 0),
     )
     cobroForm.monto = saldo > 0 ? Number(saldo.toFixed(2)) : null
+    await load()
   } catch (e: unknown) {
     const status = (e as { response?: { status?: number; data?: { message?: string } } })?.response
       ?.status
@@ -364,6 +401,7 @@ async function anularPago(pago: Pago) {
       )
       cobroForm.monto = saldo > 0 ? Number(saldo.toFixed(2)) : null
     }
+    await load()
   } catch (e: unknown) {
     const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
     error.value = msg ?? 'No se pudo anular el pago.'
@@ -371,6 +409,13 @@ async function anularPago(pago: Pago) {
     cobroLoading.value = false
   }
 }
+
+watch(
+  () => [filters.estado, filters.tipo, filters.clienteId] as const,
+  () => {
+    void load()
+  },
+)
 
 onMounted(async () => {
   try {
@@ -419,18 +464,38 @@ onMounted(async () => {
         <Select
           id="tipo"
           v-model="filters.tipo"
-          :options="[{ label: 'Todos', value: '' }, ...tipoOptions]"
+          :options="[{ label: 'Todos', value: 'todos' }, ...tipoOptions]"
           option-label="label"
           option-value="value"
           class="w-full"
         />
       </div>
-      <div class="filter-actions">
-        <Button label="Filtrar" icon="pi pi-search" :loading="loading" @click="load" />
+      <div v-if="isStaff" class="filter-field">
+        <label for="clienteFiltro">Cliente</label>
+        <Select
+          id="clienteFiltro"
+          v-model="filters.clienteId"
+          :options="clienteFilterOptions"
+          option-label="label"
+          option-value="value"
+          class="w-full"
+          filter
+        />
+      </div>
+      <div v-if="isStaff" class="filter-field">
+        <label for="accion">Acción</label>
+        <Select
+          id="accion"
+          v-model="filters.accion"
+          :options="accionOptions"
+          option-label="label"
+          option-value="value"
+          class="w-full"
+        />
       </div>
     </section>
 
-    <DataTable :value="pedidos" :loading="loading" striped-rows class="menu-table" data-key="id">
+    <DataTable :value="pedidosVisibles" :loading="loading" striped-rows class="menu-table" data-key="id">
       <Column field="id" header="#" style="width: 4rem" />
       <Column header="Tipo">
         <template #body="{ data }">

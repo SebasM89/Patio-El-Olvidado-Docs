@@ -1,9 +1,10 @@
 # Funcionalidades
 
 ## Administrador
-- Gestionar usuarios (cuentas, personal, proveedores, horas y liquidaciones). La Ficha es el punto de consulta y edición de cada fila. La Ficha de proveedor lista los productos asociados por nombre, sin repetir datos de Inventario. Las cuentas Cliente se registran acá; la tabla muestra visitas e historial de consumo cuando hay ficha vinculada.
+- Gestionar usuarios (cuentas, personal, proveedores, horas y liquidaciones). Un solo botón Nuevo usuario da de alta cuentas y, con categoría Proveedor, el catálogo. La Ficha es el punto de consulta y edición de cada fila. La Ficha de personal calcula horas, tarifa y monto al elegir el período, sin botón Preview. La Ficha de proveedor lista los productos asociados por nombre, sin repetir datos de Inventario. Las cuentas Cliente se registran acá; la tabla muestra visitas e historial de consumo cuando hay ficha vinculada.
 - Gestionar menú
 - Gestionar pedidos
+- Gestionar reservas (alta, edición de confirmadas, cancelar y finalizar)
 - Gestionar caja
 - Gestionar reportes
 - Gestionar promociones
@@ -15,6 +16,7 @@
 ## Empleado
 - Registrar horas
 - Gestionar pedidos
+- Gestionar reservas (alta, edición de confirmadas, cancelar y finalizar)
 - Consultar saldo de horas
 - Ver menú
 - Consultar inventario (incluye el nombre del proveedor; si no hay habitual, el de la última entrada)
@@ -24,7 +26,7 @@
 ## Cliente
 - Ver menú
 - Realizar pedidos
-- Reservar mesas
+- Reservar mesas (mesa y personas por separado; editar y cancelar las propias confirmadas)
 - Consultar historial
 - Ver promociones
 - Consultar historia del restaurante

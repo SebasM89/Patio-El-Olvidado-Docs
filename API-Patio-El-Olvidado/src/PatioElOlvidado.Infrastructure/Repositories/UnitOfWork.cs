@@ -33,11 +33,17 @@ public class UnitOfWork : IUnitOfWork
         if (!_db.Database.IsRelational())
             return await action(cancellationToken);
 
-        await using var transaction = await _db.Database.BeginTransactionAsync(
-            IsolationLevel.Serializable,
+        return await SerializableConflictRetry.ExecuteAsync(
+            async ct =>
+            {
+                await using var transaction = await _db.Database.BeginTransactionAsync(
+                    IsolationLevel.Serializable,
+                    ct);
+                var result = await action(ct);
+                await transaction.CommitAsync(ct);
+                return result;
+            },
+            () => _db.ChangeTracker.Clear(),
             cancellationToken);
-        var result = await action(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return result;
     }
 }

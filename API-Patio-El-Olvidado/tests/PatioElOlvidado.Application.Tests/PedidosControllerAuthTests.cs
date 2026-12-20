@@ -50,4 +50,14 @@ public class PedidosControllerAuthTests
         Assert.NotNull(patch);
         Assert.Equal("{id:int}/estado", patch!.Template);
     }
+
+    [Fact]
+    public void List_AcceptsClienteIdQuery()
+    {
+        var method = typeof(PedidosController).GetMethod(nameof(PedidosController.List))!;
+        var param = method.GetParameters().FirstOrDefault(p => p.Name == "clienteId");
+        Assert.NotNull(param);
+        Assert.Equal(typeof(int?), param!.ParameterType);
+        Assert.NotNull(param.GetCustomAttribute<FromQueryAttribute>());
+    }
 }

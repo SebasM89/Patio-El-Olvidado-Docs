@@ -7,6 +7,10 @@ public class PedidoDto
     public string Estado { get; set; } = string.Empty;
     public decimal Subtotal { get; set; }
     public decimal Total { get; set; }
+    /// <summary>Suma de pagos Completado. Anulado no suma. 0 si no hay pagos.</summary>
+    public decimal MontoCobrado { get; set; }
+    /// <summary>max(0, Total − MontoCobrado), 2 decimales.</summary>
+    public decimal Saldo { get; set; }
     /// <summary>Subtotal − Total (RN-05 fidelización).</summary>
     public decimal DescuentoMonto { get; set; }
     public bool DescuentoAplicado { get; set; }

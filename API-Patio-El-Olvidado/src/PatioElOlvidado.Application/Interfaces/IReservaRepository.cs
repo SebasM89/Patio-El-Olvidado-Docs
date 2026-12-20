@@ -20,6 +20,8 @@ public interface IReservaRepository
     Task<IReadOnlyList<Reserva>> ListByClienteIdAsync(
         int clienteId,
         CancellationToken cancellationToken = default);
+    /// <summary>Confirmadas, cualquier mesa y fecha. El barrido de vencimiento vive en el servicio.</summary>
+    Task<IReadOnlyList<Reserva>> ListConfirmadasAsync(CancellationToken cancellationToken = default);
     Task AddAsync(Reserva reserva, CancellationToken cancellationToken = default);
     Task UpdateAsync(Reserva reserva, CancellationToken cancellationToken = default);
 }

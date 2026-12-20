@@ -31,6 +31,8 @@ export interface ReservaPayload {
   clienteId?: number | null
 }
 
+export type ReservaUpdatePayload = ReservaPayload
+
 export interface ReservaFilter {
   fecha?: string
   mesaId?: number

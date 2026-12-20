@@ -25,6 +25,8 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 const success = ref<string | null>(null)
 const dialogVisible = ref(false)
+const editingId = ref<number | null>(null)
+const dialogHeader = computed(() => (editingId.value ? 'Editar reserva' : 'Nueva reserva'))
 
 const filters = reactive({
   fecha: todayIso(),
@@ -141,14 +143,31 @@ async function load() {
   }
 }
 
+function fechaIso(value: string) {
+  return value.slice(0, 10)
+}
+
 function openCreate() {
   error.value = null
+  editingId.value = null
   form.mesaId = mesas.value[0]?.id ?? null
   form.fecha = isStaff.value ? filters.fecha || todayIso() : todayIso()
   form.horaInicio = '20:00'
   form.horaFin = '21:30'
   form.personas = 2
   form.clienteId = null
+  dialogVisible.value = true
+}
+
+function openEdit(reserva: Reserva) {
+  error.value = null
+  editingId.value = reserva.id
+  form.mesaId = reserva.mesaId
+  form.fecha = fechaIso(reserva.fecha)
+  form.horaInicio = horaCorta(reserva.horaInicio)
+  form.horaFin = horaCorta(reserva.horaFin)
+  form.personas = reserva.personas
+  form.clienteId = reserva.clienteId
   dialogVisible.value = true
 }
 
@@ -174,21 +193,35 @@ async function save() {
     error.value = local
     return
   }
+  const payload = {
+    mesaId: form.mesaId as number,
+    fecha: form.fecha,
+    horaInicio: toApiTime(form.horaInicio),
+    horaFin: toApiTime(form.horaFin),
+    personas: form.personas,
+    clienteId: isStaff.value ? form.clienteId : undefined,
+  }
   try {
-    await reservaService.create({
-      mesaId: form.mesaId as number,
-      fecha: form.fecha,
-      horaInicio: toApiTime(form.horaInicio),
-      horaFin: toApiTime(form.horaFin),
-      personas: form.personas,
-      clienteId: isStaff.value ? form.clienteId : undefined,
-    })
-    success.value = 'Reserva confirmada.'
+    if (editingId.value) {
+      await reservaService.update(editingId.value, payload)
+      success.value = 'Reserva actualizada.'
+    } else {
+      await reservaService.create(payload)
+      success.value = 'Reserva confirmada.'
+    }
     dialogVisible.value = false
+    editingId.value = null
     if (isStaff.value) filters.fecha = form.fecha
     await load()
   } catch (e: unknown) {
-    error.value = apiMessage(e, 'No se pudo crear la reserva.')
+    const status = (e as { response?: { status?: number } })?.response?.status
+    const fallback =
+      status === 409
+        ? 'La mesa está ocupada o ya reservada en ese horario.'
+        : editingId.value
+          ? 'No se pudo editar la reserva.'
+          : 'No se pudo crear la reserva.'
+    error.value = apiMessage(e, fallback)
   }
 }
 
@@ -223,8 +256,8 @@ onMounted(async () => {
         <p>
           {{
             isCliente
-              ? 'Elegí mesa, día y horario. Solo ves y cancelás las tuyas.'
-              : 'Agenda del día. Una reserva confirmada no se superpone en la misma mesa.'
+              ? 'Elegí mesa, día, horario y personas. Solo ves, editás y cancelás las tuyas.'
+              : 'Agenda del día. Mesa y personas van por separado. Una reserva confirmada no se superpone en la misma mesa.'
           }}
         </p>
       </div>
@@ -277,9 +310,16 @@ onMounted(async () => {
           <Tag :value="data.estado" :severity="estadoSeverity(data.estado)" />
         </template>
       </Column>
-      <Column header="Acciones" style="width: 14rem">
+      <Column header="Acciones" style="width: 18rem">
         <template #body="{ data }">
           <div class="row-actions">
+            <Button
+              v-if="data.estado === 'Confirmada'"
+              label="Editar"
+              size="small"
+              text
+              @click="openEdit(data)"
+            />
             <Button
               v-if="data.estado === 'Confirmada'"
               label="Cancelar"
@@ -306,11 +346,12 @@ onMounted(async () => {
 
     <Dialog
       v-model:visible="dialogVisible"
-      header="Nueva reserva"
+      :header="dialogHeader"
       modal
       :style="{ width: 'min(480px, 95vw)' }"
     >
       <form class="product-form" @submit.prevent="save">
+        <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
         <label v-if="isStaff" for="clienteReserva">Cliente</label>
         <Select
           v-if="isStaff"
@@ -349,7 +390,6 @@ onMounted(async () => {
           id="personasReserva"
           v-model="form.personas"
           :min="1"
-          :max="mesaSeleccionada?.capacidad"
           show-buttons
         />
         <p v-if="mesaSeleccionada" class="hint">
@@ -358,7 +398,7 @@ onMounted(async () => {
 
         <div class="form-actions">
           <Button type="button" label="Cerrar" severity="secondary" text @click="dialogVisible = false" />
-          <Button type="submit" label="Confirmar" />
+          <Button type="submit" :label="editingId ? 'Guardar' : 'Confirmar'" />
         </div>
       </form>
     </Dialog>

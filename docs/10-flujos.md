@@ -18,6 +18,7 @@ Google primer login → siempre Cliente (+ ficha Clientes)
 Flujo Pedidos
 Menú
 → Pedido
+→ Listado: filtro en tiempo real por estado, tipo, fechas, cliente y acción (staff: Entregar / Cobrar con saldo pendiente / Cancelar); sin botón Filtrar. El botón Cobrar de la fila no cambia.
 → Cocina
 → Pago
 → Caja
@@ -30,9 +31,9 @@ Alta de usuario rol Empleado (Usuarios) → ficha vinculada
 → Si la ficha no tiene cuenta: Nombre editable
 → Fichaje
 → Horas
-→ Liquidación
+→ Liquidación: al abrir o cambiar Desde/Hasta se completan horas, tarifa guardada y monto; Generar registra. Sin botón Preview.
 → /empleados redirige a /usuarios
-→ /mis-horas solo rol Empleado
+→ /mis-horas solo rol Empleado (conserva Calcular)
 
 Flujo Clientes
 Admin en Usuarios → alta de cuenta Cliente (sin auto-crear ficha en alta local)
@@ -43,9 +44,12 @@ Admin en Usuarios → alta de cuenta Cliente (sin auto-crear ficha en alta local
 → Pedidos y Reservas asocian cliente vía `GET /api/clientes`
 
 Flujo Reservas
-Reserva
-→ Validación
+Alta: mesa y personas por separado
+→ Validación (capacidad, horaFin no cumplido, RN-06 sin solape de Confirmada)
 → Confirmación
+→ Edición de Confirmada (PUT; auto-exclusión de solape; 409 si la mesa está ocupada)
+→ Barrido: Confirmada con ahoraLocal >= Fecha+HoraFin (Buenos Aires) pasa a Finalizada; GET puede persistir
+→ Cancelar o (staff) finalizar a mano una Confirmada vigente
 
 Flujo Inventario
 Alta de ítem (cantidad inicial obligatoria, stock mínimo no mayor que esa cantidad, proveedor obligatorio con opción Otro)
@@ -63,7 +67,7 @@ Campana arriba a la derecha en cualquier pantalla de Admin o Empleado, con conte
 
 Flujo Proveedores
 Admin en Usuarios → misma lista, filtro Rol = Proveedor
-→ Alta en el encabezado
+→ Nuevo usuario → categoría Proveedor → alta de catálogo (`POST /api/proveedores`)
 → Ficha: consultar y editar nombre, contacto, teléfono, email, notas y Activo
 → Ficha (solo lectura): productos asociados por nombre (habitual o histórico de entradas)
 → Baja lógica desde la fila (Activar/Desactivar) o desde Activo en la Ficha

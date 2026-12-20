@@ -48,8 +48,25 @@ public class PedidoService : IPedidoService
         string rol,
         CancellationToken cancellationToken = default)
     {
-        int? soloPropios = IsCliente(rol) ? usuarioId : null;
-        var items = await _pedidos.SearchAsync(filter, soloPropios, cancellationToken);
+        var query = new PedidoFilterQuery
+        {
+            Estado = filter.Estado,
+            Tipo = filter.Tipo,
+            Desde = filter.Desde,
+            Hasta = filter.Hasta,
+            ClienteId = filter.ClienteId
+        };
+
+        if (IsCliente(rol))
+        {
+            // Rol Cliente: ignorar clienteId y acotar por CreadoPorUsuarioId.
+            query.ClienteId = null;
+            var propios = await _pedidos.SearchAsync(query, usuarioId, cancellationToken);
+            return propios.Select(Map).ToList();
+        }
+
+        await EnsureClienteFiltroAsync(query.ClienteId, cancellationToken);
+        var items = await _pedidos.SearchAsync(query, soloCreadoPorUsuarioId: null, cancellationToken);
         return items.Select(Map).ToList();
     }
 
@@ -142,6 +159,24 @@ public class PedidoService : IPedidoService
         await _pedidos.UpdateAsync(pedido, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return Map(pedido);
+    }
+
+    /// <summary>
+    /// Staff: clienteId omitido = todos; &lt;= 0 o inexistente → 400.
+    /// No exige cliente activo para consultar.
+    /// </summary>
+    private async Task EnsureClienteFiltroAsync(int? clienteId, CancellationToken cancellationToken)
+    {
+        if (!clienteId.HasValue)
+            return;
+
+        if (clienteId.Value <= 0)
+            throw new AppException("clienteId debe ser mayor a cero.", StatusCodes.Status400BadRequest);
+
+        _ = await _clientes.GetByIdAsync(clienteId.Value, cancellationToken)
+            ?? throw new AppException(
+                $"Cliente {clienteId.Value} no encontrado.",
+                StatusCodes.Status400BadRequest);
     }
 
     private async Task<Cliente?> ResolveClienteActivoAsync(
@@ -256,6 +291,16 @@ public class PedidoService : IPedidoService
     private static PedidoDto Map(Pedido pedido)
     {
         var descuentoMonto = FidelizacionRules.CalcularDescuentoMonto(pedido.Subtotal, pedido.Total);
+        var montoCobrado = decimal.Round(
+            pedido.Pagos
+                .Where(p => p.Estado == PagoEstado.Completado)
+                .Sum(p => p.Monto),
+            2,
+            MidpointRounding.AwayFromZero);
+        var saldo = decimal.Round(
+            Math.Max(0m, pedido.Total - montoCobrado),
+            2,
+            MidpointRounding.AwayFromZero);
         return new PedidoDto
         {
             Id = pedido.Id,
@@ -263,6 +308,8 @@ public class PedidoService : IPedidoService
             Estado = pedido.Estado,
             Subtotal = pedido.Subtotal,
             Total = pedido.Total,
+            MontoCobrado = montoCobrado,
+            Saldo = saldo,
             DescuentoMonto = descuentoMonto,
             DescuentoAplicado = descuentoMonto > 0,
             FechaCreacion = pedido.FechaCreacion,

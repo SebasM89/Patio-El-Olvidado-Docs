@@ -16,6 +16,8 @@ export interface Pedido {
   estado: PedidoEstado | string
   subtotal: number
   total: number
+  montoCobrado: number
+  saldo: number
   descuentoMonto?: number
   descuentoAplicado?: boolean
   fechaCreacion: string
@@ -29,6 +31,7 @@ export interface PedidoFilter {
   tipo?: string
   desde?: string
   hasta?: string
+  clienteId?: number
 }
 
 export interface DetallePedidoLinePayload {

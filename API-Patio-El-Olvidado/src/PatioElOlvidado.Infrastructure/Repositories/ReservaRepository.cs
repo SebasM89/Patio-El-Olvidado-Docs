@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using PatioElOlvidado.Application.Interfaces;
 using PatioElOlvidado.Domain.Entities;
+using PatioElOlvidado.Domain.Enums;
 using PatioElOlvidado.Infrastructure.Persistence;
 
 namespace PatioElOlvidado.Infrastructure.Repositories;
@@ -54,6 +55,12 @@ public class ReservaRepository : IReservaRepository
             .Where(r => r.ClienteId == clienteId)
             .OrderByDescending(r => r.Fecha)
             .ThenBy(r => r.HoraInicio)
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Reserva>> ListConfirmadasAsync(
+        CancellationToken cancellationToken = default)
+        => await _db.Reservas
+            .Where(r => r.Estado == EstadoReserva.Confirmada)
             .ToListAsync(cancellationToken);
 
     public async Task AddAsync(Reserva reserva, CancellationToken cancellationToken = default)

@@ -22,6 +22,13 @@ public interface IReservaService
         string rol,
         CancellationToken cancellationToken = default);
 
+    Task<ReservaDto> UpdateAsync(
+        int id,
+        UpdateReservaRequest request,
+        int usuarioId,
+        string rol,
+        CancellationToken cancellationToken = default);
+
     Task<ReservaDto> CambiarEstadoAsync(
         int id,
         CambiarEstadoReservaRequest request,

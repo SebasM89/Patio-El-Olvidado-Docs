@@ -13,17 +13,20 @@ public class ReservaService : IReservaService
     private readonly IMesaRepository _mesas;
     private readonly IClienteRepository _clientes;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly TimeProvider _clock;
 
     public ReservaService(
         IReservaRepository reservas,
         IMesaRepository mesas,
         IClienteRepository clientes,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        TimeProvider clock)
     {
         _reservas = reservas;
         _mesas = mesas;
         _clientes = clientes;
         _unitOfWork = unitOfWork;
+        _clock = clock;
     }
 
     public async Task<ReservaDto?> GetByIdAsync(
@@ -32,6 +35,8 @@ public class ReservaService : IReservaService
         string rol,
         CancellationToken cancellationToken = default)
     {
+        await FinalizarVencidasAsync(cancellationToken);
+
         var reserva = await _reservas.GetByIdAsync(id, cancellationToken);
         if (reserva is null)
             return null;
@@ -48,6 +53,8 @@ public class ReservaService : IReservaService
     {
         if (IsCliente(rol))
         {
+            await FinalizarVencidasAsync(cancellationToken);
+
             var cliente = await _clientes.GetByUsuarioIdAsync(usuarioId, cancellationToken);
             if (cliente is null)
                 return Array.Empty<ReservaDto>();
@@ -65,6 +72,8 @@ public class ReservaService : IReservaService
         if (filter.MesaId is <= 0)
             throw new AppException("MesaId inválido.", StatusCodes.Status400BadRequest);
 
+        await FinalizarVencidasAsync(cancellationToken);
+
         var items = await _reservas.ListByFechaAsync(filter.Fecha.Value, filter.MesaId, cancellationToken);
         return items.Select(Map).ToList();
     }
@@ -75,40 +84,17 @@ public class ReservaService : IReservaService
         string rol,
         CancellationToken cancellationToken = default)
     {
-        if (request.HoraFin <= request.HoraInicio)
-            throw new AppException(
-                "La hora de fin debe ser posterior a la hora de inicio.",
-                StatusCodes.Status400BadRequest);
+        await FinalizarVencidasAsync(cancellationToken);
+        ValidarFranjaYPersonas(request.HoraInicio, request.HoraFin, request.Personas);
+        RechazarSiHoraFinCumplida(request.Fecha, request.HoraFin);
 
-        if (request.Personas <= 0)
-            throw new AppException(
-                "La cantidad de personas debe ser mayor a cero.",
-                StatusCodes.Status400BadRequest);
-
-        var cliente = await ResolveClienteAsync(request, creadoPorUsuarioId, rol, cancellationToken);
-        var mesa = await _mesas.GetByIdAsync(request.MesaId, cancellationToken)
-            ?? throw new AppException("Mesa no encontrada.", StatusCodes.Status404NotFound);
-
-        if (request.Personas > mesa.Capacidad)
-            throw new AppException(
-                $"La mesa {mesa.Numero} admite hasta {mesa.Capacidad} personas.",
-                StatusCodes.Status400BadRequest);
+        var cliente = await ResolveClienteAltaAsync(request, creadoPorUsuarioId, rol, cancellationToken);
+        var mesa = await ResolverMesaAsync(request.MesaId, request.Personas, cancellationToken);
 
         return await _unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
-            var existentes = await _reservas.ListByMesaYFechaAsync(mesa.Id, request.Fecha, ct);
-            var solapa = existentes.Any(r =>
-                r.Estado == EstadoReserva.Confirmada &&
-                ReservaRules.IntervalosSeSolapan(
-                    r.HoraInicio,
-                    r.HoraFin,
-                    request.HoraInicio,
-                    request.HoraFin));
-
-            if (solapa)
-                throw new AppException(
-                    $"La mesa {mesa.Numero} ya tiene una reserva confirmada que se superpone en ese horario.",
-                    StatusCodes.Status409Conflict);
+            await FinalizarVencidasAsync(ct);
+            await EnsureSinSolapeAsync(mesa, request.Fecha, request.HoraInicio, request.HoraFin, excluirId: null, ct);
 
             var reserva = new Reserva
             {
@@ -131,6 +117,65 @@ public class ReservaService : IReservaService
         }, cancellationToken);
     }
 
+    public async Task<ReservaDto> UpdateAsync(
+        int id,
+        UpdateReservaRequest request,
+        int usuarioId,
+        string rol,
+        CancellationToken cancellationToken = default)
+    {
+        await FinalizarVencidasAsync(cancellationToken);
+        ValidarFranjaYPersonas(request.HoraInicio, request.HoraFin, request.Personas);
+        RechazarSiHoraFinCumplida(request.Fecha, request.HoraFin);
+
+        var reserva = await _reservas.GetByIdAsync(id, cancellationToken)
+            ?? throw new AppException("Reserva no encontrada.", StatusCodes.Status404NotFound);
+
+        await EnsureAccesoAsync(reserva, usuarioId, rol, cancellationToken);
+
+        if (reserva.Estado != EstadoReserva.Confirmada)
+            throw new AppException(
+                "Solo se puede editar una reserva confirmada.",
+                StatusCodes.Status409Conflict);
+
+        var cliente = await ResolveClienteEdicionAsync(reserva, request, usuarioId, rol, cancellationToken);
+        var mesa = await ResolverMesaAsync(request.MesaId, request.Personas, cancellationToken);
+
+        return await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            await FinalizarVencidasAsync(ct);
+
+            var actual = await _reservas.GetByIdAsync(id, ct)
+                ?? throw new AppException("Reserva no encontrada.", StatusCodes.Status404NotFound);
+
+            if (actual.Estado != EstadoReserva.Confirmada)
+                throw new AppException(
+                    "Solo se puede editar una reserva confirmada.",
+                    StatusCodes.Status409Conflict);
+
+            await EnsureSinSolapeAsync(
+                mesa,
+                request.Fecha,
+                request.HoraInicio,
+                request.HoraFin,
+                excluirId: actual.Id,
+                ct);
+
+            actual.ClienteId = cliente.Id;
+            actual.MesaId = mesa.Id;
+            actual.Fecha = request.Fecha;
+            actual.HoraInicio = request.HoraInicio;
+            actual.HoraFin = request.HoraFin;
+            actual.Personas = request.Personas;
+            actual.Cliente = cliente;
+            actual.Mesa = mesa;
+
+            await _reservas.UpdateAsync(actual, ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+            return Map(actual);
+        }, cancellationToken);
+    }
+
     public async Task<ReservaDto> CambiarEstadoAsync(
         int id,
         CambiarEstadoReservaRequest request,
@@ -138,6 +183,8 @@ public class ReservaService : IReservaService
         string rol,
         CancellationToken cancellationToken = default)
     {
+        await FinalizarVencidasAsync(cancellationToken);
+
         if (!Enum.TryParse<EstadoReserva>(request.Estado, out var nuevo)
             || nuevo is not (EstadoReserva.Cancelada or EstadoReserva.Finalizada))
             throw new AppException(
@@ -163,8 +210,100 @@ public class ReservaService : IReservaService
         return Map(reserva);
     }
 
-    private async Task<Cliente> ResolveClienteAsync(
+    /// <summary>
+    /// GET de listado o detalle puede persistir Confirmada → Finalizada
+    /// cuando ahoraLocal &gt;= Fecha+HoraFin en America/Argentina/Buenos_Aires.
+    /// Cancelada no se toca.
+    /// </summary>
+    private async Task FinalizarVencidasAsync(CancellationToken cancellationToken)
+    {
+        var ahoraLocal = ReservaRules.AhoraLocal(_clock.GetUtcNow());
+        var confirmadas = await _reservas.ListConfirmadasAsync(cancellationToken);
+        var cambio = false;
+
+        foreach (var reserva in confirmadas)
+        {
+            if (!ReservaRules.YaCumplioHoraFin(reserva.Fecha, reserva.HoraFin, ahoraLocal))
+                continue;
+
+            reserva.Estado = EstadoReserva.Finalizada;
+            await _reservas.UpdateAsync(reserva, cancellationToken);
+            cambio = true;
+        }
+
+        if (cambio)
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    private void ValidarFranjaYPersonas(TimeOnly horaInicio, TimeOnly horaFin, int personas)
+    {
+        if (horaFin <= horaInicio)
+            throw new AppException(
+                "La hora de fin debe ser posterior a la hora de inicio.",
+                StatusCodes.Status400BadRequest);
+
+        if (personas <= 0)
+            throw new AppException(
+                "La cantidad de personas debe ser mayor a cero.",
+                StatusCodes.Status400BadRequest);
+    }
+
+    private void RechazarSiHoraFinCumplida(DateOnly fecha, TimeOnly horaFin)
+    {
+        var ahoraLocal = ReservaRules.AhoraLocal(_clock.GetUtcNow());
+        if (ReservaRules.YaCumplioHoraFin(fecha, horaFin, ahoraLocal))
+            throw new AppException(
+                "No se puede reservar un horario cuya hora de fin ya se cumplió.",
+                StatusCodes.Status400BadRequest);
+    }
+
+    private async Task<Mesa> ResolverMesaAsync(int mesaId, int personas, CancellationToken cancellationToken)
+    {
+        var mesa = await _mesas.GetByIdAsync(mesaId, cancellationToken)
+            ?? throw new AppException("Mesa no encontrada.", StatusCodes.Status404NotFound);
+
+        if (personas > mesa.Capacidad)
+            throw new AppException(
+                $"La mesa {mesa.Numero} admite hasta {mesa.Capacidad} personas.",
+                StatusCodes.Status400BadRequest);
+
+        return mesa;
+    }
+
+    private async Task EnsureSinSolapeAsync(
+        Mesa mesa,
+        DateOnly fecha,
+        TimeOnly horaInicio,
+        TimeOnly horaFin,
+        int? excluirId,
+        CancellationToken cancellationToken)
+    {
+        var existentes = await _reservas.ListByMesaYFechaAsync(mesa.Id, fecha, cancellationToken);
+        var solapa = existentes.Any(r =>
+            r.Estado == EstadoReserva.Confirmada
+            && (!excluirId.HasValue || r.Id != excluirId.Value)
+            && ReservaRules.IntervalosSeSolapan(
+                r.HoraInicio,
+                r.HoraFin,
+                horaInicio,
+                horaFin));
+
+        if (solapa)
+            throw new AppException(
+                $"La mesa {mesa.Numero} ya tiene una reserva confirmada que se superpone en ese horario.",
+                StatusCodes.Status409Conflict);
+    }
+
+    private async Task<Cliente> ResolveClienteAltaAsync(
         CreateReservaRequest request,
+        int usuarioId,
+        string rol,
+        CancellationToken cancellationToken)
+        => await ResolveClienteAsync(request.ClienteId, usuarioId, rol, exigirStaffClienteId: true, cancellationToken);
+
+    private async Task<Cliente> ResolveClienteEdicionAsync(
+        Reserva reserva,
+        UpdateReservaRequest request,
         int usuarioId,
         string rol,
         CancellationToken cancellationToken)
@@ -181,6 +320,34 @@ public class ReservaService : IReservaService
 
             if (request.ClienteId.HasValue && request.ClienteId.Value != vinculado.Id)
                 throw new AppException(
+                    "No podés cambiar la reserva a otro cliente.",
+                    StatusCodes.Status403Forbidden);
+
+            return vinculado;
+        }
+
+        return await ResolveClienteAsync(request.ClienteId, usuarioId, rol, exigirStaffClienteId: true, cancellationToken);
+    }
+
+    private async Task<Cliente> ResolveClienteAsync(
+        int? clienteId,
+        int usuarioId,
+        string rol,
+        bool exigirStaffClienteId,
+        CancellationToken cancellationToken)
+    {
+        if (IsCliente(rol))
+        {
+            var vinculado = await _clientes.GetByUsuarioIdAsync(usuarioId, cancellationToken)
+                ?? throw new AppException(
+                    "No hay un cliente vinculado a tu usuario.",
+                    StatusCodes.Status400BadRequest);
+
+            if (!vinculado.Activo)
+                throw new AppException("El cliente vinculado está inactivo.", StatusCodes.Status400BadRequest);
+
+            if (clienteId.HasValue && clienteId.Value != vinculado.Id)
+                throw new AppException(
                     "No podés reservar a nombre de otro cliente.",
                     StatusCodes.Status403Forbidden);
 
@@ -190,10 +357,10 @@ public class ReservaService : IReservaService
         if (!IsStaff(rol))
             throw new AppException("No tenés permiso para crear reservas.", StatusCodes.Status403Forbidden);
 
-        if (!request.ClienteId.HasValue)
+        if (exigirStaffClienteId && !clienteId.HasValue)
             throw new AppException("ClienteId es obligatorio.", StatusCodes.Status400BadRequest);
 
-        var cliente = await _clientes.GetByIdAsync(request.ClienteId.Value, cancellationToken)
+        var cliente = await _clientes.GetByIdAsync(clienteId!.Value, cancellationToken)
             ?? throw new AppException("Cliente no encontrado.", StatusCodes.Status400BadRequest);
 
         if (!cliente.Activo)

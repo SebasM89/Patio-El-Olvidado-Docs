@@ -143,6 +143,8 @@
 - estado (Confirmada | Cancelada | Finalizada)
 - creadoPorUsuarioId (FK Usuarios ON DELETE NO ACTION)
 - fechaCreacion (DATETIME2, default SYSUTCDATETIME())
+- `fecha`, `horaInicio` y `horaFin` se interpretan en America/Argentina/Buenos_Aires (en Windows, Argentina Standard Time si IANA no resuelve). No son UTC.
+- GET de listado o detalle puede persistir el paso de Confirmada a Finalizada cuando ahoraLocal >= Fecha+HoraFin. Cancelada no se modifica.
 
 ## Caja
 - id

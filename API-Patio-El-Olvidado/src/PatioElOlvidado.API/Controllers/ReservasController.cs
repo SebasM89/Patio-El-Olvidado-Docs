@@ -16,15 +16,18 @@ public class ReservasController : ControllerBase
 {
     private readonly IReservaService _reservaService;
     private readonly IValidator<CreateReservaRequest> _createValidator;
+    private readonly IValidator<UpdateReservaRequest> _updateValidator;
     private readonly IValidator<CambiarEstadoReservaRequest> _estadoValidator;
 
     public ReservasController(
         IReservaService reservaService,
         IValidator<CreateReservaRequest> createValidator,
+        IValidator<UpdateReservaRequest> updateValidator,
         IValidator<CambiarEstadoReservaRequest> estadoValidator)
     {
         _reservaService = reservaService;
         _createValidator = createValidator;
+        _updateValidator = updateValidator;
         _estadoValidator = estadoValidator;
     }
 
@@ -72,6 +75,24 @@ public class ReservasController : ControllerBase
         var (usuarioId, rol) = GetActor();
         var created = await _reservaService.CreateAsync(request, usuarioId, rol, cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+    }
+
+    /// <summary>Edición de reserva Confirmada. GET previo puede persistir Finalizada si ya venció.</summary>
+    [HttpPut("{id:int}")]
+    [ProducesResponseType(typeof(ReservaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ReservaDto>> Update(
+        int id,
+        [FromBody] UpdateReservaRequest request,
+        CancellationToken cancellationToken)
+    {
+        await _updateValidator.ValidateAndThrowAsync(request, cancellationToken);
+        var (usuarioId, rol) = GetActor();
+        var updated = await _reservaService.UpdateAsync(id, request, usuarioId, rol, cancellationToken);
+        return Ok(updated);
     }
 
     [HttpPatch("{id:int}/estado")]

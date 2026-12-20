@@ -38,6 +38,7 @@ public class PedidosController : ControllerBase
         [FromQuery] string? tipo,
         [FromQuery] DateTime? desde,
         [FromQuery] DateTime? hasta,
+        [FromQuery] int? clienteId,
         CancellationToken cancellationToken)
     {
         var (usuarioId, rol) = GetActor();
@@ -46,7 +47,8 @@ public class PedidosController : ControllerBase
             Estado = estado,
             Tipo = tipo,
             Desde = desde,
-            Hasta = hasta
+            Hasta = hasta,
+            ClienteId = clienteId
         };
         var result = await _pedidoService.ListAsync(filter, usuarioId, rol, cancellationToken);
         return Ok(result);

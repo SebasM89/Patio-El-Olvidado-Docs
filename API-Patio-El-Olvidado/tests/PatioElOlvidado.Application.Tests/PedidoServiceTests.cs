@@ -305,4 +305,342 @@ public class PedidoServiceTests
 
         Assert.Equal(400, ex.StatusCode);
     }
+
+    [Fact]
+    public async Task List_Staff_FilterClienteId_ReturnsOnlyThatClient()
+    {
+        var (service, db, activo, _) = CreateSut();
+        var clienteA = await AddClienteAsync(db, "Cliente A", "111", visitas: 0);
+        var clienteB = await AddClienteAsync(db, "Cliente B", "222", visitas: 1);
+
+        var pedidoA = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.Local,
+            ClienteId = clienteA.Id,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 1);
+        await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.ParaLlevar,
+            ClienteId = clienteB.Id,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 1);
+        await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.Local,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 1);
+
+        var list = await service.ListAsync(
+            new PedidoFilterQuery { ClienteId = clienteA.Id },
+            usuarioId: 1,
+            rol: RolesSistema.Admin);
+
+        Assert.Single(list);
+        Assert.Equal(pedidoA.Id, list[0].Id);
+        Assert.Equal(clienteA.Id, list[0].ClienteId);
+    }
+
+    [Fact]
+    public async Task List_Staff_ClienteIdOmitido_ReturnsAll()
+    {
+        var (service, db, activo, _) = CreateSut();
+        var cliente = await AddClienteAsync(db, "Con ficha", "333", visitas: 0);
+        await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.Local,
+            ClienteId = cliente.Id,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 1);
+        await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.Local,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 1);
+
+        var list = await service.ListAsync(new PedidoFilterQuery(), 1, RolesSistema.Empleado);
+        Assert.Equal(2, list.Count);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task List_Staff_ClienteIdNoPositivo_Throws400(int clienteId)
+    {
+        var (service, _, _, _) = CreateSut();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            service.ListAsync(new PedidoFilterQuery { ClienteId = clienteId }, 1, RolesSistema.Admin));
+
+        Assert.Equal(400, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task List_Staff_ClienteIdInexistente_Throws400()
+    {
+        var (service, _, _, _) = CreateSut();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            service.ListAsync(new PedidoFilterQuery { ClienteId = 99999 }, 1, RolesSistema.Admin));
+
+        Assert.Equal(400, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task List_Staff_ClienteExistenteSinPedidos_ReturnsEmpty()
+    {
+        var (service, db, activo, _) = CreateSut();
+        var conPedido = await AddClienteAsync(db, "Con pedido", "444", visitas: 0);
+        var sinPedido = await AddClienteAsync(db, "Sin pedido", "555", visitas: 0);
+        await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.Local,
+            ClienteId = conPedido.Id,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 1);
+
+        var list = await service.ListAsync(
+            new PedidoFilterQuery { ClienteId = sinPedido.Id },
+            1,
+            RolesSistema.Admin);
+
+        Assert.Empty(list);
+    }
+
+    [Fact]
+    public async Task List_Staff_ClienteInactivo_AllowsFilter()
+    {
+        var (service, db, activo, _) = CreateSut();
+        var cliente = await AddClienteAsync(db, "Baja", "666", visitas: 2, activo: true);
+        var pedido = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.Local,
+            ClienteId = cliente.Id,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 1);
+
+        cliente.Activo = false;
+        await db.SaveChangesAsync();
+
+        var list = await service.ListAsync(
+            new PedidoFilterQuery { ClienteId = cliente.Id },
+            1,
+            RolesSistema.Admin);
+
+        Assert.Single(list);
+        Assert.Equal(pedido.Id, list[0].Id);
+    }
+
+    [Fact]
+    public async Task List_Staff_CombinesClienteIdWithEstadoAndTipo()
+    {
+        var (service, db, activo, _) = CreateSut();
+        var cliente = await AddClienteAsync(db, "Combo", "777", visitas: 0);
+
+        var localPrep = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.Local,
+            ClienteId = cliente.Id,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 1);
+        var llevar = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.ParaLlevar,
+            ClienteId = cliente.Id,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 1);
+        await service.CambiarEstadoAsync(
+            llevar.Id,
+            new CambiarEstadoPedidoRequest { Estado = PedidoEstado.Listo },
+            1,
+            RolesSistema.Admin);
+        await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.ParaLlevar,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 1);
+
+        var list = await service.ListAsync(
+            new PedidoFilterQuery
+            {
+                ClienteId = cliente.Id,
+                Tipo = PedidoTipo.ParaLlevar,
+                Estado = PedidoEstado.Listo
+            },
+            1,
+            RolesSistema.Admin);
+
+        Assert.Single(list);
+        Assert.Equal(llevar.Id, list[0].Id);
+        Assert.DoesNotContain(list, p => p.Id == localPrep.Id);
+    }
+
+    [Fact]
+    public async Task List_Cliente_IgnoresClienteId_AndKeepsOwnScope()
+    {
+        var (service, db, activo, _) = CreateSut();
+        var clienteA = await AddClienteAsync(db, "A", "888", visitas: 0);
+        var clienteB = await AddClienteAsync(db, "B", "999", visitas: 0);
+
+        var propio = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.Local,
+            ClienteId = clienteA.Id,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 20);
+        await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.ParaLlevar,
+            ClienteId = clienteB.Id,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 99);
+
+        var list = await service.ListAsync(
+            new PedidoFilterQuery { ClienteId = clienteB.Id },
+            usuarioId: 20,
+            rol: RolesSistema.Cliente);
+
+        Assert.Single(list);
+        Assert.Equal(propio.Id, list[0].Id);
+
+        var invalidIgnored = await service.ListAsync(
+            new PedidoFilterQuery { ClienteId = 0 },
+            usuarioId: 20,
+            rol: RolesSistema.Cliente);
+        Assert.Single(invalidIgnored);
+        Assert.Equal(propio.Id, invalidIgnored[0].Id);
+    }
+
+    [Fact]
+    public async Task GetById_AndList_SinPagos_MontoCobradoCero_SaldoIgualTotal()
+    {
+        var (service, _, activo, _) = CreateSut();
+        var created = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.Local,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 2 }]
+        }, creadoPorUsuarioId: 1);
+
+        Assert.Equal(0m, created.MontoCobrado);
+        Assert.Equal(created.Total, created.Saldo);
+
+        var detail = await service.GetByIdAsync(created.Id, 1, RolesSistema.Admin);
+        Assert.NotNull(detail);
+        Assert.Equal(0m, detail!.MontoCobrado);
+        Assert.Equal(2000m, detail.Saldo);
+
+        var list = await service.ListAsync(new PedidoFilterQuery(), 1, RolesSistema.Admin);
+        var listed = Assert.Single(list);
+        Assert.Equal(0m, listed.MontoCobrado);
+        Assert.Equal(2000m, listed.Saldo);
+    }
+
+    [Fact]
+    public async Task GetById_AndList_PagoParcial_SaldoRestante()
+    {
+        var (service, db, activo, _) = CreateSut();
+        var created = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.Local,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 2 }]
+        }, creadoPorUsuarioId: 1);
+        await AddPagoAsync(db, created.Id, 800m, PagoEstado.Completado);
+
+        var detail = await service.GetByIdAsync(created.Id, 1, RolesSistema.Admin);
+        Assert.NotNull(detail);
+        Assert.Equal(800m, detail!.MontoCobrado);
+        Assert.Equal(1200m, detail.Saldo);
+
+        var listed = Assert.Single(await service.ListAsync(new PedidoFilterQuery(), 1, RolesSistema.Admin));
+        Assert.Equal(800m, listed.MontoCobrado);
+        Assert.Equal(1200m, listed.Saldo);
+    }
+
+    [Fact]
+    public async Task GetById_AndList_PagoTotal_SaldoCero()
+    {
+        var (service, db, activo, _) = CreateSut();
+        var created = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.Local,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 2 }]
+        }, creadoPorUsuarioId: 1);
+        await AddPagoAsync(db, created.Id, 2000m, PagoEstado.Completado);
+
+        var detail = await service.GetByIdAsync(created.Id, 1, RolesSistema.Admin);
+        Assert.NotNull(detail);
+        Assert.Equal(2000m, detail!.MontoCobrado);
+        Assert.Equal(0m, detail.Saldo);
+
+        var listed = Assert.Single(await service.ListAsync(new PedidoFilterQuery(), 1, RolesSistema.Admin));
+        Assert.Equal(2000m, listed.MontoCobrado);
+        Assert.Equal(0m, listed.Saldo);
+    }
+
+    [Fact]
+    public async Task GetById_AndList_PagoAnulado_NoSuma()
+    {
+        var (service, db, activo, _) = CreateSut();
+        var created = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.Local,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 2 }]
+        }, creadoPorUsuarioId: 1);
+        await AddPagoAsync(db, created.Id, 2000m, PagoEstado.Anulado);
+        await AddPagoAsync(db, created.Id, 500m, PagoEstado.Completado);
+
+        var detail = await service.GetByIdAsync(created.Id, 1, RolesSistema.Admin);
+        Assert.NotNull(detail);
+        Assert.Equal(500m, detail!.MontoCobrado);
+        Assert.Equal(1500m, detail.Saldo);
+
+        var listed = Assert.Single(await service.ListAsync(new PedidoFilterQuery(), 1, RolesSistema.Admin));
+        Assert.Equal(500m, listed.MontoCobrado);
+        Assert.Equal(1500m, listed.Saldo);
+    }
+
+    private static async Task AddPagoAsync(
+        AppDbContext db,
+        int pedidoId,
+        decimal monto,
+        string estado)
+    {
+        var caja = await db.Cajas.FirstOrDefaultAsync();
+        if (caja is null)
+        {
+            caja = new Caja { Fecha = DateOnly.FromDateTime(DateTime.UtcNow) };
+            db.Cajas.Add(caja);
+            await db.SaveChangesAsync();
+        }
+
+        db.Pagos.Add(new Pago
+        {
+            PedidoId = pedidoId,
+            Metodo = PagoMetodo.Efectivo,
+            Estado = estado,
+            Monto = monto,
+            FechaPago = DateTime.UtcNow,
+            CajaId = caja.Id
+        });
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task<Cliente> AddClienteAsync(
+        AppDbContext db,
+        string nombre,
+        string telefono,
+        int visitas,
+        bool activo = true)
+    {
+        var cliente = new Cliente
+        {
+            Nombre = nombre,
+            Telefono = telefono,
+            Visitas = visitas,
+            Activo = activo
+        };
+        db.Clientes.Add(cliente);
+        await db.SaveChangesAsync();
+        return cliente;
+    }
 }

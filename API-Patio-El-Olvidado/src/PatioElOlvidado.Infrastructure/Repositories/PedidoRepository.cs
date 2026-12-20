@@ -16,6 +16,8 @@ public class PedidoRepository : IPedidoRepository
         => _db.Pedidos
             .Include(p => p.Detalles)
             .ThenInclude(d => d.Producto)
+            .Include(p => p.Pagos)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
 
     public async Task<IReadOnlyList<Pedido>> SearchAsync(
@@ -26,6 +28,8 @@ public class PedidoRepository : IPedidoRepository
         var query = _db.Pedidos
             .Include(p => p.Detalles)
             .ThenInclude(d => d.Producto)
+            .Include(p => p.Pagos)
+            .AsSplitQuery()
             .AsQueryable();
 
         if (soloCreadoPorUsuarioId.HasValue)
@@ -54,6 +58,9 @@ public class PedidoRepository : IPedidoRepository
             var hasta = filter.Hasta.Value;
             query = query.Where(p => p.FechaCreacion <= hasta);
         }
+
+        if (filter.ClienteId.HasValue)
+            query = query.Where(p => p.ClienteId == filter.ClienteId.Value);
 
         return await query
             .OrderByDescending(p => p.FechaCreacion)

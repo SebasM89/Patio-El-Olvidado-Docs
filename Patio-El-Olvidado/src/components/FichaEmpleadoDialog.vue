@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 import { empleadoService } from '../services/empleadoService'
 import type { Usuario } from '../types/usuario'
 import type {
@@ -59,8 +59,8 @@ const form = reactive({
 })
 
 const periodo = reactive({
-  desde: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10),
-  hasta: new Date().toISOString().slice(0, 10),
+  desde: fechaLocalYmd(new Date(new Date().getFullYear(), new Date().getMonth(), 1)),
+  hasta: fechaLocalYmd(),
 })
 
 const cargaForm = reactive({
@@ -75,6 +75,12 @@ const dialogVisible = computed({
 
 const hayCuenta = computed(() => Boolean(props.usuario || ficha.value?.usuarioId))
 const mostrarNombre = computed(() => !props.usuario && !ficha.value?.usuarioId)
+const periodoAviso = computed(() => {
+  if (!periodo.desde || !periodo.hasta) return 'Completá ambas fechas.'
+  if (periodo.hasta < periodo.desde) return 'PeriodoHasta debe ser mayor o igual a PeriodoDesde.'
+  return null
+})
+const periodoValido = computed(() => periodoAviso.value == null)
 
 const title = computed(() => {
   if (props.usuario) return `Ficha — ${props.usuario.nombre}`
@@ -93,6 +99,13 @@ function hours(n: number | null | undefined) {
 
 function hoyUtc() {
   return new Date().toISOString().slice(0, 10)
+}
+
+function fechaLocalYmd(d = new Date()) {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
 }
 
 function parseUtcInstant(value: string) {
@@ -146,21 +159,35 @@ function fillForm(e: Empleado) {
   form.activo = e.activo
 }
 
+function periodoPorDefecto() {
+  const hoy = new Date()
+  periodo.desde = fechaLocalYmd(new Date(hoy.getFullYear(), hoy.getMonth(), 1))
+  periodo.hasta = fechaLocalYmd(hoy)
+}
+
+let previewSeq = 0
+let previewTimer: ReturnType<typeof setTimeout> | null = null
+let skipPeriodoWatch = false
+
+function invalidarPreview() {
+  previewSeq += 1
+  preview.value = null
+}
+
 async function loadDetalle() {
   if (!ficha.value) return
   loading.value = true
   try {
-    const [emp, f, l, p] = await Promise.all([
+    const [emp, f, l] = await Promise.all([
       empleadoService.getById(ficha.value.id),
       empleadoService.listFichajes(ficha.value.id),
       empleadoService.listLiquidaciones(ficha.value.id),
-      empleadoService.previewLiquidacion(ficha.value.id, periodo.desde, periodo.hasta),
     ])
     ficha.value = emp.data
     fillForm(emp.data)
     fichajes.value = f.data
     liquidaciones.value = l.data
-    preview.value = p.data
+    await refreshPreview()
   } catch (e: unknown) {
     error.value = apiError(e, 'No se pudo cargar la ficha.')
   } finally {
@@ -170,16 +197,32 @@ async function loadDetalle() {
 
 async function refreshPreview() {
   if (!ficha.value) return
+  if (!periodoValido.value) {
+    invalidarPreview()
+    return
+  }
+  const seq = ++previewSeq
+  const empleadoId = ficha.value.id
+  const desde = periodo.desde
+  const hasta = periodo.hasta
   try {
-    const { data } = await empleadoService.previewLiquidacion(
-      ficha.value.id,
-      periodo.desde,
-      periodo.hasta,
-    )
+    const { data } = await empleadoService.previewLiquidacion(empleadoId, desde, hasta)
+    if (seq !== previewSeq) return
     preview.value = data
   } catch (e: unknown) {
+    if (seq !== previewSeq) return
+    preview.value = null
     error.value = apiError(e, 'No se pudo calcular el preview.')
   }
+}
+
+function schedulePreview() {
+  if (skipPeriodoWatch) return
+  if (previewTimer) clearTimeout(previewTimer)
+  previewTimer = setTimeout(() => {
+    previewTimer = null
+    void refreshPreview()
+  }, 300)
 }
 
 async function save() {
@@ -215,6 +258,7 @@ async function save() {
     ficha.value = data
     fillForm(data)
     success.value = 'Ficha actualizada.'
+    await refreshPreview()
     emit('saved')
   } catch (e: unknown) {
     error.value = apiError(e, 'No se pudo guardar la ficha.')
@@ -279,6 +323,10 @@ async function generarLiquidacion() {
   if (!ficha.value) return
   error.value = null
   success.value = null
+  if (!periodoValido.value) {
+    error.value = periodoAviso.value
+    return
+  }
   try {
     await empleadoService.generarLiquidacion(ficha.value.id, {
       periodoDesde: periodo.desde,
@@ -299,7 +347,10 @@ function cerrar() {
 watch(
   [() => props.visible, () => props.empleado?.id],
   async ([visible, id]) => {
-    if (!visible || !id || !props.empleado) return
+    if (!visible || !id || !props.empleado) {
+      invalidarPreview()
+      return
+    }
     error.value = null
     success.value = null
     ficha.value = props.empleado
@@ -309,10 +360,34 @@ watch(
     preview.value = null
     cargaForm.fecha = hoyUtc()
     cargaForm.horas = null
+    skipPeriodoWatch = true
+    periodoPorDefecto()
+    skipPeriodoWatch = false
     await loadDetalle()
   },
   { immediate: true },
 )
+
+watch(
+  () => [periodo.desde, periodo.hasta] as const,
+  () => {
+    if (!props.visible || !ficha.value) return
+    if (!periodoValido.value) {
+      if (previewTimer) {
+        clearTimeout(previewTimer)
+        previewTimer = null
+      }
+      invalidarPreview()
+      return
+    }
+    schedulePreview()
+  },
+)
+
+onUnmounted(() => {
+  if (previewTimer) clearTimeout(previewTimer)
+  invalidarPreview()
+})
 </script>
 
 <template>
@@ -384,7 +459,7 @@ watch(
           class="w-full"
           :min="0.01"
         />
-        <p class="hint hint-inline">Esta tarifa se usa al liquidar: horas × tarifa.</p>
+        <p class="hint hint-inline">Esta tarifa se usa al liquidar: horas × tarifa. El preview usa la tarifa guardada.</p>
 
         <div class="check-row">
           <Checkbox id="fichaActivo" v-model="form.activo" binary />
@@ -452,14 +527,14 @@ watch(
             <InputText id="fichaHasta" v-model="periodo.hasta" type="date" class="w-full" />
           </div>
           <div class="filter-actions">
-            <Button label="Preview" @click="refreshPreview" />
             <Button label="Generar" severity="success" @click="generarLiquidacion" />
           </div>
         </div>
-        <p v-if="preview">
-          Horas: <strong>{{ hours(preview.horas) }}</strong> · Tarifa:
-          <strong>{{ money(preview.tarifaHora) }}</strong> · Monto:
-          <strong>{{ money(preview.monto) }}</strong>
+        <p v-if="periodoAviso" class="hint hint-inline">{{ periodoAviso }}</p>
+        <p>
+          Horas: <strong>{{ preview ? hours(preview.horas) : '—' }}</strong> · Tarifa:
+          <strong>{{ preview ? money(preview.tarifaHora) : '—' }}</strong> · Monto:
+          <strong>{{ preview ? money(preview.monto) : '—' }}</strong>
         </p>
       </section>
 
