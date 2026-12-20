@@ -17,9 +17,12 @@ public class Pedido
     public bool VisitaContabilizada { get; set; }
     public int CreadoPorUsuarioId { get; set; }
     public DateTime FechaCreacion { get; set; }
+    /// <summary>Opcional: Local legado puede quedar sin mesa; ParaLlevar siempre null.</summary>
+    public int? MesaId { get; set; }
 
     public Cliente? Cliente { get; set; }
     public Usuario CreadoPorUsuario { get; set; } = null!;
+    public Mesa? Mesa { get; set; }
     public ICollection<DetallePedido> Detalles { get; set; } = new List<DetallePedido>();
     public ICollection<Pago> Pagos { get; set; } = new List<Pago>();
 }

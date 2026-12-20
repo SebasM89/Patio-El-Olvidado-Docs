@@ -291,6 +291,9 @@ public class AppDbContext : DbContext
                 t.HasCheckConstraint(
                     "CK_Pedidos_EstadoAntesDeCobrado",
                     "[EstadoAntesDeCobrado] IS NULL OR [EstadoAntesDeCobrado] IN (N'Listo', N'Entregado')");
+                t.HasCheckConstraint(
+                    "CK_Pedidos_MesaPorTipo",
+                    "([Tipo] = N'ParaLlevar' AND [MesaId] IS NULL) OR ([Tipo] = N'Local')");
             });
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Tipo).HasMaxLength(20).IsRequired();
@@ -300,9 +303,13 @@ public class AppDbContext : DbContext
             entity.Property(x => x.Total).HasPrecision(10, 2).IsRequired();
             entity.Property(x => x.VisitaContabilizada).IsRequired();
             entity.Property(x => x.FechaCreacion).IsRequired();
+            entity.Property(x => x.MesaId).IsRequired(false);
             entity.HasIndex(x => x.Estado);
             entity.HasIndex(x => x.FechaCreacion);
             entity.HasIndex(x => x.ClienteId);
+            entity.HasIndex(x => x.MesaId)
+                .HasFilter("[MesaId] IS NOT NULL")
+                .HasDatabaseName("IX_Pedidos_MesaId");
             entity.HasOne(x => x.CreadoPorUsuario)
                 .WithMany()
                 .HasForeignKey(x => x.CreadoPorUsuarioId)
@@ -311,6 +318,12 @@ public class AppDbContext : DbContext
                 .WithMany(c => c.Pedidos)
                 .HasForeignKey(x => x.ClienteId)
                 .OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(x => x.Mesa)
+                .WithMany(x => x.Pedidos)
+                .HasForeignKey(x => x.MesaId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .IsRequired(false)
+                .HasConstraintName("FK_Pedidos_Mesas");
         });
 
         modelBuilder.Entity<DetallePedido>(entity =>

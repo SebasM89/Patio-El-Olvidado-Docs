@@ -331,12 +331,15 @@ public class PromocionServiceTests
         };
         db.Productos.Add(producto);
         db.Clientes.Add(cliente);
+        var mesa = new Mesa { Numero = 1, Capacidad = 2, Ubicacion = "Ventana" };
+        db.Mesas.Add(mesa);
         await db.SaveChangesAsync();
 
         var pedidos = new PedidoService(
             new PedidoRepository(db),
             new ProductoRepository(db),
             new ClienteRepository(db),
+            new MesaRepository(db),
             new UnitOfWork(db));
         var promociones = new PromocionService(new PromocionRepository(db), new UnitOfWork(db));
         var hoy = Hoy();
@@ -344,6 +347,7 @@ public class PromocionServiceTests
         var pedido = await pedidos.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
+            MesaId = mesa.Id,
             ClienteId = cliente.Id,
             Detalles = [new DetallePedidoLineRequest { ProductoId = producto.Id, Cantidad = 2 }]
         }, creadoPorUsuarioId: 1);

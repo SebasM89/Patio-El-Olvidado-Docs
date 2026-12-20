@@ -183,10 +183,12 @@ public static class DbSeeder
                         [VisitaContabilizada] BIT NOT NULL CONSTRAINT [DF_Pedidos_VisitaContabilizada] DEFAULT (0),
                         [CreadoPorUsuarioId] INT NOT NULL,
                         [FechaCreacion] DATETIME2 NOT NULL CONSTRAINT [DF_Pedidos_Fecha] DEFAULT (SYSUTCDATETIME()),
+                        [MesaId] INT NULL,
                         CONSTRAINT [PK_Pedidos] PRIMARY KEY ([Id]),
                         CONSTRAINT [FK_Pedidos_Usuarios] FOREIGN KEY ([CreadoPorUsuarioId]) REFERENCES [Usuarios]([Id]),
                         CONSTRAINT [CK_Pedidos_Estado] CHECK ([Estado] IN (N'EnPreparacion', N'Listo', N'Entregado', N'Cobrado', N'Cancelado')),
-                        CONSTRAINT [CK_Pedidos_EstadoAntesDeCobrado] CHECK ([EstadoAntesDeCobrado] IS NULL OR [EstadoAntesDeCobrado] IN (N'Listo', N'Entregado'))
+                        CONSTRAINT [CK_Pedidos_EstadoAntesDeCobrado] CHECK ([EstadoAntesDeCobrado] IS NULL OR [EstadoAntesDeCobrado] IN (N'Listo', N'Entregado')),
+                        CONSTRAINT [CK_Pedidos_MesaPorTipo] CHECK (([Tipo] = N'ParaLlevar' AND [MesaId] IS NULL) OR ([Tipo] = N'Local'))
                     );
                     CREATE INDEX [IX_Pedidos_Estado] ON [Pedidos]([Estado]);
                     CREATE INDEX [IX_Pedidos_FechaCreacion] ON [Pedidos]([FechaCreacion]);
@@ -703,6 +705,48 @@ public static class DbSeeder
                     CREATE INDEX [IX_Reservas_MesaId_Fecha] ON [Reservas]([MesaId], [Fecha]);
                     CREATE INDEX [IX_Reservas_ClienteId] ON [Reservas]([ClienteId]);
                 END
+                """);
+
+            // Pedidos.MesaId. Orden: columna → FK → índice filtrado → CHECK.
+            // Local legado puede quedar NULL. Sin UNIQUE de mesa. Sin backfill. Idempotente.
+            await db.Database.ExecuteSqlRawAsync("""
+                IF OBJECT_ID(N'dbo.Pedidos', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Pedidos', N'MesaId') IS NULL
+                    ALTER TABLE [dbo].[Pedidos] ADD [MesaId] INT NULL;
+
+                IF OBJECT_ID(N'dbo.Pedidos', N'U') IS NOT NULL
+                   AND OBJECT_ID(N'dbo.Mesas', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Pedidos', N'MesaId') IS NOT NULL
+                   AND OBJECT_ID(N'dbo.FK_Pedidos_Mesas', N'F') IS NULL
+                    EXEC(N'
+                        ALTER TABLE [dbo].[Pedidos] WITH CHECK
+                        ADD CONSTRAINT [FK_Pedidos_Mesas]
+                            FOREIGN KEY ([MesaId]) REFERENCES [dbo].[Mesas]([Id]) ON DELETE NO ACTION;
+                    ');
+
+                IF OBJECT_ID(N'dbo.Pedidos', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Pedidos', N'MesaId') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.indexes
+                        WHERE name = N'IX_Pedidos_MesaId'
+                          AND object_id = OBJECT_ID(N'dbo.Pedidos'))
+                    EXEC(N'
+                        CREATE INDEX [IX_Pedidos_MesaId]
+                            ON [dbo].[Pedidos]([MesaId])
+                            WHERE [MesaId] IS NOT NULL;
+                    ');
+
+                IF OBJECT_ID(N'dbo.Pedidos', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Pedidos', N'MesaId') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.check_constraints
+                        WHERE name = N'CK_Pedidos_MesaPorTipo'
+                          AND parent_object_id = OBJECT_ID(N'dbo.Pedidos'))
+                    EXEC(N'
+                        ALTER TABLE [dbo].[Pedidos] WITH CHECK
+                        ADD CONSTRAINT [CK_Pedidos_MesaPorTipo]
+                            CHECK (([Tipo] = N''ParaLlevar'' AND [MesaId] IS NULL) OR ([Tipo] = N''Local''));
+                    ');
                 """);
 
             // StockItems / MovimientosStock. Sin semilla. Sin FK a Productos.

@@ -9,4 +9,5 @@ public class Mesa
     public string? Ubicacion { get; set; }
 
     public ICollection<Reserva> Reservas { get; set; } = new List<Reserva>();
+    public ICollection<Pedido> Pedidos { get; set; } = new List<Pedido>();
 }

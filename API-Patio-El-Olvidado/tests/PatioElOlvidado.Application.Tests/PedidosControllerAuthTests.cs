@@ -60,4 +60,24 @@ public class PedidosControllerAuthTests
         Assert.Equal(typeof(int?), param!.ParameterType);
         Assert.NotNull(param.GetCustomAttribute<FromQueryAttribute>());
     }
+
+    [Fact]
+    public void List_AcceptsProductoIdQuery()
+    {
+        var method = typeof(PedidosController).GetMethod(nameof(PedidosController.List))!;
+        var param = method.GetParameters().FirstOrDefault(p => p.Name == "productoId");
+        Assert.NotNull(param);
+        Assert.Equal(typeof(int?), param!.ParameterType);
+        Assert.NotNull(param.GetCustomAttribute<FromQueryAttribute>());
+    }
+
+    [Fact]
+    public void List_AcceptsOrdenQuery()
+    {
+        var method = typeof(PedidosController).GetMethod(nameof(PedidosController.List))!;
+        var param = method.GetParameters().FirstOrDefault(p => p.Name == "orden");
+        Assert.NotNull(param);
+        Assert.Equal(typeof(string), param!.ParameterType);
+        Assert.NotNull(param.GetCustomAttribute<FromQueryAttribute>());
+    }
 }

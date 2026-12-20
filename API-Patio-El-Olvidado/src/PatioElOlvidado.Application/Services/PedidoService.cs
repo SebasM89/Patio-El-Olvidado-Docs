@@ -12,17 +12,20 @@ public class PedidoService : IPedidoService
     private readonly IPedidoRepository _pedidos;
     private readonly IProductoRepository _productos;
     private readonly IClienteRepository _clientes;
+    private readonly IMesaRepository _mesas;
     private readonly IUnitOfWork _unitOfWork;
 
     public PedidoService(
         IPedidoRepository pedidos,
         IProductoRepository productos,
         IClienteRepository clientes,
+        IMesaRepository mesas,
         IUnitOfWork unitOfWork)
     {
         _pedidos = pedidos;
         _productos = productos;
         _clientes = clientes;
+        _mesas = mesas;
         _unitOfWork = unitOfWork;
     }
 
@@ -54,12 +57,18 @@ public class PedidoService : IPedidoService
             Tipo = filter.Tipo,
             Desde = filter.Desde,
             Hasta = filter.Hasta,
-            ClienteId = filter.ClienteId
+            ClienteId = filter.ClienteId,
+            ProductoId = filter.ProductoId,
+            Orden = filter.Orden
         };
+
+        query.Orden = NormalizeOrden(query.Orden);
+        await EnsureProductoFiltroAsync(query.ProductoId, cancellationToken);
 
         if (IsCliente(rol))
         {
             // Rol Cliente: ignorar clienteId y acotar por CreadoPorUsuarioId.
+            // productoId y orden sí aplican, acotados a sus pedidos.
             query.ClienteId = null;
             var propios = await _pedidos.SearchAsync(query, usuarioId, cancellationToken);
             return propios.Select(Map).ToList();
@@ -75,17 +84,20 @@ public class PedidoService : IPedidoService
         int creadoPorUsuarioId,
         CancellationToken cancellationToken = default)
     {
+        var tipo = request.Tipo.Trim();
         var cliente = await ResolveClienteActivoAsync(request.ClienteId, cancellationToken);
+        var mesaId = await ResolveMesaIdAsync(tipo, request.MesaId, cancellationToken);
         var lineas = await BuildDetallesAsync(request.Detalles, cancellationToken);
         var (subtotal, total) = CalcularTotales(lineas, cliente?.Visitas);
 
         var pedido = new Pedido
         {
-            Tipo = request.Tipo.Trim(),
+            Tipo = tipo,
             Estado = PedidoEstado.EnPreparacion,
             Subtotal = subtotal,
             Total = total,
             ClienteId = request.ClienteId,
+            MesaId = mesaId,
             VisitaContabilizada = false,
             CreadoPorUsuarioId = creadoPorUsuarioId,
             FechaCreacion = DateTime.UtcNow,
@@ -118,15 +130,18 @@ public class PedidoService : IPedidoService
                 "Solo se pueden modificar pedidos en estado EnPreparacion.",
                 StatusCodes.Status409Conflict);
 
+        var tipo = request.Tipo.Trim();
         var cliente = await ResolveClienteActivoAsync(request.ClienteId, cancellationToken);
+        var mesaId = await ResolveMesaIdAsync(tipo, request.MesaId, cancellationToken);
         var nuevasLineas = await BuildDetallesAsync(request.Detalles, cancellationToken);
         var (subtotal, total) = CalcularTotales(nuevasLineas, cliente?.Visitas);
 
         _pedidos.RemoveDetalles(pedido.Detalles.ToList());
         pedido.Detalles.Clear();
 
-        pedido.Tipo = request.Tipo.Trim();
+        pedido.Tipo = tipo;
         pedido.ClienteId = request.ClienteId;
+        pedido.MesaId = mesaId;
         pedido.Subtotal = subtotal;
         pedido.Total = total;
         foreach (var linea in nuevasLineas)
@@ -159,6 +174,39 @@ public class PedidoService : IPedidoService
         await _pedidos.UpdateAsync(pedido, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return Map(pedido);
+    }
+
+    /// <summary>
+    /// orden omitido o vacío = recientes. Otro valor → 400.
+    /// </summary>
+    private static string NormalizeOrden(string? orden)
+    {
+        if (string.IsNullOrWhiteSpace(orden))
+            return "recientes";
+
+        var value = orden.Trim();
+        if (value is "recientes" or "antiguos")
+            return value;
+
+        throw new AppException("orden debe ser recientes o antiguos.", StatusCodes.Status400BadRequest);
+    }
+
+    /// <summary>
+    /// productoId omitido = sin recorte; &lt;= 0 o inexistente → 400.
+    /// Inactivo existente se acepta (200).
+    /// </summary>
+    private async Task EnsureProductoFiltroAsync(int? productoId, CancellationToken cancellationToken)
+    {
+        if (!productoId.HasValue)
+            return;
+
+        if (productoId.Value <= 0)
+            throw new AppException("productoId debe ser mayor a cero.", StatusCodes.Status400BadRequest);
+
+        _ = await _productos.GetByIdAsync(productoId.Value, cancellationToken)
+            ?? throw new AppException(
+                $"Producto {productoId.Value} no encontrado.",
+                StatusCodes.Status400BadRequest);
     }
 
     /// <summary>
@@ -197,6 +245,31 @@ public class PedidoService : IPedidoService
                 StatusCodes.Status400BadRequest);
 
         return cliente;
+    }
+
+    /// <summary>
+    /// RN-19: Local exige mesa del catálogo. ParaLlevar persiste MesaId null aunque el body traiga mesa.
+    /// No ocupa ni bloquea la mesa; varios Local pueden compartirla. No cruza RN-06.
+    /// </summary>
+    private async Task<int?> ResolveMesaIdAsync(
+        string tipo,
+        int? mesaId,
+        CancellationToken cancellationToken)
+    {
+        if (string.Equals(tipo, PedidoTipo.ParaLlevar, StringComparison.Ordinal))
+            return null;
+
+        if (!mesaId.HasValue || mesaId.Value <= 0)
+            throw new AppException(
+                "El pedido Local requiere una mesa del catálogo.",
+                StatusCodes.Status400BadRequest);
+
+        var mesa = await _mesas.GetByIdAsync(mesaId.Value, cancellationToken)
+            ?? throw new AppException(
+                $"Mesa {mesaId.Value} no encontrada.",
+                StatusCodes.Status400BadRequest);
+
+        return mesa.Id;
     }
 
     private async Task<List<DetallePedido>> BuildDetallesAsync(
@@ -315,6 +388,8 @@ public class PedidoService : IPedidoService
             FechaCreacion = pedido.FechaCreacion,
             ClienteId = pedido.ClienteId,
             CreadoPorUsuarioId = pedido.CreadoPorUsuarioId,
+            MesaId = pedido.MesaId,
+            MesaNumero = pedido.Mesa?.Numero,
             Detalles = pedido.Detalles
                 .OrderBy(d => d.Id)
                 .Select(d => new DetallePedidoDto

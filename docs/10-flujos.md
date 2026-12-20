@@ -17,8 +17,8 @@ Google primer login → siempre Cliente (+ ficha Clientes)
 
 Flujo Pedidos
 Menú
-→ Pedido
-→ Listado: filtro en tiempo real por estado (incluye Cobrado), tipo, Desde/Hasta (día civil Buenos Aires → UTC ISO con Z; Hasta inclusivo), cliente y acción (staff: Entregar / Cobrar con saldo pendiente / Cancelar); sin botón Filtrar. Limpiar filtros restablece Todos y vacía las fechas. Hasta menor que Desde: aviso y tabla vacía, sin GET. Cliente ve fechas y Limpiar; no ve Cliente ni Acción. El botón Cobrar se oculta si el pedido no es cobrable. En fila Cobrado, Admin ve Pagos.
+→ Pedido (Local: elegir mesa del catálogo; ParaLlevar: sin mesa)
+→ Listado: columna Pedido (Local con mesa → `Mesa {n}` + líneas; Local legado → `Sin mesa` + líneas; ParaLlevar → solo líneas). Filtro en tiempo real por estado (incluye Cobrado), tipo, Producto, Desde/Hasta con hora opcional (instante civil Buenos Aires → UTC ISO con Z; Hasta inclusivo al minuto o al día), cliente y acción (staff: Entregar / Cobrar con saldo pendiente / Cancelar); sin botón Filtrar. Botón de orden junto a Limpiar (default recientes). Limpiar filtros restablece Todos (incluye Producto), vacía fechas y horas y vuelve el orden a recientes. Hora sin fecha o Hasta menor que Desde: aviso y tabla vacía, sin GET. Cliente ve Producto, fechas, horas, orden y Limpiar; no ve Cliente ni Acción. El botón Cobrar se oculta si el pedido no es cobrable. En fila Cobrado, Admin ve Pagos.
 → Cocina (Listo saldado ya es Cobrado: no se marca Entregado)
 → Pago: cobro completo → Cobrado; parcial no cambia el estado
 → Caja
