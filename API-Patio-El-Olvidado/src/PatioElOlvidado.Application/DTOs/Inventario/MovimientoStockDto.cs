@@ -13,4 +13,6 @@ public class MovimientoStockDto
     public int? ProveedorId { get; set; }
     /// <summary>Nombre actual del proveedor (join). No es una copia al insertar.</summary>
     public string? ProveedorNombre { get; set; }
+    /// <summary>Precio de esa entrada. Null en salidas e históricos.</summary>
+    public decimal? PrecioCompra { get; set; }
 }

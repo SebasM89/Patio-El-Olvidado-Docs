@@ -26,6 +26,7 @@ export interface StockItem {
   ultimoProveedorEntradaId?: number | null
   ultimoProveedorEntradaNombre?: string | null
   ultimoProveedorEntradaActivo?: boolean | null
+  precioCompra?: number | null
 }
 
 export interface StockItemFilter {
@@ -50,6 +51,7 @@ export interface CreateStockItemPayload {
   cantidadInicial: number
   activo: boolean
   proveedorId?: number | null
+  precioCompra: number
 }
 
 export interface UpdateStockItemPayload {
@@ -71,6 +73,7 @@ export interface MovimientoStock {
   registradoPorNombre?: string | null
   proveedorId?: number | null
   proveedorNombre?: string | null
+  precioCompra?: number | null
 }
 
 export interface RegistrarMovimientoPayload {
@@ -78,4 +81,5 @@ export interface RegistrarMovimientoPayload {
   cantidad: number
   motivo?: string | null
   proveedorId?: number | null
+  precioCompra?: number | null
 }

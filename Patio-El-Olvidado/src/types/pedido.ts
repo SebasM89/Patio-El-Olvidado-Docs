@@ -1,5 +1,5 @@
 export type PedidoTipo = 'Local' | 'ParaLlevar'
-export type PedidoEstado = 'EnPreparacion' | 'Listo' | 'Entregado' | 'Cancelado'
+export type PedidoEstado = 'EnPreparacion' | 'Listo' | 'Entregado' | 'Cobrado' | 'Cancelado'
 
 export interface DetallePedido {
   id: number
@@ -46,5 +46,5 @@ export interface PedidoPayload {
 }
 
 export interface CambiarEstadoPayload {
-  estado: Exclude<PedidoEstado, 'EnPreparacion'>
+  estado: Exclude<PedidoEstado, 'EnPreparacion' | 'Cobrado'>
 }

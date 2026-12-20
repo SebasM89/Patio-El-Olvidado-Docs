@@ -112,7 +112,7 @@ public class PedidoService : IPedidoService
 
         EnsureOwnership(pedido, usuarioId, rol);
 
-        // RN-04: solo se pueden modificar pedidos en EnPreparacion
+        // RN-04: solo se pueden modificar pedidos en EnPreparacion. Cobrado es terminal (RN-17).
         if (pedido.Estado != PedidoEstado.EnPreparacion)
             throw new AppException(
                 "Solo se pueden modificar pedidos en estado EnPreparacion.",

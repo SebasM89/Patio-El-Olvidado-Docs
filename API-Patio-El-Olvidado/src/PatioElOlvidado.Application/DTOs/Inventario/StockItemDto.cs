@@ -17,4 +17,6 @@ public class StockItemDto
     public int? UltimoProveedorEntradaId { get; set; }
     public string? UltimoProveedorEntradaNombre { get; set; }
     public bool? UltimoProveedorEntradaActivo { get; set; }
+    /// <summary>Último precio de compra. Null en ítems previos.</summary>
+    public decimal? PrecioCompra { get; set; }
 }

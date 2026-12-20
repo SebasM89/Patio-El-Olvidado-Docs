@@ -283,10 +283,19 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<Pedido>(entity =>
         {
-            entity.ToTable("Pedidos");
+            entity.ToTable("Pedidos", t =>
+            {
+                t.HasCheckConstraint(
+                    "CK_Pedidos_Estado",
+                    "[Estado] IN (N'EnPreparacion', N'Listo', N'Entregado', N'Cobrado', N'Cancelado')");
+                t.HasCheckConstraint(
+                    "CK_Pedidos_EstadoAntesDeCobrado",
+                    "[EstadoAntesDeCobrado] IS NULL OR [EstadoAntesDeCobrado] IN (N'Listo', N'Entregado')");
+            });
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Tipo).HasMaxLength(20).IsRequired();
             entity.Property(x => x.Estado).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.EstadoAntesDeCobrado).HasMaxLength(30).IsRequired(false);
             entity.Property(x => x.Subtotal).HasPrecision(10, 2).IsRequired();
             entity.Property(x => x.Total).HasPrecision(10, 2).IsRequired();
             entity.Property(x => x.VisitaContabilizada).IsRequired();
@@ -413,6 +422,9 @@ public class AppDbContext : DbContext
                     "[Unidad] IN (N'Unidad', N'Kg', N'g', N'L', N'ml', N'Botella', N'Lata', N'Caja', N'Docena', N'Barril')");
                 t.HasCheckConstraint("CK_StockItems_CantidadActual", "[CantidadActual] >= 0");
                 t.HasCheckConstraint("CK_StockItems_StockMinimo", "[StockMinimo] >= 0");
+                t.HasCheckConstraint(
+                    "CK_StockItems_PrecioCompra",
+                    "[PrecioCompra] IS NULL OR [PrecioCompra] > 0");
             });
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Nombre).HasMaxLength(100).IsRequired();
@@ -432,6 +444,9 @@ public class AppDbContext : DbContext
             entity.Property(x => x.Activo)
                 .IsRequired()
                 .HasDefaultValue(true);
+            entity.Property(x => x.PrecioCompra)
+                .HasPrecision(10, 2)
+                .IsRequired(false);
             entity.Property(x => x.Version).IsRowVersion();
             entity.HasIndex(x => x.Nombre)
                 .IsUnique()
@@ -459,6 +474,12 @@ public class AppDbContext : DbContext
                 t.HasCheckConstraint(
                     "CK_MovimientosStock_ProveedorSoloEntrada",
                     "[ProveedorId] IS NULL OR [Tipo] = N'Entrada'");
+                t.HasCheckConstraint(
+                    "CK_MovimientosStock_PrecioCompra",
+                    "[PrecioCompra] IS NULL OR [PrecioCompra] > 0");
+                t.HasCheckConstraint(
+                    "CK_MovimientosStock_PrecioSoloEntrada",
+                    "[PrecioCompra] IS NULL OR [Tipo] = N'Entrada'");
             });
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Tipo)
@@ -468,6 +489,9 @@ public class AppDbContext : DbContext
             entity.Property(x => x.Cantidad)
                 .HasPrecision(12, 3)
                 .IsRequired();
+            entity.Property(x => x.PrecioCompra)
+                .HasPrecision(10, 2)
+                .IsRequired(false);
             entity.Property(x => x.Motivo).HasMaxLength(200);
             entity.Property(x => x.FechaUtc)
                 .HasDefaultValueSql("SYSUTCDATETIME()")

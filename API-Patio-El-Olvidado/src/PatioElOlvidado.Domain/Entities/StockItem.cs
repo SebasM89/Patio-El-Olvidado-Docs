@@ -18,6 +18,8 @@ public class StockItem
     public byte[] Version { get; set; } = Array.Empty<byte>();
     /// <summary>Proveedor habitual opcional. Independiente de <see cref="MovimientoStock.ProveedorId"/>.</summary>
     public int? ProveedorId { get; set; }
+    /// <summary>Último precio de compra. NULL en ítems previos; si tiene valor, debe ser mayor a cero.</summary>
+    public decimal? PrecioCompra { get; set; }
 
     public ICollection<MovimientoStock> Movimientos { get; set; } = new List<MovimientoStock>();
     public Proveedor? Proveedor { get; set; }

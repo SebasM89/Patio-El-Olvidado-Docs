@@ -38,6 +38,12 @@ public class CreateStockItemRequestValidator : AbstractValidator<CreateStockItem
         RuleFor(x => x.ProveedorId)
             .NotNull().WithMessage("El proveedor es obligatorio.")
             .GreaterThan(0).WithMessage("El proveedor no existe o no está activo.");
+
+        RuleFor(x => x.PrecioCompra)
+            .NotNull().WithMessage("El precio de compra es obligatorio y debe ser mayor a cero.")
+            .GreaterThan(0).WithMessage("El precio de compra es obligatorio y debe ser mayor a cero.")
+            .PrecisionScale(10, 2, ignoreTrailingZeros: true)
+            .WithMessage("El precio de compra admite hasta 2 decimales.");
     }
 }
 
@@ -85,6 +91,18 @@ public class RegistrarMovimientoRequestValidator : AbstractValidator<RegistrarMo
         RuleFor(x => x.ProveedorId)
             .GreaterThan(0).WithMessage("El proveedor no existe o no está activo.")
             .When(x => x.ProveedorId.HasValue);
+
+        RuleFor(x => x.PrecioCompra)
+            .Null()
+            .When(x => InventarioEnumParser.TryParseTipo(x.Tipo, out var tipo) && tipo == TipoMovimientoStock.Salida)
+            .WithMessage("Una salida no lleva precio de compra.");
+
+        RuleFor(x => x.PrecioCompra)
+            .NotNull().WithMessage("El precio de compra es obligatorio y debe ser mayor a cero.")
+            .GreaterThan(0).WithMessage("El precio de compra es obligatorio y debe ser mayor a cero.")
+            .PrecisionScale(10, 2, ignoreTrailingZeros: true)
+            .WithMessage("El precio de compra admite hasta 2 decimales.")
+            .When(x => InventarioEnumParser.TryParseTipo(x.Tipo, out var tipo) && tipo == TipoMovimientoStock.Entrada);
     }
 }
 

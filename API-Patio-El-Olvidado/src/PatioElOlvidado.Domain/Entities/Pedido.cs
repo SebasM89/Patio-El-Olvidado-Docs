@@ -5,8 +5,10 @@ public class Pedido
     public int Id { get; set; }
     /// <summary>Local | ParaLlevar</summary>
     public string Tipo { get; set; } = string.Empty;
-    /// <summary>EnPreparacion | Listo | Entregado | Cancelado</summary>
+    /// <summary>EnPreparacion | Listo | Entregado | Cobrado | Cancelado</summary>
     public string Estado { get; set; } = string.Empty;
+    /// <summary>Interno: Listo | Entregado. Snapshot al pasar a Cobrado. No va a PedidoDto.</summary>
+    public string? EstadoAntesDeCobrado { get; set; }
     public decimal Subtotal { get; set; }
     public decimal Total { get; set; }
     /// <summary>Opcional: pedido anónimo / sin fidelizar.</summary>

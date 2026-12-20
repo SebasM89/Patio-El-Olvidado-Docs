@@ -14,16 +14,17 @@
 # RF-03 Pedidos
 - Pedido Local
 - Pedido Para Llevar
-- Estados del pedido
+- Estados del pedido: EnPreparacion, Listo, Entregado, Cobrado y Cancelado. El cobro completo (RN-17) pasa el pedido a Cobrado. Cobrado es terminal para cocina: no se edita, no se cancela y no se cobra de nuevo. `PATCH /api/pedidos/{id}/estado` no acepta Cobrado.
 - Modificaciones en preparación
-- Listado filtrable por estado, tipo, fechas y cliente. En la UI el filtro es en tiempo real, sin botón Filtrar. El personal puede elegir un cliente existente; el rol Cliente no usa ese filtro.
-- El personal (Admin y Empleado) filtra también por Acción: Todos, Entregar, Cobrar o Cancelar. Entregar lista pedidos Listo; Cancelar lista EnPreparacion o Listo; Cobrar lista Listo o Entregado con saldo pendiente mayor a 0.01. El filtro Acción se aplica en el front sobre el listado ya cargado y se combina con Estado, Tipo y Cliente. `GET /api/pedidos` no recibe query `accion`. El botón Cobrar de la fila no cambia: puede mostrarse en pedidos ya saldados que el filtro Cobrar oculta. El listado y el detalle exponen `montoCobrado` (suma de pagos Completado; Anulado no suma) y `saldo` (máx. 0, Total − montoCobrado). La tabla no muestra columnas cobrado ni saldo.
+- Listado filtrable por estado, tipo, fechas y cliente. En la UI el filtro es en tiempo real, sin botón Filtrar. El personal puede elegir un cliente existente; el rol Cliente no usa ese filtro. El filtro Estado incluye Cobrado (etiqueta «Cobrado»). El Cliente ve Cobrado y no cobra.
+- El personal (Admin y Empleado) filtra también por Acción: Todos, Entregar, Cobrar o Cancelar. Entregar lista pedidos Listo; Cancelar lista EnPreparacion o Listo; Cobrar lista Listo o Entregado con saldo pendiente mayor a 0.01. El filtro Acción se aplica en el front sobre el listado ya cargado y se combina con Estado, Tipo y Cliente. `GET /api/pedidos` no recibe query `accion`. El botón Cobrar de la fila se oculta si el pedido no es cobrable (Cobrado o saldo menor o igual a 0.01). En una fila Cobrado, solo Admin ve Pagos: abre el mismo diálogo en consulta y anulación, sin registrar un pago nuevo. El Empleado no anula. El listado y el detalle exponen `montoCobrado` (suma de pagos Completado; Anulado no suma) y `saldo` (máx. 0, Total − montoCobrado). La tabla no muestra columnas cobrado ni saldo. `estadoAntesDeCobrado` no va en `PedidoDto` ni en la UI.
 
 # RF-04 Pagos
 - Efectivo
 - Tarjeta
 - Transferencia
 - División de cuenta
+- El cobro completo (suma Completado + 0.01 ≥ Total) persiste el pedido en Cobrado. Un cobro parcial no cambia el estado. Cobrar un pedido Cobrado responde 409. Solo Admin anula pagos. Si la anulación deja saldo mayor a 0.01, el pedido vuelve a Listo o Entregado según el snapshot interno. Si el saldo sigue cubierto, permanece Cobrado. La anulación no resta visitas.
 
 # RF-05 Clientes
 - El registro de cuenta Cliente se hace en Usuarios (RF-12). No hay pantalla propia de clientes.
@@ -48,12 +49,12 @@
 - Exportación CSV
 
 # RF-08 Inventario
-- Alta de ítem. La cantidad inicial es obligatoria y mayor a cero, y queda como entrada. El stock mínimo es obligatorio, mayor a cero y no puede ser mayor que la cantidad inicial. El proveedor es obligatorio; la opción Otro cubre un minorista o una compra ocasional, sin datos extra.
-- Consulta, búsqueda en tiempo real y filtros (activo, unidad, proveedor). El filtro de proveedor lista los nombres asociados al inventario y muestra ítems con ese habitual o con alguna entrada de ese proveedor. La tabla no muestra las columnas Unidad ni Alerta. La búsqueda matchea nombre, descripción, proveedor habitual y proveedores de entradas históricas. Admin y Empleado ven el nombre del proveedor habitual; si está inactivo, se marca «(inactivo)». Si no hay habitual y hay una entrada con proveedor, se muestra el de la última entrada con «(última entrada)».
-- Actualización de datos sin cambiar cantidad ni unidad. El stock mínimo sigue siendo obligatorio y mayor a cero. Si la cantidad actual es mayor a cero, el mínimo no puede ser mayor que esa cantidad. El Admin puede cambiar o limpiar el proveedor habitual al editar.
+- Alta de ítem. La cantidad inicial es obligatoria y mayor a cero, y queda como entrada. El stock mínimo es obligatorio, mayor a cero y no puede ser mayor que la cantidad inicial. El proveedor es obligatorio; la opción Otro cubre un minorista o una compra ocasional, sin datos extra. El precio de compra es obligatorio, mayor a cero y unitario en la unidad del ítem; el movimiento Alta inicial lo guarda y el ítem queda con ese precio.
+- Consulta, búsqueda en tiempo real y filtros (activo, unidad, proveedor). El filtro de proveedor lista los nombres asociados al inventario y muestra ítems con ese habitual o con alguna entrada de ese proveedor. La tabla no muestra las columnas Unidad ni Alerta. La tabla muestra Precio de compra; null se muestra «—». La búsqueda matchea nombre, descripción, proveedor habitual y proveedores de entradas históricas. Admin y Empleado ven el nombre del proveedor habitual y el precio de compra; si el habitual está inactivo, se marca «(inactivo)». Si no hay habitual y hay una entrada con proveedor, se muestra el de la última entrada con «(última entrada)».
+- Actualización de datos sin cambiar cantidad, unidad ni precio de compra. El stock mínimo sigue siendo obligatorio y mayor a cero. Si la cantidad actual es mayor a cero, el mínimo no puede ser mayor que esa cantidad. El Admin puede cambiar o limpiar el proveedor habitual al editar. El precio de compra no se edita a mano.
 - Baja lógica
-- Entradas y salidas de stock
-- Reposición: entrada de stock con proveedor opcional. El selector sugiere el habitual si está activo; se puede cambiar o vaciar. Registrar la entrada no actualiza el habitual.
+- Entradas y salidas de stock. Cada entrada exige precio de compra mayor a cero y, en la misma transacción, pisa el último precio del ítem. Una salida no lleva precio y no cambia el precio del ítem.
+- Reposición: entrada de stock con proveedor opcional y precio de compra obligatorio. El selector sugiere el habitual si está activo; se puede cambiar o vaciar. Registrar la entrada no actualiza el habitual. El historial muestra el precio de cada entrada; salidas e históricos sin precio muestran «—».
 - Alertas cuando la cantidad actual es menor o igual al mínimo
 - El catálogo de proveedores se gestiona en Usuarios (RF-12 / RN-11), en la misma lista, con filtro de rol Proveedor. `/proveedores` redirige: Admin a `/usuarios?seccion=proveedores`, Empleado a `/inventario`.
 
@@ -74,7 +75,7 @@
 - Edición de título y texto (solo administrador)
 
 # RF-12 Usuarios
-- Consulta de resumen de actividad de una cuenta Admin o Cliente (solo administrador, solo lectura). El Resumen se abre desde la Ficha, no desde la fila.
+- Consulta de resumen de actividad de una cuenta Admin o Cliente (solo administrador, solo lectura). El Resumen se abre desde la Ficha, no desde la fila. El bloque Pedidos cuenta EnPreparacion, Listo, Entregado, Cobrado y Cancelado; la suma de esos recuentos es el total. Los recientes pueden mostrar Cobrado.
 - Toda fila del listado principal (Admin, Empleado, Cliente y Proveedor) tiene Ficha y Activar/Desactivar. No hay acción Editar en la fila. Correo, contraseña, rol y demás datos de cuenta se modifican en la Ficha. Si el rol es Empleado y no hay ficha, se muestra error y no se abre una Ficha vacía.
 - Sección Fichas sin cuenta debajo del listado de usuarios, solo si hay filas (o query `fichas=sin-cuenta`). Esas filas tienen solo Ficha.
 - Un solo listado con cuentas y proveedores. El filtro Rol incluye Admin, Empleado, Cliente y Proveedor. Un solo botón de alta en el encabezado: Nuevo usuario, visible para Admin con cualquier filtro de Rol, también Proveedor. El Select de categoría lista Admin, Empleado y Cliente (`GET /api/roles`) y Proveedor como opción solo de UI. Proveedor no se inserta en Roles, no viaja como RolId y no entra en `GET /api/roles`. Si el filtro Rol es Proveedor, el diálogo abre con Proveedor elegido. Alta de proveedor: nombre, contacto, teléfono, email opcional, notas y activo; Guardar llama `POST /api/proveedores`. El nombre sigue las reglas del catálogo (obligatorio, máx. 100, único), no las de nombre de usuario. No se pide contraseña. Edición y baja lógica del catálogo desde la Ficha (solo administrador). La Ficha de cuenta sigue listando solo roles de login; no se convierte una cuenta en proveedor. Query `?seccion=proveedores` aplica el filtro Proveedor. Query `?seccion=clientes` aplica el filtro Cliente. El Empleado no entra a `/usuarios`.
