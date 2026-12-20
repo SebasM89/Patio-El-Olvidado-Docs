@@ -84,6 +84,9 @@ public class PagoService : IPagoService
         var nuevaSuma = sumCompletados + monto;
         await ContabilizarVisitaSiCorrespondeAsync(pedido, sumCompletados, nuevaSuma, cancellationToken);
 
+        // RN-17: cobro completo persiste Cobrado en la misma UoW
+        await MarcarCobradoSiCorrespondeAsync(pedido, nuevaSuma, cancellationToken);
+
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Map(pago);
@@ -110,6 +113,10 @@ public class PagoService : IPagoService
 
         pago.Estado = PagoEstado.Anulado;
         await _pagos.UpdateAsync(pago, cancellationToken);
+
+        // RN-17: recargar pedido, recalcular saldo y restaurar si deja de estar saldado
+        await RestaurarEstadoSiAnulacionReabreSaldoAsync(pago, cancellationToken);
+
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Map(pago);
@@ -144,6 +151,59 @@ public class PagoService : IPagoService
         await _pedidos.UpdateAsync(pedido, cancellationToken);
     }
 
+    /// <summary>
+    /// RN-17: si la suma Completado + 0.01 cubre el Total, snapshot Listo|Entregado y Estado = Cobrado.
+    /// Cobro parcial no cambia el estado.
+    /// </summary>
+    private async Task MarcarCobradoSiCorrespondeAsync(
+        Pedido pedido,
+        decimal sumDespues,
+        CancellationToken cancellationToken)
+    {
+        if (sumDespues + MontoTolerance < pedido.Total)
+            return;
+
+        if (pedido.Estado is not (PedidoEstado.Listo or PedidoEstado.Entregado))
+            return;
+
+        pedido.EstadoAntesDeCobrado = pedido.Estado;
+        pedido.Estado = PedidoEstado.Cobrado;
+        await _pedidos.UpdateAsync(pedido, cancellationToken);
+    }
+
+    /// <summary>
+    /// RN-17: si el pedido está Cobrado y el saldo vuelve a &gt; 0.01, restaura EstadoAntesDeCobrado
+    /// y pone esa columna en NULL. Si el saldo sigue &lt;= 0.01, permanece Cobrado.
+    /// Si nunca llegó a Cobrado, el estado no cambia. Anulación no resta visitas.
+    /// </summary>
+    private async Task RestaurarEstadoSiAnulacionReabreSaldoAsync(
+        Pago pagoAnulado,
+        CancellationToken cancellationToken)
+    {
+        var pedido = await _pedidos.GetByIdWithDetallesAsync(pagoAnulado.PedidoId, cancellationToken);
+        if (pedido is null)
+            return;
+
+        if (pedido.Estado != PedidoEstado.Cobrado)
+            return;
+
+        // Recalcular desde la colección: el pago ya está Anulado en memoria y aún no se persistió.
+        var sumTrasAnular = pedido.Pagos
+            .Where(p => p.Id != pagoAnulado.Id && p.Estado == PagoEstado.Completado)
+            .Sum(p => p.Monto);
+        var saldo = pedido.Total - sumTrasAnular;
+        if (saldo <= MontoTolerance)
+            return;
+
+        var restaurar = pedido.EstadoAntesDeCobrado;
+        if (restaurar is not (PedidoEstado.Listo or PedidoEstado.Entregado))
+            restaurar = PedidoEstado.Listo;
+
+        pedido.Estado = restaurar;
+        pedido.EstadoAntesDeCobrado = null;
+        await _pedidos.UpdateAsync(pedido, cancellationToken);
+    }
+
     private async Task<Caja> UpsertCajaIncrementAsync(
         DateOnly fecha,
         string metodo,
@@ -172,6 +232,11 @@ public class PagoService : IPagoService
 
     private static void EnsurePedidoElegible(Pedido pedido)
     {
+        if (pedido.Estado == PedidoEstado.Cobrado)
+            throw new AppException(
+                "No se puede cobrar un pedido Cobrado.",
+                StatusCodes.Status409Conflict);
+
         if (pedido.Estado is PedidoEstado.Listo or PedidoEstado.Entregado)
             return;
 

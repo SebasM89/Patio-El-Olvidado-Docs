@@ -17,6 +17,8 @@ namespace PatioElOlvidado.Application.Services;
 /// Entrada: proveedor opcional, existente y activo; el servidor no copia el habitual si el body trae null.
 /// El vínculo del movimiento no se edita.
 /// RN-12: el cruce a alerta inserta un aviso por admin activo, en la misma transacción, antes de guardar.
+/// RN-18: precio de compra unitario en la unidad del ítem. Alta y cada Entrada lo exigen y pisan StockItems.PrecioCompra.
+/// Salida no lleva precio y no cambia el del ítem. PUT no edita PrecioCompra. Históricos pueden seguir en null.
 /// </summary>
 public class InventarioService : IInventarioService
 {
@@ -141,6 +143,7 @@ public class InventarioService : IInventarioService
 
         var cantidad = item.CantidadActual;
         var unidad = item.Unidad;
+        var precioCompra = item.PrecioCompra;
         var proveedor = await RequireProveedorHabitualAsync(
             request.ProveedorId,
             item.ProveedorId,
@@ -152,6 +155,7 @@ public class InventarioService : IInventarioService
         item.Activo = request.Activo;
         item.CantidadActual = cantidad;
         item.Unidad = unidad;
+        item.PrecioCompra = precioCompra;
         item.ProveedorId = proveedor?.Id;
         item.Proveedor = proveedor;
 
@@ -210,6 +214,8 @@ public class InventarioService : IInventarioService
         if (!request.ProveedorId.HasValue)
             throw new AppException("El proveedor es obligatorio.", StatusCodes.Status400BadRequest);
 
+        var precioCompra = RequirePrecioCompra(request.PrecioCompra);
+
         if (!request.Activo)
             throw new AppException("Un ítem inactivo no acepta movimientos.", StatusCodes.Status400BadRequest);
 
@@ -225,6 +231,7 @@ public class InventarioService : IInventarioService
             CantidadActual = 0,
             StockMinimo = request.StockMinimo,
             Activo = request.Activo,
+            PrecioCompra = precioCompra,
             ProveedorId = proveedor?.Id,
             Proveedor = proveedor
         };
@@ -245,7 +252,8 @@ public class InventarioService : IInventarioService
                 RegistradoPorUsuarioId = usuario.Id,
                 RegistradoPorUsuario = usuario,
                 ProveedorId = proveedor?.Id,
-                Proveedor = proveedor
+                Proveedor = proveedor,
+                PrecioCompra = precioCompra
             };
             item.Movimientos.Add(altaInicial);
             await _movimientos.AddAsync(altaInicial, cancellationToken);
@@ -277,6 +285,7 @@ public class InventarioService : IInventarioService
             throw new AppException("La cantidad debe ser mayor a cero.", StatusCodes.Status400BadRequest);
 
         var proveedor = await RequireProveedorSiCorrespondeAsync(tipo, request.ProveedorId, cancellationToken);
+        var precioCompra = RequirePrecioSiCorresponde(tipo, request.PrecioCompra);
 
         if (tipo == TipoMovimientoStock.Salida && request.Cantidad > item.CantidadActual)
             throw new AppException("La salida supera la cantidad actual.", StatusCodes.Status400BadRequest);
@@ -301,10 +310,13 @@ public class InventarioService : IInventarioService
             RegistradoPorUsuarioId = usuario.Id,
             RegistradoPorUsuario = usuario,
             ProveedorId = proveedor?.Id,
-            Proveedor = proveedor
+            Proveedor = proveedor,
+            PrecioCompra = precioCompra
         };
 
         item.CantidadActual = nuevoSaldo;
+        if (tipo == TipoMovimientoStock.Entrada)
+            item.PrecioCompra = precioCompra;
         await _movimientos.AddAsync(movimiento, cancellationToken);
         await _items.UpdateAsync(item, cancellationToken);
 
@@ -511,7 +523,8 @@ public class InventarioService : IInventarioService
             ProveedorActivo = item.Proveedor is null ? null : item.Proveedor.Activo,
             UltimoProveedorEntradaId = ultima?.ProveedorId,
             UltimoProveedorEntradaNombre = ultima?.Proveedor?.Nombre,
-            UltimoProveedorEntradaActivo = ultima?.Proveedor is null ? null : ultima.Proveedor.Activo
+            UltimoProveedorEntradaActivo = ultima?.Proveedor is null ? null : ultima.Proveedor.Activo,
+            PrecioCompra = item.PrecioCompra
         };
     }
 
@@ -526,8 +539,33 @@ public class InventarioService : IInventarioService
         RegistradoPorUsuarioId = movimiento.RegistradoPorUsuarioId,
         RegistradoPorNombre = registradoPorNombre,
         ProveedorId = movimiento.ProveedorId,
-        ProveedorNombre = movimiento.Proveedor?.Nombre
+        ProveedorNombre = movimiento.Proveedor?.Nombre,
+        PrecioCompra = movimiento.PrecioCompra
     };
+
+    private static decimal RequirePrecioCompra(decimal? precio)
+    {
+        if (!precio.HasValue || precio.Value <= 0)
+            throw new AppException("El precio de compra es obligatorio y debe ser mayor a cero.", StatusCodes.Status400BadRequest);
+
+        if (decimal.Round(precio.Value, 2) != precio.Value)
+            throw new AppException("El precio de compra admite hasta 2 decimales.", StatusCodes.Status400BadRequest);
+
+        return precio.Value;
+    }
+
+    /// <summary>Entrada exige precio. Salida: omitido o null; cualquier valor se rechaza y no pisa el ítem.</summary>
+    private static decimal? RequirePrecioSiCorresponde(TipoMovimientoStock tipo, decimal? precio)
+    {
+        if (tipo == TipoMovimientoStock.Salida)
+        {
+            if (precio.HasValue)
+                throw new AppException("Una salida no lleva precio de compra.", StatusCodes.Status400BadRequest);
+            return null;
+        }
+
+        return RequirePrecioCompra(precio);
+    }
 
     private static class StatusCodes
     {

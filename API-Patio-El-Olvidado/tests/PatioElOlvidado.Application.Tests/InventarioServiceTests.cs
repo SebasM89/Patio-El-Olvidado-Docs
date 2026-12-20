@@ -74,7 +74,8 @@ public class InventarioServiceTests
             StockMinimo = 1,
             CantidadInicial = 2,
             Activo = true,
-            ProveedorId = proveedorBase.Id
+            ProveedorId = proveedorBase.Id,
+            PrecioCompra = 10.50m
         }, admin.Id);
 
         Assert.Equal("Harina", dto.Nombre);
@@ -91,6 +92,8 @@ public class InventarioServiceTests
         Assert.Equal(admin.Id, movs[0].RegistradoPorUsuarioId);
         Assert.Equal(proveedorBase.Id, movs[0].ProveedorId);
         Assert.Equal(proveedorBase.Id, dto.ProveedorId);
+        Assert.Equal(10.50m, dto.PrecioCompra);
+        Assert.Equal(10.50m, movs[0].PrecioCompra);
         Assert.Equal(dto.CantidadActual, movs.Where(m => m.Tipo == TipoMovimientoStock.Entrada).Sum(m => m.Cantidad)
             - movs.Where(m => m.Tipo == TipoMovimientoStock.Salida).Sum(m => m.Cantidad));
     }
@@ -110,7 +113,8 @@ public class InventarioServiceTests
             StockMinimo = 1,
             CantidadInicial = 4,
             Activo = true,
-            ProveedorId = proveedor.Id
+            ProveedorId = proveedor.Id,
+            PrecioCompra = 10.50m
         }, admin.Id);
 
         Assert.Equal(proveedor.Id, dto.ProveedorId);
@@ -138,7 +142,8 @@ public class InventarioServiceTests
             CantidadInicial = 0,
             StockMinimo = 1,
             Activo = true,
-            ProveedorId = proveedorBase.Id
+            ProveedorId = proveedorBase.Id,
+            PrecioCompra = 10.50m
         }, admin.Id));
 
         Assert.Equal(400, ex.StatusCode);
@@ -157,7 +162,8 @@ public class InventarioServiceTests
             Unidad = "Kg",
             StockMinimo = 2,
             Activo = true,
-            ProveedorId = proveedorBase.Id
+            ProveedorId = proveedorBase.Id,
+            PrecioCompra = 10.50m
         }, admin.Id));
         var minimoMayor = await Assert.ThrowsAsync<AppException>(() => service.CreateAsync(new CreateStockItemRequest
         {
@@ -166,7 +172,8 @@ public class InventarioServiceTests
             CantidadInicial = 4,
             StockMinimo = 5,
             Activo = true,
-            ProveedorId = proveedorBase.Id
+            ProveedorId = proveedorBase.Id,
+            PrecioCompra = 10.50m
         }, admin.Id));
         var sinProveedor = await Assert.ThrowsAsync<AppException>(() => service.CreateAsync(new CreateStockItemRequest
         {
@@ -174,7 +181,8 @@ public class InventarioServiceTests
             Unidad = "Kg",
             CantidadInicial = 2,
             StockMinimo = 1,
-            Activo = true
+            Activo = true,
+            PrecioCompra = 10.50m
         }, admin.Id));
         var inactivo = await Assert.ThrowsAsync<AppException>(() => service.CreateAsync(new CreateStockItemRequest
         {
@@ -183,7 +191,8 @@ public class InventarioServiceTests
             CantidadInicial = 2,
             StockMinimo = 1,
             Activo = false,
-            ProveedorId = proveedorBase.Id
+            ProveedorId = proveedorBase.Id,
+            PrecioCompra = 10.50m
         }, admin.Id));
 
         Assert.Equal(400, sinCantidad.StatusCode);
@@ -199,7 +208,8 @@ public class InventarioServiceTests
             CantidadInicial = 4,
             StockMinimo = 4,
             Activo = true,
-            ProveedorId = proveedorBase.Id
+            ProveedorId = proveedorBase.Id,
+            PrecioCompra = 10.50m
         }, admin.Id);
         var menor = await service.CreateAsync(new CreateStockItemRequest
         {
@@ -208,7 +218,8 @@ public class InventarioServiceTests
             CantidadInicial = 4,
             StockMinimo = 3,
             Activo = true,
-            ProveedorId = proveedorBase.Id
+            ProveedorId = proveedorBase.Id,
+            PrecioCompra = 10.50m
         }, admin.Id);
         Assert.True(igual.EnAlerta);
         Assert.False(menor.EnAlerta);
@@ -230,7 +241,8 @@ public class InventarioServiceTests
             CantidadInicial = 2,
             StockMinimo = 1,
             Activo = true,
-            ProveedorId = otro.Id
+            ProveedorId = otro.Id,
+            PrecioCompra = 10.50m
         }, admin.Id);
 
         Assert.Equal(otro.Id, dto.ProveedorId);
@@ -256,8 +268,9 @@ public class InventarioServiceTests
                 CantidadInicial = 2,
                 StockMinimo = 1,
                 Activo = true,
-                ProveedorId = inactivo.Id
-            },
+                ProveedorId = inactivo.Id,
+            PrecioCompra = 10.50m
+        },
             admin.Id));
         var exInexistente = await Assert.ThrowsAsync<AppException>(() => service.CreateAsync(
             new CreateStockItemRequest
@@ -267,8 +280,9 @@ public class InventarioServiceTests
                 CantidadInicial = 2,
                 StockMinimo = 1,
                 Activo = true,
-                ProveedorId = 9999
-            },
+                ProveedorId = 9999,
+            PrecioCompra = 10.50m
+        },
             admin.Id));
 
         Assert.Equal(400, exInactivo.StatusCode);
@@ -286,7 +300,8 @@ public class InventarioServiceTests
         {
             Tipo = "Entrada",
             Cantidad = 3,
-            Motivo = "Compra"
+            Motivo = "Compra",
+            PrecioCompra = 12.00m
         }, admin.Id);
 
         Assert.Equal("Entrada", mov.Tipo);
@@ -311,7 +326,8 @@ public class InventarioServiceTests
         {
             Tipo = "Entrada",
             Cantidad = 5,
-            Motivo = "Compra sin proveedor"
+            Motivo = "Compra sin proveedor",
+            PrecioCompra = 11.25m
         }, admin.Id);
 
         Assert.Null(mov.ProveedorId);
@@ -335,7 +351,8 @@ public class InventarioServiceTests
         {
             Tipo = "Entrada",
             Cantidad = 4,
-            ProveedorId = proveedor.Id
+            ProveedorId = proveedor.Id,
+            PrecioCompra = 9.80m
         }, admin.Id);
 
         Assert.Equal(proveedor.Id, mov.ProveedorId);
@@ -386,11 +403,11 @@ public class InventarioServiceTests
 
         var exInactivo = await Assert.ThrowsAsync<AppException>(() => service.RegistrarMovimientoAsync(
             creado.Id,
-            new RegistrarMovimientoRequest { Tipo = "Entrada", Cantidad = 2, ProveedorId = inactivo.Id },
+            new RegistrarMovimientoRequest { Tipo = "Entrada", Cantidad = 2, ProveedorId = inactivo.Id, PrecioCompra = 10.50m },
             admin.Id));
         var exInexistente = await Assert.ThrowsAsync<AppException>(() => service.RegistrarMovimientoAsync(
             creado.Id,
-            new RegistrarMovimientoRequest { Tipo = "Entrada", Cantidad = 2, ProveedorId = 9999 },
+            new RegistrarMovimientoRequest { Tipo = "Entrada", Cantidad = 2, ProveedorId = 9999, PrecioCompra = 10.50m },
             admin.Id));
 
         Assert.Equal(400, exInactivo.StatusCode);
@@ -476,7 +493,7 @@ public class InventarioServiceTests
         var antes = await db.MovimientosStock.CountAsync();
         var ex = await Assert.ThrowsAsync<AppException>(() => service.RegistrarMovimientoAsync(
             creado.Id,
-            new RegistrarMovimientoRequest { Tipo = "Entrada", Cantidad = 1 },
+            new RegistrarMovimientoRequest { Tipo = "Entrada", Cantidad = 1, PrecioCompra = 10.50m },
             admin.Id));
 
         Assert.Equal(400, ex.StatusCode);
@@ -713,6 +730,11 @@ public class InventarioServiceTests
         Assert.NotNull(typeof(CreateStockItemRequest).GetProperty("ProveedorId"));
         Assert.NotNull(typeof(UpdateStockItemRequest).GetProperty("ProveedorId"));
         Assert.NotNull(typeof(StockItemFilterQuery).GetProperty("Unidad"));
+        Assert.NotNull(typeof(StockItemDto).GetProperty("PrecioCompra"));
+        Assert.NotNull(typeof(MovimientoStockDto).GetProperty("PrecioCompra"));
+        Assert.NotNull(typeof(CreateStockItemRequest).GetProperty("PrecioCompra"));
+        Assert.NotNull(typeof(RegistrarMovimientoRequest).GetProperty("PrecioCompra"));
+        Assert.Null(typeof(UpdateStockItemRequest).GetProperty("PrecioCompra"));
     }
 
     [Fact]
@@ -731,7 +753,8 @@ public class InventarioServiceTests
             CantidadInicial = 2,
             StockMinimo = 1,
             Activo = true,
-            ProveedorId = primero.Id
+            ProveedorId = primero.Id,
+            PrecioCompra = 10.50m
         }, admin.Id);
 
         var actualizado = await service.UpdateAsync(creado.Id, new UpdateStockItemRequest
@@ -775,7 +798,8 @@ public class InventarioServiceTests
             CantidadInicial = 2,
             StockMinimo = 1,
             Activo = true,
-            ProveedorId = habitual.Id
+            ProveedorId = habitual.Id,
+            PrecioCompra = 10.50m
         }, admin.Id);
 
         habitual.Activo = false;
@@ -822,14 +846,16 @@ public class InventarioServiceTests
             CantidadInicial = 2,
             StockMinimo = 1,
             Activo = true,
-            ProveedorId = proveedor.Id
+            ProveedorId = proveedor.Id,
+            PrecioCompra = 10.50m
         }, admin.Id);
 
         var mov = await service.RegistrarMovimientoAsync(creado.Id, new RegistrarMovimientoRequest
         {
             Tipo = "Entrada",
             Cantidad = 1,
-            ProveedorId = null
+            ProveedorId = null,
+            PrecioCompra = 10.50m
         }, admin.Id);
 
         Assert.Null(mov.ProveedorId);
@@ -853,7 +879,8 @@ public class InventarioServiceTests
             CantidadInicial = 2,
             StockMinimo = 1,
             Activo = true,
-            ProveedorId = almacen.Id
+            ProveedorId = almacen.Id,
+            PrecioCompra = 10.50m
         }, admin.Id);
 
         var historico = await service.CreateAsync(Item("Aceite historico", "L", proveedorBase.Id, cantidadInicial: 2, stockMinimo: 1), admin.Id);
@@ -861,7 +888,8 @@ public class InventarioServiceTests
         {
             Tipo = "Entrada",
             Cantidad = 2,
-            ProveedorId = almacen.Id
+            ProveedorId = almacen.Id,
+            PrecioCompra = 10.50m
         }, admin.Id);
 
         await service.CreateAsync(new CreateStockItemRequest
@@ -872,7 +900,8 @@ public class InventarioServiceTests
             CantidadInicial = 2,
             StockMinimo = 1,
             Activo = true,
-            ProveedorId = otro.Id
+            ProveedorId = otro.Id,
+            PrecioCompra = 10.50m
         }, admin.Id);
 
         var porNombre = await service.ListAsync(new StockItemFilterQuery { Q = "  almacen central  " });
@@ -948,13 +977,15 @@ public class InventarioServiceTests
         {
             Tipo = "Entrada",
             Cantidad = 1,
-            ProveedorId = primero.Id
+            ProveedorId = primero.Id,
+            PrecioCompra = 10.50m
         }, admin.Id);
         await service.RegistrarMovimientoAsync(creado.Id, new RegistrarMovimientoRequest
         {
             Tipo = "Entrada",
             Cantidad = 1,
-            ProveedorId = segundo.Id
+            ProveedorId = segundo.Id,
+            PrecioCompra = 10.50m
         }, admin.Id);
 
         segundo.Activo = false;
@@ -996,12 +1027,134 @@ public class InventarioServiceTests
             CantidadInicial = 2,
             StockMinimo = 1,
             Activo = true,
-            ProveedorId = primero.Id
+            ProveedorId = primero.Id,
+            PrecioCompra = 10.50m
         }, admin.Id);
         Assert.Equal(primero.Id, alta.ProveedorId);
         Assert.Equal(primero.Id, alta.UltimoProveedorEntradaId);
         Assert.Equal("Primero", alta.UltimoProveedorEntradaNombre);
         Assert.True(alta.UltimoProveedorEntradaActivo);
+    }
+
+    [Fact]
+    public async Task Alta_SinPrecioOCero_400()
+    {
+        var (service, db, admin, proveedorBase) = CreateSut();
+
+        var sinPrecio = await Assert.ThrowsAsync<AppException>(() => service.CreateAsync(new CreateStockItemRequest
+        {
+            Nombre = "Sin precio",
+            Unidad = "Kg",
+            CantidadInicial = 2,
+            StockMinimo = 1,
+            Activo = true,
+            ProveedorId = proveedorBase.Id
+        }, admin.Id));
+        var cero = await Assert.ThrowsAsync<AppException>(() => service.CreateAsync(new CreateStockItemRequest
+        {
+            Nombre = "Precio cero",
+            Unidad = "Kg",
+            CantidadInicial = 2,
+            StockMinimo = 1,
+            Activo = true,
+            ProveedorId = proveedorBase.Id,
+            PrecioCompra = 0
+        }, admin.Id));
+        var tresDecimales = await Assert.ThrowsAsync<AppException>(() => service.CreateAsync(new CreateStockItemRequest
+        {
+            Nombre = "Tres decimales",
+            Unidad = "Kg",
+            CantidadInicial = 2,
+            StockMinimo = 1,
+            Activo = true,
+            ProveedorId = proveedorBase.Id,
+            PrecioCompra = 10.501m
+        }, admin.Id));
+
+        Assert.Equal(400, sinPrecio.StatusCode);
+        Assert.Equal("El precio de compra es obligatorio y debe ser mayor a cero.", sinPrecio.Message);
+        Assert.Equal(400, cero.StatusCode);
+        Assert.Equal(400, tresDecimales.StatusCode);
+        Assert.Equal("El precio de compra admite hasta 2 decimales.", tresDecimales.Message);
+        Assert.Empty(await db.StockItems.ToListAsync());
+    }
+
+    [Fact]
+    public async Task EntradaPosterior_PisaUltimoPrecio_SalidaNoLoCambia()
+    {
+        var (service, db, admin, proveedorBase) = CreateSut();
+        var creado = await service.CreateAsync(Item("Harina precio", "Kg", proveedorBase.Id, cantidadInicial: 4, stockMinimo: 1), admin.Id);
+        Assert.Equal(10.50m, creado.PrecioCompra);
+
+        var entrada = await service.RegistrarMovimientoAsync(creado.Id, new RegistrarMovimientoRequest
+        {
+            Tipo = "Entrada",
+            Cantidad = 2,
+            PrecioCompra = 15.75m
+        }, admin.Id);
+
+        Assert.Equal(15.75m, entrada.PrecioCompra);
+        Assert.Equal(15.75m, (await service.GetByIdAsync(creado.Id))!.PrecioCompra);
+        Assert.Equal(15.75m, (await db.StockItems.SingleAsync()).PrecioCompra);
+
+        var salida = await service.RegistrarMovimientoAsync(creado.Id, new RegistrarMovimientoRequest
+        {
+            Tipo = "Salida",
+            Cantidad = 1
+        }, admin.Id);
+
+        Assert.Null(salida.PrecioCompra);
+        Assert.Equal(15.75m, (await service.GetByIdAsync(creado.Id))!.PrecioCompra);
+
+        var historial = await service.ListMovimientosAsync(creado.Id);
+        Assert.Contains(historial, m => m.Id == entrada.Id && m.PrecioCompra == 15.75m);
+        Assert.Contains(historial, m => m.Id == salida.Id && m.PrecioCompra == null);
+        Assert.Contains(historial, m => m.Motivo == InventarioService.MotivoAltaInicial && m.PrecioCompra == 10.50m);
+    }
+
+    [Fact]
+    public async Task EntradaSinPrecio_YSalidaConPrecio_400_SaldoYPrecioIntactos()
+    {
+        var (service, db, admin, proveedorBase) = CreateSut();
+        var creado = await service.CreateAsync(Item("Sal precio", "Kg", proveedorBase.Id, cantidadInicial: 5, stockMinimo: 1), admin.Id);
+        var antes = await db.MovimientosStock.CountAsync();
+
+        var sinPrecio = await Assert.ThrowsAsync<AppException>(() => service.RegistrarMovimientoAsync(
+            creado.Id,
+            new RegistrarMovimientoRequest { Tipo = "Entrada", Cantidad = 1 },
+            admin.Id));
+        var salidaConPrecio = await Assert.ThrowsAsync<AppException>(() => service.RegistrarMovimientoAsync(
+            creado.Id,
+            new RegistrarMovimientoRequest { Tipo = "Salida", Cantidad = 1, PrecioCompra = 9.99m },
+            admin.Id));
+
+        Assert.Equal(400, sinPrecio.StatusCode);
+        Assert.Equal("El precio de compra es obligatorio y debe ser mayor a cero.", sinPrecio.Message);
+        Assert.Equal(400, salidaConPrecio.StatusCode);
+        Assert.Equal("Una salida no lleva precio de compra.", salidaConPrecio.Message);
+        Assert.Equal(antes, await db.MovimientosStock.CountAsync());
+        var stored = await db.StockItems.SingleAsync();
+        Assert.Equal(5m, stored.CantidadActual);
+        Assert.Equal(10.50m, stored.PrecioCompra);
+    }
+
+    [Fact]
+    public async Task Update_NoPisaPrecioCompra()
+    {
+        var (service, db, admin, proveedorBase) = CreateSut();
+        var creado = await service.CreateAsync(Item("Miel precio", "Kg", proveedorBase.Id, cantidadInicial: 8, stockMinimo: 1), admin.Id);
+
+        var actualizado = await service.UpdateAsync(creado.Id, new UpdateStockItemRequest
+        {
+            Nombre = "Miel precio",
+            StockMinimo = 2,
+            Activo = true,
+            ProveedorId = creado.ProveedorId
+        });
+
+        Assert.Equal(10.50m, actualizado.PrecioCompra);
+        Assert.Equal(10.50m, (await db.StockItems.SingleAsync()).PrecioCompra);
+        Assert.Equal(8m, actualizado.CantidadActual);
     }
 
     private static CreateStockItemRequest Item(
@@ -1017,7 +1170,8 @@ public class InventarioServiceTests
             CantidadInicial = cantidadInicial,
             StockMinimo = stockMinimo,
             ProveedorId = proveedorId,
-            Activo = true
+            Activo = true,
+            PrecioCompra = 10.50m
         };
 
     private static Usuario UsuarioDe(int rolId, string nombre, string email, string estado) => new()

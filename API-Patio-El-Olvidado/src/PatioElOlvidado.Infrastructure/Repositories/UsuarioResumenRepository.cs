@@ -109,6 +109,7 @@ public class UsuarioResumenRepository : IUsuarioResumenRepository
         var enPreparacion = await query.CountAsync(p => p.Estado == PedidoEstado.EnPreparacion, cancellationToken);
         var listo = await query.CountAsync(p => p.Estado == PedidoEstado.Listo, cancellationToken);
         var entregado = await query.CountAsync(p => p.Estado == PedidoEstado.Entregado, cancellationToken);
+        var cobrado = await query.CountAsync(p => p.Estado == PedidoEstado.Cobrado, cancellationToken);
         var cancelado = await query.CountAsync(p => p.Estado == PedidoEstado.Cancelado, cancellationToken);
         var suma = total == 0
             ? 0m
@@ -134,6 +135,7 @@ public class UsuarioResumenRepository : IUsuarioResumenRepository
             EnPreparacion = enPreparacion,
             Listo = listo,
             Entregado = entregado,
+            Cobrado = cobrado,
             Cancelado = cancelado,
             SumaTotalPedidos = suma,
             Recientes = recientes

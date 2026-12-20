@@ -82,6 +82,7 @@ const form = reactive({
   unidad: 'Unidad' as UnidadStock,
   stockMinimo: null as number | null,
   cantidadInicial: null as number | null,
+  precioCompra: null as number | null,
   activo: true,
   proveedorId: null as number | null,
 })
@@ -92,6 +93,7 @@ const movItem = ref<StockItem | null>(null)
 const movForm = reactive({
   tipo: 'Entrada' as TipoMovimientoStock,
   cantidad: null as number | null,
+  precioCompra: null as number | null,
   motivo: '',
   proveedorId: null as number | null,
 })
@@ -140,6 +142,15 @@ function habitualActivoId(item: StockItem) {
 
 function qty(n: number) {
   return Number(n).toLocaleString('es-AR', { maximumFractionDigits: 3 })
+}
+
+function money(n?: number | null) {
+  if (n == null) return '—'
+  return Number(n).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })
+}
+
+function precioHint(unidad: string) {
+  return `Precio por 1 ${unidad}. No es el total de la compra.`
 }
 
 function apiMessage(e: unknown, fallback: string) {
@@ -199,6 +210,7 @@ async function openCreate() {
     unidad: 'Unidad',
     stockMinimo: null,
     cantidadInicial: null,
+    precioCompra: null,
     activo: true,
     proveedorId: null,
   })
@@ -216,6 +228,7 @@ async function openEdit(item: StockItem) {
     unidad: item.unidad,
     stockMinimo: item.stockMinimo,
     cantidadInicial: 0,
+    precioCompra: item.precioCompra ?? null,
     activo: item.activo,
     proveedorId: item.proveedorId ?? null,
   })
@@ -233,6 +246,10 @@ async function save() {
   }
   if (!editingId.value && (form.cantidadInicial == null || Number(form.cantidadInicial) <= 0)) {
     formError.value = 'La cantidad inicial es obligatoria y debe ser mayor a cero.'
+    return
+  }
+  if (!editingId.value && (form.precioCompra == null || Number(form.precioCompra) <= 0)) {
+    formError.value = 'El precio de compra es obligatorio y debe ser mayor a cero.'
     return
   }
   if (form.stockMinimo == null || Number(form.stockMinimo) <= 0) {
@@ -271,6 +288,7 @@ async function save() {
         cantidadInicial: Number(form.cantidadInicial),
         activo: form.activo,
         proveedorId: form.proveedorId,
+        precioCompra: Number(form.precioCompra),
       }
       await inventarioService.create(payload)
       success.value = 'Ítem creado.'
@@ -308,6 +326,7 @@ async function openMovimiento(item: StockItem) {
   Object.assign(movForm, {
     tipo: 'Entrada',
     cantidad: null,
+    precioCompra: null,
     motivo: '',
     proveedorId: habitualActivoId(item),
   })
@@ -325,6 +344,7 @@ watch(
   (tipo) => {
     if (tipo === 'Salida') {
       movForm.proveedorId = null
+      movForm.precioCompra = null
       return
     }
     if (movItem.value) movForm.proveedorId = habitualActivoId(movItem.value)
@@ -342,11 +362,16 @@ async function registrarMovimiento() {
         : 'La cantidad es obligatoria y debe ser mayor a cero.'
     return
   }
+  if (movForm.tipo === 'Entrada' && (movForm.precioCompra == null || Number(movForm.precioCompra) <= 0)) {
+    movError.value = 'El precio de compra es obligatorio y debe ser mayor a cero.'
+    return
+  }
   const payload: RegistrarMovimientoPayload = {
     tipo: movForm.tipo,
     cantidad: Number(movForm.cantidad),
     motivo: movForm.motivo.trim() || null,
     proveedorId: movForm.tipo === 'Entrada' ? movForm.proveedorId : null,
+    precioCompra: movForm.tipo === 'Entrada' ? Number(movForm.precioCompra) : null,
   }
   try {
     await inventarioService.registrarMovimiento(movItem.value.id, payload)
@@ -421,7 +446,7 @@ onUnmounted(() => {
     </header>
 
     <p class="hint">
-      Cantidad actual es lo que hay ahora en stock. En Movimientos, Cantidad adquirida es lo que entró en ese registro. Stock mínimo es el umbral de alerta: si el ítem está activo y la cantidad actual es menor o igual al mínimo, queda en alerta. La cantidad actual solo cambia al registrar un movimiento. El precio de venta se carga en Menú. Este módulo no registra precio de compra al proveedor.
+      Cantidad actual es lo que hay ahora en stock. En Movimientos, Cantidad adquirida es lo que entró en ese registro. Stock mínimo es el umbral de alerta: si el ítem está activo y la cantidad actual es menor o igual al mínimo, queda en alerta. La cantidad actual solo cambia al registrar un movimiento. El precio de compra es el último precio unitario en la unidad del ítem. El precio de venta se carga en Menú.
     </p>
 
     <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
@@ -481,6 +506,9 @@ onUnmounted(() => {
       </Column>
       <Column header="Cantidad actual">
         <template #body="{ data }">{{ qty(data.cantidadActual) }}</template>
+      </Column>
+      <Column header="Precio de compra">
+        <template #body="{ data }">{{ money(data.precioCompra) }}</template>
       </Column>
       <Column header="Stock mínimo">
         <template #body="{ data }">{{ qty(data.stockMinimo) }}</template>
@@ -568,8 +596,25 @@ onUnmounted(() => {
             class="w-full"
           />
           <p class="hint">Obligatoria y mayor a cero. Queda como cantidad actual. Después la cantidad actual solo cambia con un movimiento.</p>
+
+          <label for="precioCompra">Precio de compra</label>
+          <InputNumber
+            id="precioCompra"
+            v-model="form.precioCompra"
+            mode="currency"
+            currency="ARS"
+            locale="es-AR"
+            :min="0.01"
+            :max-fraction-digits="2"
+            class="w-full"
+          />
+          <p class="hint">{{ precioHint(form.unidad) }}</p>
         </template>
-        <p v-else class="hint">La unidad y la cantidad actual no se editan. La cantidad actual cambia con un movimiento.</p>
+        <template v-else>
+          <label for="precioCompraLectura">Precio de compra</label>
+          <InputText id="precioCompraLectura" :model-value="money(form.precioCompra)" class="w-full" readonly />
+          <p class="hint">La unidad, la cantidad actual y el precio de compra no se editan. La cantidad actual cambia con un movimiento. El precio de compra se actualiza con cada entrada.</p>
+        </template>
 
         <label for="proveedorHabitual">{{ editingId ? 'Proveedor habitual (opcional)' : 'Proveedor' }}</label>
         <Select
@@ -635,6 +680,19 @@ onUnmounted(() => {
         />
 
         <template v-if="movForm.tipo === 'Entrada'">
+          <label for="precioCompraMov">Precio de compra</label>
+          <InputNumber
+            id="precioCompraMov"
+            v-model="movForm.precioCompra"
+            mode="currency"
+            currency="ARS"
+            locale="es-AR"
+            :min="0.01"
+            :max-fraction-digits="2"
+            class="w-full"
+          />
+          <p v-if="movItem" class="hint">{{ precioHint(movItem.unidad) }}</p>
+
           <label for="proveedor">Proveedor (opcional)</label>
           <Select
             id="proveedor"
@@ -672,6 +730,9 @@ onUnmounted(() => {
         <Column field="tipo" header="Tipo" />
         <Column header="Cantidad adquirida">
           <template #body="{ data }">{{ qty(data.cantidad) }}</template>
+        </Column>
+        <Column header="Precio de compra">
+          <template #body="{ data }">{{ money(data.precioCompra) }}</template>
         </Column>
         <Column header="Motivo">
           <template #body="{ data }">{{ data.motivo || '—' }}</template>

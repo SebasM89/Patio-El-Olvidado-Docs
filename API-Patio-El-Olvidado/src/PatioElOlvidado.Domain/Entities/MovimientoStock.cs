@@ -14,6 +14,8 @@ public class MovimientoStock
     public int RegistradoPorUsuarioId { get; set; }
     /// <summary>Opcional. Solo movimientos de tipo Entrada (CK_MovimientosStock_ProveedorSoloEntrada).</summary>
     public int? ProveedorId { get; set; }
+    /// <summary>Opcional. Solo Entrada (CK_MovimientosStock_PrecioSoloEntrada). Históricos de Entrada pueden seguir en NULL.</summary>
+    public decimal? PrecioCompra { get; set; }
 
     public StockItem StockItem { get; set; } = null!;
     public Usuario RegistradoPorUsuario { get; set; } = null!;

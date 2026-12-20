@@ -18,10 +18,11 @@ Google primer login → siempre Cliente (+ ficha Clientes)
 Flujo Pedidos
 Menú
 → Pedido
-→ Listado: filtro en tiempo real por estado, tipo, fechas, cliente y acción (staff: Entregar / Cobrar con saldo pendiente / Cancelar); sin botón Filtrar. El botón Cobrar de la fila no cambia.
-→ Cocina
-→ Pago
+→ Listado: filtro en tiempo real por estado (incluye Cobrado), tipo, fechas, cliente y acción (staff: Entregar / Cobrar con saldo pendiente / Cancelar); sin botón Filtrar. El botón Cobrar se oculta si el pedido no es cobrable. En fila Cobrado, Admin ve Pagos.
+→ Cocina (Listo saldado ya es Cobrado: no se marca Entregado)
+→ Pago: cobro completo → Cobrado; parcial no cambia el estado
 → Caja
+→ Anulación Admin: si el saldo vuelve a > 0.01, restaura Listo o Entregado
 
 Flujo Empleados
 Alta de usuario rol Empleado (Usuarios) → ficha vinculada
@@ -52,12 +53,13 @@ Alta: mesa y personas por separado
 → Cancelar o (staff) finalizar a mano una Confirmada vigente
 
 Flujo Inventario
-Alta de ítem (cantidad inicial obligatoria, stock mínimo no mayor que esa cantidad, proveedor obligatorio con opción Otro)
-→ Stock
+Alta de ítem (cantidad inicial obligatoria, stock mínimo no mayor que esa cantidad, proveedor obligatorio con opción Otro, precio de compra unitario obligatorio)
+→ Stock (ítem con último precio de compra)
 → Alertas
-→ Reposición (entrada: selector sugiere el habitual activo; no actualiza el habitual)
-→ Consulta: búsqueda en tiempo real, filtro de unidad, filtro de proveedor y nombre del proveedor (habitual o última entrada)
-→ Consulta Empleado: nombre del proveedor en Inventario
+→ Reposición (entrada: precio de compra obligatorio que pisa el último precio; selector sugiere el habitual activo; no actualiza el habitual)
+→ Salida (sin precio de compra; no cambia el precio del ítem)
+→ Consulta: búsqueda en tiempo real, filtro de unidad, filtro de proveedor, nombre del proveedor (habitual o última entrada) y precio de compra
+→ Consulta Empleado: nombre del proveedor y precio de compra en Inventario
 
 Flujo Notificaciones
 Campana arriba a la derecha en cualquier pantalla de Admin o Empleado, con conteo de no leídas

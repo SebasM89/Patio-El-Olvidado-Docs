@@ -599,6 +599,103 @@ public class PedidoServiceTests
         Assert.Equal(1500m, listed.Saldo);
     }
 
+    [Fact]
+    public async Task CambiarEstado_DesdeCobrado_Throws409_RN17()
+    {
+        var (service, db, activo, _) = CreateSut();
+        var created = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.Local,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 1);
+        await service.CambiarEstadoAsync(
+            created.Id,
+            new CambiarEstadoPedidoRequest { Estado = PedidoEstado.Listo },
+            1,
+            RolesSistema.Admin);
+
+        var pedido = await db.Pedidos.FirstAsync(p => p.Id == created.Id);
+        pedido.EstadoAntesDeCobrado = PedidoEstado.Listo;
+        pedido.Estado = PedidoEstado.Cobrado;
+        await db.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            service.CambiarEstadoAsync(
+                created.Id,
+                new CambiarEstadoPedidoRequest { Estado = PedidoEstado.Entregado },
+                1,
+                RolesSistema.Admin));
+        Assert.Equal(409, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task Update_PedidoCobrado_Throws409_RN04()
+    {
+        var (service, db, activo, _) = CreateSut();
+        var created = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.Local,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 1);
+        await service.CambiarEstadoAsync(
+            created.Id,
+            new CambiarEstadoPedidoRequest { Estado = PedidoEstado.Listo },
+            1,
+            RolesSistema.Admin);
+
+        var pedido = await db.Pedidos.FirstAsync(p => p.Id == created.Id);
+        pedido.EstadoAntesDeCobrado = PedidoEstado.Listo;
+        pedido.Estado = PedidoEstado.Cobrado;
+        await db.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            service.UpdateAsync(
+                created.Id,
+                new UpdatePedidoRequest
+                {
+                    Tipo = PedidoTipo.ParaLlevar,
+                    Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 2 }]
+                },
+                1,
+                RolesSistema.Admin));
+        Assert.Equal(409, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task List_FilterEstadoCobrado_ReturnsOnlyCobrado()
+    {
+        var (service, db, activo, _) = CreateSut();
+        var cobrado = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.Local,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 1);
+        await service.CambiarEstadoAsync(
+            cobrado.Id,
+            new CambiarEstadoPedidoRequest { Estado = PedidoEstado.Listo },
+            1,
+            RolesSistema.Admin);
+        var entity = await db.Pedidos.FirstAsync(p => p.Id == cobrado.Id);
+        entity.EstadoAntesDeCobrado = PedidoEstado.Listo;
+        entity.Estado = PedidoEstado.Cobrado;
+        await db.SaveChangesAsync();
+
+        await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.Local,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 1);
+
+        var list = await service.ListAsync(
+            new PedidoFilterQuery { Estado = PedidoEstado.Cobrado },
+            1,
+            RolesSistema.Admin);
+
+        Assert.Single(list);
+        Assert.Equal(cobrado.Id, list[0].Id);
+        Assert.Equal(PedidoEstado.Cobrado, list[0].Estado);
+    }
+
     private static async Task AddPagoAsync(
         AppDbContext db,
         int pedidoId,

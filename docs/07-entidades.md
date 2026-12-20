@@ -105,7 +105,8 @@
 ## Pedido
 - id
 - tipo (Local | ParaLlevar)
-- estado (EnPreparacion | Listo | Entregado | Cancelado)
+- estado NVARCHAR(30) NOT NULL (EnPreparacion | Listo | Entregado | Cobrado | Cancelado). CHECK CK_Pedidos_Estado
+- estadoAntesDeCobrado NVARCHAR(30) NULL (interno: Listo | Entregado; snapshot al pasar a Cobrado). CHECK CK_Pedidos_EstadoAntesDeCobrado (NULL o Listo | Entregado). No va a PedidoDto
 - subtotal
 - total (puede ser menor al subtotal por RN-05 fidelización 10%)
 - clienteId (opcional, FK Clientes ON DELETE SET NULL)
@@ -167,6 +168,7 @@
 - índice IX_StockItems_Activo (Activo)
 - proveedorId INT NULL, FK Proveedores ON DELETE NO ACTION (FK_StockItems_Proveedores). En el alta es obligatorio; los ítems previos pueden seguir sin habitual hasta editarlos. Independiente de MovimientosStock.ProveedorId. El habitual puede apuntar a un proveedor luego dado de baja. Sin CHECK extra.
 - índice filtrado IX_StockItems_ProveedorId (ProveedorId) WHERE ProveedorId IS NOT NULL
+- precioCompra DECIMAL(10,2) NULL. CHECK CK_StockItems_PrecioCompra (PrecioCompra IS NULL OR PrecioCompra > 0). Último precio de compra. Sin DEFAULT distinto de NULL. Sin índice extra. Ítems previos pueden seguir en NULL.
 - Sin FK a Productos. Sin semilla.
 
 ### MovimientoStock (tabla MovimientosStock)
@@ -178,6 +180,7 @@
 - fechaUtc DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 - registradoPorUsuarioId INT NOT NULL, FK Usuarios ON DELETE NO ACTION
 - proveedorId INT NULL, FK Proveedores ON DELETE NO ACTION. Solo entradas: CHECK CK_MovimientosStock_ProveedorSoloEntrada (ProveedorId IS NULL OR Tipo = N'Entrada'). Independiente del proveedor habitual de StockItems.ProveedorId.
+- precioCompra DECIMAL(10,2) NULL. CHECK CK_MovimientosStock_PrecioCompra (PrecioCompra IS NULL OR PrecioCompra > 0). Solo entradas: CHECK CK_MovimientosStock_PrecioSoloEntrada (PrecioCompra IS NULL OR Tipo = N'Entrada'). Históricos de Entrada con precio null siguen válidos. Sin backfill. Sin índice extra.
 - índice IX_MovimientosStock_StockItemId_FechaUtc (StockItemId, FechaUtc DESC)
 - índice filtrado IX_MovimientosStock_ProveedorId (ProveedorId) WHERE ProveedorId IS NOT NULL
 - Sin semilla.

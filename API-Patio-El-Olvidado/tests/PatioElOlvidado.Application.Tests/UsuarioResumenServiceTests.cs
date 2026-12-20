@@ -333,7 +333,38 @@ public class UsuarioResumenServiceTests
         Assert.Equal(1, resumen.Pedidos.Entregado);
         Assert.Equal(1, resumen.Pedidos.Cancelado);
         Assert.Equal(1, resumen.Pedidos.EnPreparacion);
+        Assert.Equal(0, resumen.Pedidos.Cobrado);
         Assert.Equal(4300.75m, resumen.Pedidos.SumaTotalPedidos);
+    }
+
+    [Fact]
+    public async Task Pedidos_BucketCobrado_SumaEstadosIgualTotal()
+    {
+        var (service, db, _, _, rolCliente, _) = CreateSut();
+        var cuenta = AddUsuario(db, rolCliente, "Cobrado Cliente", "cobrado@test.local");
+        AddPedido(db, cuenta.Id, 1000m, PedidoEstado.EnPreparacion);
+        AddPedido(db, cuenta.Id, 1100m, PedidoEstado.Listo);
+        AddPedido(db, cuenta.Id, 1200m, PedidoEstado.Entregado);
+        AddPedido(db, cuenta.Id, 1300m, PedidoEstado.Cobrado);
+        AddPedido(db, cuenta.Id, 1400m, PedidoEstado.Cancelado);
+
+        var resumen = await service.GetByUsuarioIdAsync(cuenta.Id);
+
+        Assert.NotNull(resumen);
+        Assert.Equal(5, resumen.Pedidos.Total);
+        Assert.Equal(1, resumen.Pedidos.EnPreparacion);
+        Assert.Equal(1, resumen.Pedidos.Listo);
+        Assert.Equal(1, resumen.Pedidos.Entregado);
+        Assert.Equal(1, resumen.Pedidos.Cobrado);
+        Assert.Equal(1, resumen.Pedidos.Cancelado);
+        Assert.Equal(
+            resumen.Pedidos.Total,
+            resumen.Pedidos.EnPreparacion
+                + resumen.Pedidos.Listo
+                + resumen.Pedidos.Entregado
+                + resumen.Pedidos.Cobrado
+                + resumen.Pedidos.Cancelado);
+        Assert.Contains(resumen.Pedidos.Recientes, p => p.Estado == PedidoEstado.Cobrado);
     }
 
     [Fact]

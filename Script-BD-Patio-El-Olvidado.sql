@@ -261,10 +261,15 @@ CREATE INDEX IX_Productos_Categoria ON Productos(Categoria);
 CREATE INDEX IX_Productos_Nombre ON Productos(Nombre);
 
 -- Tabla Pedidos (RF-03 / CU03 ? modelo can?nico; RF-05 FK Cliente)
+-- Estado: EnPreparacion | Listo | Entregado | Cobrado | Cancelado
+-- EstadoAntesDeCobrado: interno (Listo | Entregado); no va a PedidoDto
+-- BD ya existente: este CREATE no se reejecuta. Parche idempotente en DbSeeder:
+--   1) ALTER EstadoAntesDeCobrado  2) backfill Listo/Entregado con saldo <= 0.01  3) CHECKs
 CREATE TABLE Pedidos (
     Id INT PRIMARY KEY IDENTITY(1,1),
     Tipo NVARCHAR(20) NOT NULL,              -- Local | ParaLlevar
-    Estado NVARCHAR(30) NOT NULL,            -- EnPreparacion | Listo | Entregado | Cancelado
+    Estado NVARCHAR(30) NOT NULL,            -- EnPreparacion | Listo | Entregado | Cobrado | Cancelado
+    EstadoAntesDeCobrado NVARCHAR(30) NULL,  -- interno: Listo | Entregado al pasar a Cobrado
     Subtotal DECIMAL(10,2) NOT NULL,
     Total DECIMAL(10,2) NOT NULL,
     ClienteId INT NULL,
@@ -272,7 +277,9 @@ CREATE TABLE Pedidos (
     CreadoPorUsuarioId INT NOT NULL,
     FechaCreacion DATETIME2 NOT NULL CONSTRAINT DF_Pedidos_Fecha DEFAULT (SYSUTCDATETIME()),
     CONSTRAINT FK_Pedidos_Usuarios FOREIGN KEY (CreadoPorUsuarioId) REFERENCES Usuarios(Id),
-    CONSTRAINT FK_Pedidos_Clientes FOREIGN KEY (ClienteId) REFERENCES Clientes(Id) ON DELETE SET NULL
+    CONSTRAINT FK_Pedidos_Clientes FOREIGN KEY (ClienteId) REFERENCES Clientes(Id) ON DELETE SET NULL,
+    CONSTRAINT CK_Pedidos_Estado CHECK (Estado IN (N'EnPreparacion', N'Listo', N'Entregado', N'Cobrado', N'Cancelado')),
+    CONSTRAINT CK_Pedidos_EstadoAntesDeCobrado CHECK (EstadoAntesDeCobrado IS NULL OR EstadoAntesDeCobrado IN (N'Listo', N'Entregado'))
 );
 
 CREATE INDEX IX_Pedidos_Estado ON Pedidos(Estado);
@@ -374,7 +381,7 @@ CREATE TABLE Pagos (
 CREATE INDEX IX_Pagos_PedidoId ON Pagos(PedidoId);
 
 -- Tabla StockItems (Inventario). Sin FK a Productos. Sin semilla.
--- ProveedorId (proveedor habitual) no está en el CREATE publicado: ALTER idempotente después de Proveedores.
+-- ProveedorId (proveedor habitual) y PrecioCompra no están en el CREATE publicado: ALTER idempotente después.
 CREATE TABLE StockItems (
     Id INT NOT NULL IDENTITY(1,1),
     Nombre NVARCHAR(100) NOT NULL,
@@ -393,6 +400,7 @@ CREATE UNIQUE INDEX UX_StockItems_Nombre ON StockItems(Nombre);
 CREATE INDEX IX_StockItems_Activo ON StockItems(Activo);
 
 -- Tabla MovimientosStock (Inventario). Append-only. Sin semilla.
+-- ProveedorId y PrecioCompra no están en el CREATE publicado: ALTER idempotente después.
 CREATE TABLE MovimientosStock (
     Id INT NOT NULL IDENTITY(1,1),
     StockItemId INT NOT NULL,
@@ -484,6 +492,44 @@ IF NOT EXISTS (
         CREATE INDEX IX_StockItems_ProveedorId
             ON StockItems(ProveedorId)
             WHERE ProveedorId IS NOT NULL;
+    ');
+
+-- PrecioCompra no está en el CREATE publicado de StockItems ni de MovimientosStock.
+-- El ALTER es seguro en una base nueva (COL_LENGTH) y en una que ya tiene las tablas.
+-- Sin DEFAULT distinto de NULL. Sin índice extra. Sin UPDATE de filas existentes. Sin backfill.
+-- Históricos: Entrada con PrecioCompra NULL sigue válida.
+IF COL_LENGTH(N'dbo.StockItems', N'PrecioCompra') IS NULL
+    ALTER TABLE StockItems ADD PrecioCompra DECIMAL(10,2) NULL;
+
+-- EXEC: la columna se agrega en este mismo batch; el enlace del nombre no puede ser estático.
+IF NOT EXISTS (
+    SELECT 1 FROM sys.check_constraints
+    WHERE name = N'CK_StockItems_PrecioCompra'
+      AND parent_object_id = OBJECT_ID(N'dbo.StockItems'))
+    EXEC(N'
+        ALTER TABLE StockItems ADD CONSTRAINT CK_StockItems_PrecioCompra
+            CHECK (PrecioCompra IS NULL OR PrecioCompra > 0);
+    ');
+
+IF COL_LENGTH(N'dbo.MovimientosStock', N'PrecioCompra') IS NULL
+    ALTER TABLE MovimientosStock ADD PrecioCompra DECIMAL(10,2) NULL;
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.check_constraints
+    WHERE name = N'CK_MovimientosStock_PrecioCompra'
+      AND parent_object_id = OBJECT_ID(N'dbo.MovimientosStock'))
+    EXEC(N'
+        ALTER TABLE MovimientosStock ADD CONSTRAINT CK_MovimientosStock_PrecioCompra
+            CHECK (PrecioCompra IS NULL OR PrecioCompra > 0);
+    ');
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.check_constraints
+    WHERE name = N'CK_MovimientosStock_PrecioSoloEntrada'
+      AND parent_object_id = OBJECT_ID(N'dbo.MovimientosStock'))
+    EXEC(N'
+        ALTER TABLE MovimientosStock ADD CONSTRAINT CK_MovimientosStock_PrecioSoloEntrada
+            CHECK (PrecioCompra IS NULL OR Tipo = N''Entrada'');
     ');
 
 -- Tabla Notificaciones. Sin semilla, sin ROWVERSION.

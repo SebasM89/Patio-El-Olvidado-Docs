@@ -46,6 +46,7 @@ public class UsuarioResumenPedidosDto
     public int EnPreparacion { get; set; }
     public int Listo { get; set; }
     public int Entregado { get; set; }
+    public int Cobrado { get; set; }
     public int Cancelado { get; set; }
     /// <summary>Suma de Pedido.Total de pedidos creados por esta cuenta. No atribuye cobros.</summary>
     public decimal SumaTotalPedidos { get; set; }

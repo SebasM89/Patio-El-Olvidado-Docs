@@ -295,5 +295,144 @@ public class PagoServiceTests
         var pedido = await db.Pedidos.FirstAsync(p => p.Id == created.Id);
         Assert.Equal(3, updatedCliente.Visitas);
         Assert.True(pedido.VisitaContabilizada);
+        Assert.Equal(PedidoEstado.Cobrado, pedido.Estado);
+        Assert.Equal(PedidoEstado.Listo, pedido.EstadoAntesDeCobrado);
+    }
+
+    [Fact]
+    public async Task Create_CobroCompleto_ListoPasaACobrado_RN17()
+    {
+        var (pagos, _, db, _, pedido) = await CreateSutWithPedidoListoAsync();
+
+        await pagos.CreateAsync(new CreatePagoRequest
+        {
+            PedidoId = pedido.Id,
+            Metodo = PagoMetodo.Efectivo,
+            Monto = 2000m
+        });
+
+        var actualizado = await db.Pedidos.FirstAsync(p => p.Id == pedido.Id);
+        Assert.Equal(PedidoEstado.Cobrado, actualizado.Estado);
+        Assert.Equal(PedidoEstado.Listo, actualizado.EstadoAntesDeCobrado);
+    }
+
+    [Fact]
+    public async Task Create_CobroCompleto_EntregadoPasaACobrado_RN17()
+    {
+        var (pagos, pedidos, db, _, pedido) = await CreateSutWithPedidoListoAsync(cantidad: 1);
+        await pedidos.CambiarEstadoAsync(
+            pedido.Id,
+            new CambiarEstadoPedidoRequest { Estado = PedidoEstado.Entregado },
+            1,
+            RolesSistema.Admin);
+
+        await pagos.CreateAsync(new CreatePagoRequest
+        {
+            PedidoId = pedido.Id,
+            Metodo = PagoMetodo.Tarjeta,
+            Monto = 1000m
+        });
+
+        var actualizado = await db.Pedidos.FirstAsync(p => p.Id == pedido.Id);
+        Assert.Equal(PedidoEstado.Cobrado, actualizado.Estado);
+        Assert.Equal(PedidoEstado.Entregado, actualizado.EstadoAntesDeCobrado);
+    }
+
+    [Fact]
+    public async Task Create_CobroParcial_NoCambiaEstado_RN17()
+    {
+        var (pagos, _, db, _, pedido) = await CreateSutWithPedidoListoAsync();
+
+        await pagos.CreateAsync(new CreatePagoRequest
+        {
+            PedidoId = pedido.Id,
+            Metodo = PagoMetodo.Efectivo,
+            Monto = 800m
+        });
+
+        var actualizado = await db.Pedidos.FirstAsync(p => p.Id == pedido.Id);
+        Assert.Equal(PedidoEstado.Listo, actualizado.Estado);
+        Assert.Null(actualizado.EstadoAntesDeCobrado);
+    }
+
+    [Fact]
+    public async Task Create_PedidoCobrado_Throws409_RN17()
+    {
+        var (pagos, _, _, _, pedido) = await CreateSutWithPedidoListoAsync();
+        await pagos.CreateAsync(new CreatePagoRequest
+        {
+            PedidoId = pedido.Id,
+            Metodo = PagoMetodo.Efectivo,
+            Monto = 2000m
+        });
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            pagos.CreateAsync(new CreatePagoRequest
+            {
+                PedidoId = pedido.Id,
+                Metodo = PagoMetodo.Tarjeta,
+                Monto = 1m
+            }));
+
+        Assert.Equal(409, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task Anular_CobradoConSaldo_RestauraEstadoAntesDeCobrado_RN17()
+    {
+        var (pagos, _, db, _, pedido) = await CreateSutWithPedidoListoAsync();
+        var pago = await pagos.CreateAsync(new CreatePagoRequest
+        {
+            PedidoId = pedido.Id,
+            Metodo = PagoMetodo.Efectivo,
+            Monto = 2000m
+        });
+
+        await pagos.AnularAsync(pago.Id);
+
+        var actualizado = await db.Pedidos.FirstAsync(p => p.Id == pedido.Id);
+        Assert.Equal(PedidoEstado.Listo, actualizado.Estado);
+        Assert.Null(actualizado.EstadoAntesDeCobrado);
+    }
+
+    [Fact]
+    public async Task Anular_CobradoEntregado_RestauraEntregado_RN17()
+    {
+        var (pagos, pedidos, db, _, pedido) = await CreateSutWithPedidoListoAsync(cantidad: 1);
+        await pedidos.CambiarEstadoAsync(
+            pedido.Id,
+            new CambiarEstadoPedidoRequest { Estado = PedidoEstado.Entregado },
+            1,
+            RolesSistema.Admin);
+        var pago = await pagos.CreateAsync(new CreatePagoRequest
+        {
+            PedidoId = pedido.Id,
+            Metodo = PagoMetodo.Transferencia,
+            Monto = 1000m
+        });
+
+        await pagos.AnularAsync(pago.Id);
+
+        var actualizado = await db.Pedidos.FirstAsync(p => p.Id == pedido.Id);
+        Assert.Equal(PedidoEstado.Entregado, actualizado.Estado);
+        Assert.Null(actualizado.EstadoAntesDeCobrado);
+    }
+
+    [Fact]
+    public async Task Anular_ParcialNuncaCobrado_NoCambiaEstado_RN17()
+    {
+        var (pagos, _, db, _, pedido) = await CreateSutWithPedidoListoAsync();
+        var pago = await pagos.CreateAsync(new CreatePagoRequest
+        {
+            PedidoId = pedido.Id,
+            Metodo = PagoMetodo.Efectivo,
+            Monto = 800m
+        });
+
+        await pagos.AnularAsync(pago.Id);
+
+        var actualizado = await db.Pedidos.FirstAsync(p => p.Id == pedido.Id);
+        Assert.Equal(PedidoEstado.Listo, actualizado.Estado);
+        Assert.Null(actualizado.EstadoAntesDeCobrado);
     }
 }

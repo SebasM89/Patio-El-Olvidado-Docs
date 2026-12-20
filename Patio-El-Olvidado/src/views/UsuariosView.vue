@@ -1129,7 +1129,8 @@ onUnmounted(() => {
               <p>{{ resumen.pedidos.total }}</p>
               <small>
                 {{ resumen.pedidos.enPreparacion }} en prep. · {{ resumen.pedidos.listo }} listos ·
-                {{ resumen.pedidos.entregado }} entregados · {{ resumen.pedidos.cancelado }} cancelados
+                {{ resumen.pedidos.entregado }} entregados · {{ resumen.pedidos.cobrado }} cobrados ·
+                {{ resumen.pedidos.cancelado }} cancelados
               </small>
               <small>{{ formatMoney(resumen.pedidos.sumaTotalPedidos) }}</small>
             </article>

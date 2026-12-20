@@ -68,6 +68,7 @@ const estadoOptions = [
   { label: 'En preparación', value: 'EnPreparacion' },
   { label: 'Listo', value: 'Listo' },
   { label: 'Entregado', value: 'Entregado' },
+  { label: 'Cobrado', value: 'Cobrado' },
   { label: 'Cancelado', value: 'Cancelado' },
 ]
 
@@ -165,6 +166,8 @@ function estadoSeverity(estado: string) {
       return 'info'
     case 'Entregado':
       return 'success'
+    case 'Cobrado':
+      return 'success'
     case 'Cancelado':
       return 'danger'
     default:
@@ -178,6 +181,8 @@ function estadoLabel(estado: string) {
       return 'En preparación'
     case 'ParaLlevar':
       return 'Para llevar'
+    case 'Cobrado':
+      return 'Cobrado'
     default:
       return estado
   }
@@ -315,11 +320,23 @@ function canCancel(p: Pedido) {
 }
 
 function canCobrar(p: Pedido) {
-  return isStaff.value && (p.estado === 'Listo' || p.estado === 'Entregado')
+  return (
+    isStaff.value &&
+    (p.estado === 'Listo' || p.estado === 'Entregado') &&
+    Number(p.saldo) > 0.01
+  )
 }
 
+function canVerPagos(p: Pedido) {
+  return isAdmin.value && p.estado === 'Cobrado'
+}
+
+const cobroSoloConsulta = computed(
+  () => cobroPedido.value?.estado === 'Cobrado' || cobroSaldo.value <= 0.01,
+)
+
 async function openCobro(p: Pedido) {
-  if (!canCobrar(p)) return
+  if (!canCobrar(p) && !canVerPagos(p)) return
   cobroPedido.value = p
   cobroForm.metodo = 'Efectivo'
   cobroForm.monto = null
@@ -346,6 +363,7 @@ async function openCobro(p: Pedido) {
 }
 
 async function registrarPago() {
+  if (cobroSoloConsulta.value) return
   if (!cobroPedido.value || !cobroForm.monto || cobroForm.monto <= 0) {
     error.value = 'Indicá un monto válido.'
     return
@@ -369,6 +387,9 @@ async function registrarPago() {
     )
     cobroForm.monto = saldo > 0 ? Number(saldo.toFixed(2)) : null
     await load()
+    const pedidoId = cobroPedido.value.id
+    const actualizado = pedidos.value.find((x) => x.id === pedidoId)
+    if (actualizado) cobroPedido.value = actualizado
   } catch (e: unknown) {
     const status = (e as { response?: { status?: number; data?: { message?: string } } })?.response
       ?.status
@@ -402,6 +423,10 @@ async function anularPago(pago: Pago) {
       cobroForm.monto = saldo > 0 ? Number(saldo.toFixed(2)) : null
     }
     await load()
+    if (cobroPedido.value) {
+      const actualizado = pedidos.value.find((x) => x.id === cobroPedido.value!.id)
+      if (actualizado) cobroPedido.value = actualizado
+    }
   } catch (e: unknown) {
     const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
     error.value = msg ?? 'No se pudo anular el pago.'
@@ -568,6 +593,14 @@ onMounted(async () => {
               @click="openCobro(data)"
             />
             <Button
+              v-if="canVerPagos(data)"
+              label="Pagos"
+              size="small"
+              severity="help"
+              text
+              @click="openCobro(data)"
+            />
+            <Button
               v-if="canCancel(data)"
               label="Cancelar"
               size="small"
@@ -661,7 +694,13 @@ onMounted(async () => {
 
     <Dialog
       v-model:visible="cobroVisible"
-      :header="cobroPedido ? `Cobrar pedido #${cobroPedido.id}` : 'Cobrar'"
+      :header="
+        cobroPedido
+          ? cobroPedido.estado === 'Cobrado'
+            ? `Pagos pedido #${cobroPedido.id}`
+            : `Cobrar pedido #${cobroPedido.id}`
+          : 'Cobrar'
+      "
       modal
       :style="{ width: 'min(520px, 95vw)' }"
     >
@@ -691,7 +730,11 @@ onMounted(async () => {
         </ul>
         <p v-else class="hint">Sin pagos registrados.</p>
 
-        <form v-if="cobroSaldo > 0.01" class="product-form" @submit.prevent="registrarPago">
+        <form
+          v-if="!cobroSoloConsulta && cobroSaldo > 0.01"
+          class="product-form"
+          @submit.prevent="registrarPago"
+        >
           <label for="metodoPago">Método</label>
           <Select
             id="metodoPago"

@@ -176,6 +176,7 @@ public static class DbSeeder
                         [Id] INT NOT NULL IDENTITY(1,1),
                         [Tipo] NVARCHAR(20) NOT NULL,
                         [Estado] NVARCHAR(30) NOT NULL,
+                        [EstadoAntesDeCobrado] NVARCHAR(30) NULL,
                         [Subtotal] DECIMAL(10,2) NOT NULL,
                         [Total] DECIMAL(10,2) NOT NULL,
                         [ClienteId] INT NULL,
@@ -183,7 +184,9 @@ public static class DbSeeder
                         [CreadoPorUsuarioId] INT NOT NULL,
                         [FechaCreacion] DATETIME2 NOT NULL CONSTRAINT [DF_Pedidos_Fecha] DEFAULT (SYSUTCDATETIME()),
                         CONSTRAINT [PK_Pedidos] PRIMARY KEY ([Id]),
-                        CONSTRAINT [FK_Pedidos_Usuarios] FOREIGN KEY ([CreadoPorUsuarioId]) REFERENCES [Usuarios]([Id])
+                        CONSTRAINT [FK_Pedidos_Usuarios] FOREIGN KEY ([CreadoPorUsuarioId]) REFERENCES [Usuarios]([Id]),
+                        CONSTRAINT [CK_Pedidos_Estado] CHECK ([Estado] IN (N'EnPreparacion', N'Listo', N'Entregado', N'Cobrado', N'Cancelado')),
+                        CONSTRAINT [CK_Pedidos_EstadoAntesDeCobrado] CHECK ([EstadoAntesDeCobrado] IS NULL OR [EstadoAntesDeCobrado] IN (N'Listo', N'Entregado'))
                     );
                     CREATE INDEX [IX_Pedidos_Estado] ON [Pedidos]([Estado]);
                     CREATE INDEX [IX_Pedidos_FechaCreacion] ON [Pedidos]([FechaCreacion]);
@@ -286,6 +289,52 @@ public static class DbSeeder
                     ALTER TABLE [Pedidos] ADD [VisitaContabilizada] BIT NOT NULL
                         CONSTRAINT [DF_Pedidos_VisitaContabilizada] DEFAULT (0);
                 END
+
+                -- Pedidos.Estado Cobrado + EstadoAntesDeCobrado. Orden: columna → backfill → CHECK.
+                -- No borra pedidos ni pagos. Idempotente si Development ya existe.
+                IF OBJECT_ID(N'dbo.Pedidos', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Pedidos', N'EstadoAntesDeCobrado') IS NULL
+                    ALTER TABLE [dbo].[Pedidos] ADD [EstadoAntesDeCobrado] NVARCHAR(30) NULL;
+
+                IF OBJECT_ID(N'dbo.Pedidos', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Pedidos', N'EstadoAntesDeCobrado') IS NOT NULL
+                   AND OBJECT_ID(N'dbo.Pagos', N'U') IS NOT NULL
+                    EXEC(N'
+                        UPDATE p
+                        SET p.[EstadoAntesDeCobrado] = p.[Estado],
+                            p.[Estado] = N''Cobrado''
+                        FROM [dbo].[Pedidos] p
+                        WHERE p.[Estado] IN (N''Listo'', N''Entregado'')
+                          AND (p.[Total] - ISNULL((
+                                SELECT SUM(pg.[Monto])
+                                FROM [dbo].[Pagos] pg
+                                WHERE pg.[PedidoId] = p.[Id]
+                                  AND pg.[Estado] = N''Completado''
+                              ), 0)) <= 0.01;
+                    ');
+
+                IF OBJECT_ID(N'dbo.Pedidos', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Pedidos', N'EstadoAntesDeCobrado') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.check_constraints
+                        WHERE name = N'CK_Pedidos_EstadoAntesDeCobrado'
+                          AND parent_object_id = OBJECT_ID(N'dbo.Pedidos'))
+                    EXEC(N'
+                        ALTER TABLE [dbo].[Pedidos] WITH CHECK
+                        ADD CONSTRAINT [CK_Pedidos_EstadoAntesDeCobrado]
+                            CHECK ([EstadoAntesDeCobrado] IS NULL OR [EstadoAntesDeCobrado] IN (N''Listo'', N''Entregado''));
+                    ');
+
+                IF OBJECT_ID(N'dbo.Pedidos', N'U') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.check_constraints
+                        WHERE name = N'CK_Pedidos_Estado'
+                          AND parent_object_id = OBJECT_ID(N'dbo.Pedidos'))
+                    EXEC(N'
+                        ALTER TABLE [dbo].[Pedidos] WITH CHECK
+                        ADD CONSTRAINT [CK_Pedidos_Estado]
+                            CHECK ([Estado] IN (N''EnPreparacion'', N''Listo'', N''Entregado'', N''Cobrado'', N''Cancelado''));
+                    ');
 
                 IF OBJECT_ID(N'dbo.Pedidos', N'U') IS NOT NULL
                    AND OBJECT_ID(N'dbo.Clientes', N'U') IS NOT NULL
@@ -811,6 +860,51 @@ public static class DbSeeder
                 IF OBJECT_ID(N'dbo.Proveedores', N'U') IS NOT NULL
                    AND NOT EXISTS (SELECT 1 FROM dbo.Proveedores WHERE Nombre = N'Otro')
                     INSERT INTO dbo.Proveedores (Nombre, Activo) VALUES (N'Otro', 1);
+                """);
+
+            // PrecioCompra. ALTER idempotente si StockItems o MovimientosStock ya existen.
+            // Sin DEFAULT distinto de NULL. Sin índice extra. Sin UPDATE de precios. Sin backfill.
+            await db.Database.ExecuteSqlRawAsync("""
+                IF OBJECT_ID(N'dbo.StockItems', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.StockItems', N'PrecioCompra') IS NULL
+                    ALTER TABLE StockItems ADD PrecioCompra DECIMAL(10,2) NULL;
+
+                IF OBJECT_ID(N'dbo.StockItems', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.StockItems', N'PrecioCompra') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.check_constraints
+                        WHERE name = N'CK_StockItems_PrecioCompra'
+                          AND parent_object_id = OBJECT_ID(N'dbo.StockItems'))
+                    EXEC(N'
+                        ALTER TABLE StockItems ADD CONSTRAINT CK_StockItems_PrecioCompra
+                            CHECK (PrecioCompra IS NULL OR PrecioCompra > 0);
+                    ');
+
+                IF OBJECT_ID(N'dbo.MovimientosStock', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.MovimientosStock', N'PrecioCompra') IS NULL
+                    ALTER TABLE MovimientosStock ADD PrecioCompra DECIMAL(10,2) NULL;
+
+                IF OBJECT_ID(N'dbo.MovimientosStock', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.MovimientosStock', N'PrecioCompra') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.check_constraints
+                        WHERE name = N'CK_MovimientosStock_PrecioCompra'
+                          AND parent_object_id = OBJECT_ID(N'dbo.MovimientosStock'))
+                    EXEC(N'
+                        ALTER TABLE MovimientosStock ADD CONSTRAINT CK_MovimientosStock_PrecioCompra
+                            CHECK (PrecioCompra IS NULL OR PrecioCompra > 0);
+                    ');
+
+                IF OBJECT_ID(N'dbo.MovimientosStock', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.MovimientosStock', N'PrecioCompra') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.check_constraints
+                        WHERE name = N'CK_MovimientosStock_PrecioSoloEntrada'
+                          AND parent_object_id = OBJECT_ID(N'dbo.MovimientosStock'))
+                    EXEC(N'
+                        ALTER TABLE MovimientosStock ADD CONSTRAINT CK_MovimientosStock_PrecioSoloEntrada
+                            CHECK (PrecioCompra IS NULL OR Tipo = N''Entrada'');
+                    ');
                 """);
 
             // Notificaciones. Sin semilla. No altera StockItems ni MovimientosStock.

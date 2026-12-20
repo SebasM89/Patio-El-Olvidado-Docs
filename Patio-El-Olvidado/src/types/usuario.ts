@@ -64,6 +64,7 @@ export interface UsuarioResumenPedidos {
   enPreparacion: number
   listo: number
   entregado: number
+  cobrado: number
   cancelado: number
   sumaTotalPedidos: number
   recientes: UsuarioResumenPedidoReciente[]
