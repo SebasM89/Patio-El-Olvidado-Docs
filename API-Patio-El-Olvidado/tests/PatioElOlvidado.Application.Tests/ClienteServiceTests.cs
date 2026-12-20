@@ -43,6 +43,7 @@ public class ClienteServiceTests
             Activo = true
         };
         db.Productos.Add(producto);
+        db.Mesas.Add(new Mesa { Numero = 1, Capacidad = 2, Ubicacion = "Ventana" });
         db.SaveChanges();
 
         var service = new ClienteService(
@@ -54,6 +55,7 @@ public class ClienteServiceTests
             new PedidoRepository(db),
             new ProductoRepository(db),
             new ClienteRepository(db),
+            new MesaRepository(db),
             new UnitOfWork(db));
 
         return (service, db, pedidos, producto);
@@ -122,17 +124,19 @@ public class ClienteServiceTests
     [Fact]
     public async Task Historial_ProyectaPedidosDelCliente()
     {
-        var (service, _, pedidos, producto) = CreateSut();
+        var (service, db, pedidos, producto) = CreateSut();
         var cliente = await service.CreateAsync(new CreateClienteRequest
         {
             Nombre = "Hist",
             Telefono = "555",
             Activo = true
         });
+        var mesa = await db.Mesas.SingleAsync();
 
         await pedidos.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
+            MesaId = mesa.Id,
             ClienteId = cliente.Id,
             Detalles = [new DetallePedidoLineRequest { ProductoId = producto.Id, Cantidad = 1 }]
         }, 1);

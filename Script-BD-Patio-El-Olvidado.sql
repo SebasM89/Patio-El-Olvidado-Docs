@@ -263,8 +263,11 @@ CREATE INDEX IX_Productos_Nombre ON Productos(Nombre);
 -- Tabla Pedidos (RF-03 / CU03 ? modelo can?nico; RF-05 FK Cliente)
 -- Estado: EnPreparacion | Listo | Entregado | Cobrado | Cancelado
 -- EstadoAntesDeCobrado: interno (Listo | Entregado); no va a PedidoDto
+-- MesaId: INT NULL. Local legado puede quedar sin mesa; ParaLlevar nunca lleva mesa.
 -- BD ya existente: este CREATE no se reejecuta. Parche idempotente en DbSeeder:
 --   1) ALTER EstadoAntesDeCobrado  2) backfill Listo/Entregado con saldo <= 0.01  3) CHECKs
+--   4) ALTER MesaId  5) FK_Pedidos_Mesas  6) IX_Pedidos_MesaId  7) CK_Pedidos_MesaPorTipo
+--   Sin UNIQUE de mesa. Sin backfill de MesaId.
 CREATE TABLE Pedidos (
     Id INT PRIMARY KEY IDENTITY(1,1),
     Tipo NVARCHAR(20) NOT NULL,              -- Local | ParaLlevar
@@ -276,15 +279,19 @@ CREATE TABLE Pedidos (
     VisitaContabilizada BIT NOT NULL CONSTRAINT DF_Pedidos_VisitaContabilizada DEFAULT (0),
     CreadoPorUsuarioId INT NOT NULL,
     FechaCreacion DATETIME2 NOT NULL CONSTRAINT DF_Pedidos_Fecha DEFAULT (SYSUTCDATETIME()),
+    MesaId INT NULL,                         -- Local legado puede ser NULL; ParaLlevar siempre NULL
     CONSTRAINT FK_Pedidos_Usuarios FOREIGN KEY (CreadoPorUsuarioId) REFERENCES Usuarios(Id),
     CONSTRAINT FK_Pedidos_Clientes FOREIGN KEY (ClienteId) REFERENCES Clientes(Id) ON DELETE SET NULL,
+    CONSTRAINT FK_Pedidos_Mesas FOREIGN KEY (MesaId) REFERENCES Mesas(Id) ON DELETE NO ACTION,
     CONSTRAINT CK_Pedidos_Estado CHECK (Estado IN (N'EnPreparacion', N'Listo', N'Entregado', N'Cobrado', N'Cancelado')),
-    CONSTRAINT CK_Pedidos_EstadoAntesDeCobrado CHECK (EstadoAntesDeCobrado IS NULL OR EstadoAntesDeCobrado IN (N'Listo', N'Entregado'))
+    CONSTRAINT CK_Pedidos_EstadoAntesDeCobrado CHECK (EstadoAntesDeCobrado IS NULL OR EstadoAntesDeCobrado IN (N'Listo', N'Entregado')),
+    CONSTRAINT CK_Pedidos_MesaPorTipo CHECK ((Tipo = N'ParaLlevar' AND MesaId IS NULL) OR (Tipo = N'Local'))
 );
 
 CREATE INDEX IX_Pedidos_Estado ON Pedidos(Estado);
 CREATE INDEX IX_Pedidos_FechaCreacion ON Pedidos(FechaCreacion);
 CREATE INDEX IX_Pedidos_ClienteId ON Pedidos(ClienteId);
+CREATE INDEX IX_Pedidos_MesaId ON Pedidos(MesaId) WHERE MesaId IS NOT NULL;
 
 -- Tabla DetallePedidos
 CREATE TABLE DetallePedidos (

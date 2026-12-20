@@ -5,10 +5,12 @@ import { pedidoService } from '../services/pedidoService'
 import { productoService } from '../services/productoService'
 import { pagoService } from '../services/pagoService'
 import { clienteService } from '../services/clienteService'
-import type { Pedido, PedidoPayload, PedidoTipo } from '../types/pedido'
+import { mesaService } from '../services/reservaService'
+import type { Pedido, PedidoOrden, PedidoPayload, PedidoTipo } from '../types/pedido'
 import type { Producto } from '../types/producto'
 import type { Pago, PagoMetodo } from '../types/pago'
 import type { Cliente } from '../types/cliente'
+import type { Mesa } from '../types/reserva'
 import Button from 'primevue/button'
 import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
@@ -26,18 +28,25 @@ const isCliente = computed(() => auth.rol === 'Cliente')
 
 const pedidos = ref<Pedido[]>([])
 const productos = ref<Producto[]>([])
+const productosFiltro = ref<Producto[]>([])
 const clientes = ref<Cliente[]>([])
+const mesas = ref<Mesa[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
 const success = ref<string | null>(null)
+const avisoCatalogo = ref<string | null>(null)
 
 const filters = reactive({
   estado: 'todos' as string,
   tipo: 'todos' as string,
   clienteId: 'todos' as 'todos' | number,
+  productoId: 'todos' as 'todos' | number,
   accion: 'todos' as string,
   desde: '',
+  desdeHora: '',
   hasta: '',
+  hastaHora: '',
+  orden: 'recientes' as PedidoOrden,
 })
 
 const rangoAviso = ref<string | null>(null)
@@ -50,10 +59,12 @@ const editingId = ref<number | null>(null)
 const form = reactive<{
   tipo: PedidoTipo
   clienteId: number | null
+  mesaId: number | null
   lineas: { productoId: number | null; cantidad: number }[]
 }>({
   tipo: 'Local',
   clienteId: null,
+  mesaId: null,
   lineas: [{ productoId: null, cantidad: 1 }],
 })
 
@@ -134,6 +145,27 @@ const clienteFilterOptions = computed(() => [
   })),
 ])
 
+const productoFilterOptions = computed(() => [
+  { label: 'Todos', value: 'todos' as const },
+  ...productosFiltro.value.map((p) => ({
+    label: p.activo ? p.nombre : `${p.nombre} (inactivo)`,
+    value: p.id,
+  })),
+])
+
+const etiquetaOrden = computed(() =>
+  filters.orden === 'recientes' ? 'Más antiguos primero' : 'Más recientes primero',
+)
+
+const mesaOptions = computed(() =>
+  mesas.value.map((m) => ({
+    label: `Mesa ${m.numero} · ${m.capacidad} pers.${m.ubicacion ? ` · ${m.ubicacion}` : ''}`,
+    value: m.id,
+  })),
+)
+
+const muestraCampoMesa = computed(() => form.tipo === 'Local')
+
 /** Pedidos donde la acción de staff se puede ejecutar ahora. AND con el listado ya filtrado por API. */
 const pedidosVisibles = computed(() => {
   if (!isStaff.value || filters.accion === 'todos') return pedidos.value
@@ -205,20 +237,46 @@ function civilBaToUtcMs(ymd: string, hour: number, minute: number, second: numbe
   return utc
 }
 
-function inicioDiaBaUtcIso(ymd: string): string | undefined {
-  const utc = civilBaToUtcMs(ymd, 0, 0, 0, 0)
-  if (Number.isNaN(utc)) return undefined
+function parseHm(hm: string): { h: number; m: number } | null {
+  const match = /^(\d{2}):(\d{2})/.exec(hm.trim())
+  if (!match) return null
+  const h = Number(match[1])
+  const m = Number(match[2])
+  if (h > 23 || m > 59) return null
+  return { h, m }
+}
+
+function instanteDesdeBaMs(): number | null {
+  if (!filters.desde) return null
+  const hora = filters.desdeHora ? parseHm(filters.desdeHora) : null
+  const utc = hora
+    ? civilBaToUtcMs(filters.desde, hora.h, hora.m, 0, 0)
+    : civilBaToUtcMs(filters.desde, 0, 0, 0, 0)
+  return Number.isNaN(utc) ? null : utc
+}
+
+function instanteHastaBaMs(): number | null {
+  if (!filters.hasta) return null
+  const hora = filters.hastaHora ? parseHm(filters.hastaHora) : null
+  const utc = hora
+    ? civilBaToUtcMs(filters.hasta, hora.h, hora.m, 59, 999)
+    : civilBaToUtcMs(filters.hasta, 23, 59, 59, 999)
+  return Number.isNaN(utc) ? null : utc
+}
+
+function isoFromMs(utc: number | null): string | undefined {
+  if (utc == null) return undefined
   return new Date(utc).toISOString()
 }
 
-function finDiaBaUtcIso(ymd: string): string | undefined {
-  const utc = civilBaToUtcMs(ymd, 23, 59, 59, 999)
-  if (Number.isNaN(utc)) return undefined
-  return new Date(utc).toISOString()
+function horaSinFecha() {
+  return Boolean((filters.desdeHora && !filters.desde) || (filters.hastaHora && !filters.hasta))
 }
 
 function rangoFechasInvalido() {
-  return Boolean(filters.desde && filters.hasta && filters.hasta < filters.desde)
+  const desdeMs = instanteDesdeBaMs()
+  const hastaMs = instanteHastaBaMs()
+  return desdeMs != null && hastaMs != null && hastaMs < desdeMs
 }
 
 function estadoSeverity(estado: string) {
@@ -236,6 +294,11 @@ function estadoSeverity(estado: string) {
     default:
       return 'secondary'
   }
+}
+
+function etiquetaMesaPedido(p: Pedido) {
+  if (p.tipo !== 'Local') return null
+  return p.mesaNumero != null ? `Mesa ${p.mesaNumero}` : 'Sin mesa'
 }
 
 function estadoLabel(estado: string) {
@@ -256,6 +319,18 @@ async function loadProductos() {
   productos.value = data
 }
 
+async function loadProductosFiltro() {
+  try {
+    const { data } = await productoService.list({ soloActivos: false })
+    productosFiltro.value = data
+    avisoCatalogo.value = null
+  } catch {
+    productosFiltro.value = []
+    filters.productoId = 'todos'
+    avisoCatalogo.value = 'No se pudo cargar el catálogo de productos.'
+  }
+}
+
 async function loadClientes() {
   if (!isStaff.value) return
   try {
@@ -266,7 +341,22 @@ async function loadClientes() {
   }
 }
 
+async function loadMesas() {
+  try {
+    const { data } = await mesaService.list()
+    mesas.value = data
+  } catch {
+    /* el alta Local lo mostrará */
+  }
+}
+
 async function load() {
+  if (horaSinFecha()) {
+    rangoAviso.value = 'Indicá la fecha si completás la hora.'
+    pedidos.value = []
+    loading.value = false
+    return
+  }
   if (rangoFechasInvalido()) {
     rangoAviso.value = 'Hasta debe ser mayor o igual a Desde.'
     pedidos.value = []
@@ -282,8 +372,10 @@ async function load() {
       tipo: filters.tipo !== 'todos' ? filters.tipo : undefined,
       clienteId:
         isStaff.value && filters.clienteId !== 'todos' ? filters.clienteId : undefined,
-      desde: filters.desde ? inicioDiaBaUtcIso(filters.desde) : undefined,
-      hasta: filters.hasta ? finDiaBaUtcIso(filters.hasta) : undefined,
+      productoId: filters.productoId !== 'todos' ? filters.productoId : undefined,
+      orden: filters.orden,
+      desde: isoFromMs(instanteDesdeBaMs()),
+      hasta: isoFromMs(instanteHastaBaMs()),
     })
     pedidos.value = data
   } catch (e: unknown) {
@@ -295,14 +387,22 @@ async function load() {
   }
 }
 
+function toggleOrden() {
+  filters.orden = filters.orden === 'recientes' ? 'antiguos' : 'recientes'
+}
+
 async function limpiarFiltros() {
   skipFilterWatch = true
   filters.estado = 'todos'
   filters.tipo = 'todos'
   filters.clienteId = 'todos'
+  filters.productoId = 'todos'
   filters.accion = 'todos'
   filters.desde = ''
+  filters.desdeHora = ''
   filters.hasta = ''
+  filters.hastaHora = ''
+  filters.orden = 'recientes'
   rangoAviso.value = null
   await nextTick()
   skipFilterWatch = false
@@ -313,6 +413,7 @@ function openCreate() {
   editingId.value = null
   form.tipo = 'Local'
   form.clienteId = null
+  form.mesaId = null
   form.lineas = [{ productoId: null, cantidad: 1 }]
   dialogVisible.value = true
 }
@@ -322,6 +423,7 @@ function openEdit(p: Pedido) {
   editingId.value = p.id
   form.tipo = (p.tipo as PedidoTipo) || 'Local'
   form.clienteId = p.clienteId
+  form.mesaId = p.tipo === 'Local' ? p.mesaId : null
   form.lineas = p.detalles.map((d) => ({
     productoId: d.productoId,
     cantidad: d.cantidad,
@@ -345,6 +447,13 @@ function buildPayload(): PedidoPayload | null {
   if (!detalles.length) {
     error.value = 'Agregá al menos un producto.'
     return null
+  }
+  if (form.tipo === 'Local') {
+    if (!form.mesaId) {
+      error.value = 'Elegí una mesa para el pedido Local.'
+      return null
+    }
+    return { tipo: form.tipo, clienteId: form.clienteId, mesaId: form.mesaId, detalles }
   }
   return { tipo: form.tipo, clienteId: form.clienteId, detalles }
 }
@@ -522,10 +631,43 @@ async function anularPago(pago: Pago) {
 }
 
 watch(
-  () => [filters.estado, filters.tipo, filters.clienteId, filters.desde, filters.hasta] as const,
-  () => {
+  () =>
+    [
+      filters.estado,
+      filters.tipo,
+      filters.clienteId,
+      filters.productoId,
+      filters.desde,
+      filters.desdeHora,
+      filters.hasta,
+      filters.hastaHora,
+      filters.orden,
+    ] as const,
+  async (next, prev) => {
     if (skipFilterWatch) return
+    let clearedHour = false
+    if (prev?.[4] && !next[4] && filters.desdeHora) {
+      skipFilterWatch = true
+      filters.desdeHora = ''
+      clearedHour = true
+    }
+    if (prev?.[6] && !next[6] && filters.hastaHora) {
+      skipFilterWatch = true
+      filters.hastaHora = ''
+      clearedHour = true
+    }
+    if (clearedHour) {
+      await nextTick()
+      skipFilterWatch = false
+    }
     void load()
+  },
+)
+
+watch(
+  () => form.tipo,
+  (tipo) => {
+    if (tipo !== 'Local') form.mesaId = null
   },
 )
 
@@ -535,7 +677,9 @@ onMounted(async () => {
   } catch {
     /* listado de productos puede fallar; el alta lo mostrará */
   }
+  await loadProductosFiltro()
   await loadClientes()
+  await loadMesas()
   await load()
 })
 </script>
@@ -555,6 +699,9 @@ onMounted(async () => {
     </header>
 
     <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
+    <Message v-if="avisoCatalogo" severity="warn" :closable="true" @close="avisoCatalogo = null">{{
+      avisoCatalogo
+    }}</Message>
     <Message v-if="rangoAviso" severity="warn" :closable="true" @close="rangoAviso = null">{{
       rangoAviso
     }}</Message>
@@ -609,12 +756,42 @@ onMounted(async () => {
         />
       </div>
       <div class="filter-field">
-        <label for="desde">Desde</label>
-        <InputText id="desde" v-model="filters.desde" type="date" class="w-full" />
+        <label for="productoFiltro">Producto</label>
+        <Select
+          id="productoFiltro"
+          v-model="filters.productoId"
+          :options="productoFilterOptions"
+          option-label="label"
+          option-value="value"
+          class="w-full"
+          filter
+        />
       </div>
-      <div class="filter-field">
+      <div class="filter-field filter-fecha-hora">
+        <label for="desde">Desde</label>
+        <div class="fecha-hora-pair">
+          <InputText id="desde" v-model="filters.desde" type="date" class="w-full" />
+          <InputText
+            id="desdeHora"
+            v-model="filters.desdeHora"
+            type="time"
+            class="w-full"
+            aria-label="Hora desde"
+          />
+        </div>
+      </div>
+      <div class="filter-field filter-fecha-hora">
         <label for="hasta">Hasta</label>
-        <InputText id="hasta" v-model="filters.hasta" type="date" class="w-full" />
+        <div class="fecha-hora-pair">
+          <InputText id="hasta" v-model="filters.hasta" type="date" class="w-full" />
+          <InputText
+            id="hastaHora"
+            v-model="filters.hastaHora"
+            type="time"
+            class="w-full"
+            aria-label="Hora hasta"
+          />
+        </div>
       </div>
       <div class="filter-actions">
         <Button
@@ -624,6 +801,14 @@ onMounted(async () => {
           outlined
           :disabled="loading"
           @click="limpiarFiltros"
+        />
+        <Button
+          :label="etiquetaOrden"
+          icon="pi pi-sort-alt"
+          severity="secondary"
+          outlined
+          :disabled="loading"
+          @click="toggleOrden"
         />
       </div>
     </section>
@@ -656,8 +841,9 @@ onMounted(async () => {
           {{ new Date(data.fechaCreacion).toLocaleString('es-AR') }}
         </template>
       </Column>
-      <Column header="Líneas">
+      <Column header="Pedido">
         <template #body="{ data }">
+          <div v-if="etiquetaMesaPedido(data)" class="pedido-mesa">{{ etiquetaMesaPedido(data) }}</div>
           <ul class="lineas-mini">
             <li v-for="d in data.detalles" :key="d.id">
               {{ d.cantidad }}× {{ d.productoNombre || `#${d.productoId}` }}
@@ -743,6 +929,19 @@ onMounted(async () => {
           option-value="value"
           class="w-full"
         />
+
+        <template v-if="muestraCampoMesa">
+          <label for="mesaPedido">Mesa</label>
+          <Select
+            id="mesaPedido"
+            v-model="form.mesaId"
+            :options="mesaOptions"
+            option-label="label"
+            option-value="value"
+            class="w-full"
+            placeholder="Elegí una mesa"
+          />
+        </template>
 
         <template v-if="isStaff">
           <label for="clientePedido">Cliente (fidelización)</label>

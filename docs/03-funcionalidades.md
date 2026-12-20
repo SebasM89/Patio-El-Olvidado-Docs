@@ -3,7 +3,7 @@
 ## Administrador
 - Gestionar usuarios (cuentas, personal, proveedores, horas y liquidaciones). Un solo botón Nuevo usuario da de alta cuentas y, con categoría Proveedor, el catálogo. La Ficha es el punto de consulta y edición de cada fila. La Ficha de personal calcula horas, tarifa y monto al elegir el período, sin botón Preview. La Ficha de proveedor lista los productos asociados por nombre, sin repetir datos de Inventario. Las cuentas Cliente se registran acá; la tabla muestra visitas e historial de consumo cuando hay ficha vinculada.
 - Gestionar menú
-- Gestionar pedidos (estados EnPreparacion, Listo, Entregado, Cobrado y Cancelado; el cobro completo pasa a Cobrado; listado con Desde/Hasta y Limpiar filtros)
+- Gestionar pedidos (estados EnPreparacion, Listo, Entregado, Cobrado y Cancelado; el cobro completo pasa a Cobrado; listado con Desde/Hasta y hora opcional en Buenos Aires, filtro Producto, orden recientes/antiguos y Limpiar filtros; columna Pedido con mesa en Local y líneas; alta y edición Local eligen mesa del catálogo)
 - Gestionar reservas (alta, edición de confirmadas, cancelar y finalizar)
 - Gestionar caja
 - Gestionar reportes (solo Admin; fechas UTC; Día, Desde/Hasta en tiempo real, Limpiar filtros; ranking de productos cobrados en Ventas; Select Producto con Todos)
@@ -15,7 +15,7 @@
 
 ## Empleado
 - Registrar horas
-- Gestionar pedidos (estados EnPreparacion, Listo, Entregado, Cobrado y Cancelado; el cobro completo pasa a Cobrado; listado con Desde/Hasta y Limpiar filtros)
+- Gestionar pedidos (estados EnPreparacion, Listo, Entregado, Cobrado y Cancelado; el cobro completo pasa a Cobrado; listado con Desde/Hasta y hora opcional en Buenos Aires, filtro Producto, orden recientes/antiguos y Limpiar filtros; columna Pedido con mesa en Local y líneas; alta y edición Local eligen mesa del catálogo)
 - Gestionar reservas (alta, edición de confirmadas, cancelar y finalizar)
 - Consultar saldo de horas
 - Ver menú
@@ -25,7 +25,7 @@
 
 ## Cliente
 - Ver menú
-- Realizar pedidos (el cliente ve el estado Cobrado; el cobro lo realiza el personal; en `/pedidos` filtra Desde/Hasta y puede Limpiar filtros)
+- Realizar pedidos (el cliente ve el estado Cobrado; el cobro lo realiza el personal; en `/pedidos` filtra Desde/Hasta con hora opcional, Producto y orden, y puede Limpiar filtros; ve la mesa en la columna Pedido y, si crea Local, elige mesa del catálogo)
 - Reservar mesas (mesa y personas por separado; editar y cancelar las propias confirmadas)
 - Consultar historial
 - Ver promociones

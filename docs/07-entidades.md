@@ -113,6 +113,7 @@
 - visitaContabilizada (idempotencia del ++visitas al cobro)
 - creadoPorUsuarioId
 - fechaCreacion
+- mesaId INT NULL, FK Mesas ON DELETE NO ACTION (FK_Pedidos_Mesas). Local legado puede tener MesaId null; ParaLlevar nunca lleva mesa. CHECK CK_Pedidos_MesaPorTipo: (Tipo = N'ParaLlevar' AND MesaId IS NULL) OR (Tipo = N'Local'). Índice filtrado IX_Pedidos_MesaId WHERE MesaId IS NOT NULL. Sin UNIQUE de mesa. Sin backfill.
 
 ## DetallePedido
 - id
@@ -214,7 +215,8 @@
 - numero (único)
 - capacidad (> 0)
 - ubicacion (opcional)
-- Sin Activo y sin CRUD. Catálogo semilla: números 1–4, capacidades 2, 4, 4, 6.
+- Sin Activo y sin CRUD. Catálogo semilla: números 1–4, capacidades 2, 4, 4, 6. Semilla sin cambios.
+- Pedidos.MesaId referencia Mesas(Id) ON DELETE NO ACTION.
 
 ## Notificacion (tabla Notificaciones)
 - id INT IDENTITY PK

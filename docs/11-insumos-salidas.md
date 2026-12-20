@@ -2,7 +2,7 @@ Entradas
 - Usuarios (alta: categoría Admin/Empleado/Cliente o Proveedor. Cuentas: nombre, email, password, rol; si el rol es Empleado: puesto, tarifa y teléfono. Proveedor: nombre, contacto, teléfono, email opcional, notas, activo; sin password ni RolId. Ficha de cuenta: nombre, email, password opcional, rol; estado y último acceso solo lectura. Ficha de personal ligada: puestoId, teléfono, tarifa, activo, fichaje, carga manual y liquidación; el nombre es el de la cuenta; el preview de liquidación se completa al elegir Desde y Hasta. Ficha sin cuenta: Nombre, puestoId, teléfono, tarifa, activo, fichaje, carga manual y liquidación. Proveedores: nombre, contacto, teléfono, email, notas, activo. Tabla: visitas e historial de cuentas con ficha Cliente vinculada)
 - Inventario (ítem: nombre, descripción, unidad, cantidad inicial obligatoria mayor a cero, mínimo obligatorio mayor a cero y no mayor que la cantidad inicial, precioCompra obligatorio mayor a cero en el alta; en edición, si hay stock, el mínimo no puede ser mayor que la cantidad actual; activo, proveedorId obligatorio en el alta, con opción Otro; PUT sin precioCompra; consulta: q, activo, unidad, proveedorId; movimiento: tipo, cantidad, motivo, proveedorId opcional en entrada, precioCompra obligatorio en entrada y omitido o null en salida)
 - Productos
-- Pedidos (tipo, cliente, detalles; cambio de estado Listo | Entregado | Cancelado; filtro por estado incluye Cobrado; Desde/Hasta en día civil Buenos Aires y Limpiar filtros)
+- Pedidos (tipo, cliente, detalles; mesaId opcional en body — Local exige mesa del catálogo, ParaLlevar no envía mesa; cambio de estado Listo | Entregado | Cancelado; filtro por estado incluye Cobrado; Desde/Hasta con hora opcional en America/Argentina/Buenos_Aires; filtro productoId; orden recientes|antiguos; Limpiar filtros)
 - Pagos (pedido Listo o Entregado, método, monto; anulación solo Admin)
 - Clientes
 - Empleados (edición de ficha existente desde Usuarios; puestoId de catálogo)
@@ -19,7 +19,7 @@ Salidas
 - Catálogo de puestos
 - Estadísticas
 - Resumen de actividad por usuario (Admin y Cliente; pedidos con recuento Cobrado)
-- Pedidos con estado Cobrado tras cobro completo; `PedidoDto` sin `estadoAntesDeCobrado`
+- Pedidos con estado Cobrado tras cobro completo; `PedidoDto` sin `estadoAntesDeCobrado`; `mesaId` y `mesaNumero` (null si no hay mesa); columna Pedido en `/pedidos`; listado filtrable por producto y ordenable por fecha de creación
 - Listado de Usuarios con visitas de ficha Cliente vinculada (`clienteId`, `visitas`; null si no hay ficha)
 - Ficha de cuenta, de personal y de proveedor (Usuarios). La ficha de proveedor lista los productos asociados por nombre, sin repetir datos de Inventario.
 - Catálogo de proveedores (Usuarios, solo Admin)

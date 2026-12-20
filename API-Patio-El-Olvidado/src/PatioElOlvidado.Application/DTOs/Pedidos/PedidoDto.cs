@@ -17,5 +17,9 @@ public class PedidoDto
     public DateTime FechaCreacion { get; set; }
     public int? ClienteId { get; set; }
     public int CreadoPorUsuarioId { get; set; }
+    /// <summary>Null si no hay mesa (ParaLlevar o Local legado).</summary>
+    public int? MesaId { get; set; }
+    /// <summary>Número de catálogo. Null si no hay mesa.</summary>
+    public int? MesaNumero { get; set; }
     public List<DetallePedidoDto> Detalles { get; set; } = new();
 }

@@ -51,3 +51,6 @@ Al cobro completo (suma Completado + 0.01 >= Total) el pedido pasa a Cobrado. Co
 
 RN-18
 El precio de compra es de Inventario, unitario en la unidad del ítem y distinto del precio de venta de Menú. En el alta es obligatorio y mayor a cero; el movimiento Alta inicial lo guarda y el ítem queda con ese precio. Cada Entrada posterior exige precio mayor a cero y, en la misma transacción, pisa StockItems.PrecioCompra. Una Salida no lleva precio; si llega un valor responde 400 y no cambia el precio del ítem. El precio del ítem no se edita a mano. Los movimientos son inmutables (RN-09). Ítems y movimientos previos pueden tener precio null. Admin registra; Empleado consulta; Cliente no accede.
+
+RN-19
+Un pedido Local se asocia a una mesa del catálogo (`GET /api/mesas`, números 1–4). Un pedido ParaLlevar no tiene mesa. El legado Local puede tener `MesaId` null; no hay backfill. Alta y edición Local sin `mesaId` o `mesaId` ≤ 0 → 400. `mesaId` inexistente → 400. ParaLlevar persiste `MesaId` null aunque el body traiga mesa. Local→ParaLlevar limpia la mesa; ParaLlevar→Local exige mesa. Edición solo en EnPreparacion (RN-04). Varios pedidos Local pueden compartir la misma mesa: no se ocupa ni se bloquea. No cruza RN-06.

@@ -18,6 +18,7 @@ public class PedidoRepository : IPedidoRepository
             .Include(p => p.Detalles)
             .ThenInclude(d => d.Producto)
             .Include(p => p.Pagos)
+            .Include(p => p.Mesa)
             .AsSplitQuery()
             .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
 
@@ -30,6 +31,7 @@ public class PedidoRepository : IPedidoRepository
             .Include(p => p.Detalles)
             .ThenInclude(d => d.Producto)
             .Include(p => p.Pagos)
+            .Include(p => p.Mesa)
             .AsSplitQuery()
             .AsQueryable();
 
@@ -63,10 +65,18 @@ public class PedidoRepository : IPedidoRepository
         if (filter.ClienteId.HasValue)
             query = query.Where(p => p.ClienteId == filter.ClienteId.Value);
 
-        return await query
-            .OrderByDescending(p => p.FechaCreacion)
-            .ThenByDescending(p => p.Id)
-            .ToListAsync(cancellationToken);
+        if (filter.ProductoId.HasValue)
+        {
+            var productoId = filter.ProductoId.Value;
+            query = query.Where(p => p.Detalles.Any(d => d.ProductoId == productoId));
+        }
+
+        var antiguos = string.Equals(filter.Orden, "antiguos", StringComparison.Ordinal);
+        query = antiguos
+            ? query.OrderBy(p => p.FechaCreacion).ThenBy(p => p.Id)
+            : query.OrderByDescending(p => p.FechaCreacion).ThenByDescending(p => p.Id);
+
+        return await query.ToListAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<Pedido>> ListByClienteIdAsync(

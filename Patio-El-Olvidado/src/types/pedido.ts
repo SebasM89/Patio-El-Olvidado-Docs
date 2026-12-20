@@ -23,8 +23,12 @@ export interface Pedido {
   fechaCreacion: string
   clienteId: number | null
   creadoPorUsuarioId: number
+  mesaId: number | null
+  mesaNumero: number | null
   detalles: DetallePedido[]
 }
+
+export type PedidoOrden = 'recientes' | 'antiguos'
 
 export interface PedidoFilter {
   estado?: string
@@ -32,6 +36,8 @@ export interface PedidoFilter {
   desde?: string
   hasta?: string
   clienteId?: number
+  productoId?: number
+  orden?: PedidoOrden
 }
 
 export interface DetallePedidoLinePayload {
@@ -42,6 +48,7 @@ export interface DetallePedidoLinePayload {
 export interface PedidoPayload {
   tipo: PedidoTipo
   clienteId?: number | null
+  mesaId?: number | null
   detalles: DetallePedidoLinePayload[]
 }
 

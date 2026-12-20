@@ -5,5 +5,7 @@ public class UpdatePedidoRequest
     /// <summary>Local | ParaLlevar</summary>
     public string Tipo { get; set; } = string.Empty;
     public int? ClienteId { get; set; }
+    /// <summary>Opcional en el body. RN-19: Local exige mesa del catálogo; ParaLlevar se persiste null.</summary>
+    public int? MesaId { get; set; }
     public List<DetallePedidoLineRequest> Detalles { get; set; } = new();
 }

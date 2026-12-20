@@ -28,17 +28,21 @@ public class PagoServiceTests
             Activo = true
         };
         db.Productos.Add(producto);
+        var mesa = new Mesa { Numero = 1, Capacidad = 2, Ubicacion = "Ventana" };
+        db.Mesas.Add(mesa);
         await db.SaveChangesAsync();
 
         var pedidoService = new PedidoService(
             new PedidoRepository(db),
             new ProductoRepository(db),
             new ClienteRepository(db),
+            new MesaRepository(db),
             new UnitOfWork(db));
 
         var created = await pedidoService.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
+            MesaId = mesa.Id,
             Detalles = [new DetallePedidoLineRequest { ProductoId = producto.Id, Cantidad = (int)cantidad }]
         }, creadoPorUsuarioId: 1);
 
@@ -155,16 +159,20 @@ public class PagoServiceTests
             Activo = true
         };
         db.Productos.Add(producto);
+        var mesa = new Mesa { Numero = 1, Capacidad = 2, Ubicacion = "Ventana" };
+        db.Mesas.Add(mesa);
         await db.SaveChangesAsync();
 
         var pedidoService = new PedidoService(
             new PedidoRepository(db),
             new ProductoRepository(db),
             new ClienteRepository(db),
+            new MesaRepository(db),
             new UnitOfWork(db));
         var created = await pedidoService.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
+            MesaId = mesa.Id,
             Detalles = [new DetallePedidoLineRequest { ProductoId = producto.Id, Cantidad = 1 }]
         }, 1);
 
@@ -250,12 +258,15 @@ public class PagoServiceTests
         };
         db.Productos.Add(producto);
         db.Clientes.Add(cliente);
+        var mesa = new Mesa { Numero = 1, Capacidad = 2, Ubicacion = "Ventana" };
+        db.Mesas.Add(mesa);
         await db.SaveChangesAsync();
 
         var pedidos = new PedidoService(
             new PedidoRepository(db),
             new ProductoRepository(db),
             new ClienteRepository(db),
+            new MesaRepository(db),
             new UnitOfWork(db));
         var pagos = new PagoService(
             new PagoRepository(db),
@@ -267,6 +278,7 @@ public class PagoServiceTests
         var created = await pedidos.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
+            MesaId = mesa.Id,
             ClienteId = cliente.Id,
             Detalles = [new DetallePedidoLineRequest { ProductoId = producto.Id, Cantidad = 2 }]
         }, 1);

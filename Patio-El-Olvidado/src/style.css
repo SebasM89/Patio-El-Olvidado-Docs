@@ -286,7 +286,7 @@ body {
 
 .filters {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 0.75rem;
   align-items: end;
   margin: 1rem 0 1.25rem;
@@ -314,11 +314,34 @@ body {
   padding-bottom: 0.35rem;
 }
 
+.filter-fecha-hora {
+  min-width: 0;
+  grid-column: span 2;
+}
+
+.fecha-hora-pair {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.fecha-hora-pair > * {
+  flex: 1;
+  min-width: 0;
+}
+
 .filter-actions {
   display: flex;
   align-items: flex-end;
   gap: 0.5rem;
   flex-wrap: wrap;
+  grid-column: span 2;
+}
+
+@media (max-width: 420px) {
+  .filter-fecha-hora,
+  .filter-actions {
+    grid-column: 1 / -1;
+  }
 }
 
 .menu-table {
@@ -386,6 +409,11 @@ body {
 .confirm-copy {
   margin: 0;
   line-height: 1.5;
+}
+
+.pedido-mesa {
+  font-weight: 600;
+  margin-bottom: 0.2rem;
 }
 
 .lineas-mini {
