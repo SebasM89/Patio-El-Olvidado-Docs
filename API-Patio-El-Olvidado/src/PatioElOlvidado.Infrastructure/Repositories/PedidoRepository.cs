@@ -103,6 +103,7 @@ public class PedidoRepository : IPedidoRepository
             .Include(p => p.Detalles)
             .ThenInclude(d => d.Producto)
             .Include(p => p.Pagos)
+            .Include(p => p.Mesa)
             .AsSplitQuery()
             .Where(p => p.Estado == PedidoEstado.Cobrado)
             .ToListAsync(cancellationToken);

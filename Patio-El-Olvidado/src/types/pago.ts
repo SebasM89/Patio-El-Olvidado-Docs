@@ -24,3 +24,38 @@ export interface CajaDia {
   totalTransferencia: number
   total: number
 }
+
+export interface CajaProductoVendido {
+  productoId: number
+  nombre: string
+  cantidadVendida: number
+  importeLineas: number
+}
+
+export interface CajaVentaLinea {
+  cantidad: number
+  producto: string
+  precioUnitario: number
+  importe: number
+}
+
+export interface CajaVentaPago {
+  metodo: PagoMetodo | string
+  monto: number
+  fecha: string
+}
+
+export interface CajaVentaCobrada {
+  pedidoId: number
+  tipo: string
+  mesaNumero: number | null
+  total: number
+  fechaCobro: string
+  lineas: CajaVentaLinea[]
+  pagos: CajaVentaPago[]
+}
+
+export interface CajaDiaDetalle extends CajaDia {
+  productos: CajaProductoVendido[]
+  ventas: CajaVentaCobrada[]
+}

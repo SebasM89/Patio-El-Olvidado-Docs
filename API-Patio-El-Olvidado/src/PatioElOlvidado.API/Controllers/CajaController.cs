@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using PatioElOlvidado.Application.DTOs.Pagos;
+using PatioElOlvidado.Application.DTOs.Caja;
 using PatioElOlvidado.Application.Interfaces;
 using PatioElOlvidado.Domain.Enums;
 
@@ -17,17 +17,17 @@ public class CajaController : ControllerBase
     public CajaController(ICajaService cajaService) => _cajaService = cajaService;
 
     [HttpGet("hoy")]
-    [ProducesResponseType(typeof(CajaDiaDto), StatusCodes.Status200OK)]
-    public async Task<ActionResult<CajaDiaDto>> GetHoy(CancellationToken cancellationToken)
+    [ProducesResponseType(typeof(CajaDiaDetalleDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<CajaDiaDetalleDto>> GetHoy(CancellationToken cancellationToken)
     {
         var caja = await _cajaService.GetCajaHoyAsync(cancellationToken);
         return Ok(caja);
     }
 
-    /// <summary>Resumen por fecha UTC. Sin query = hoy UTC. Sin fila = ceros.</summary>
+    /// <summary>Resumen por fecha UTC con productos y ventas cobradas. Sin query = hoy UTC. Sin fila = ceros y listas desde cobrados.</summary>
     [HttpGet]
-    [ProducesResponseType(typeof(CajaDiaDto), StatusCodes.Status200OK)]
-    public async Task<ActionResult<CajaDiaDto>> GetByFecha(
+    [ProducesResponseType(typeof(CajaDiaDetalleDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<CajaDiaDetalleDto>> GetByFecha(
         [FromQuery] DateOnly? fecha,
         CancellationToken cancellationToken)
     {

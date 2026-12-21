@@ -81,7 +81,7 @@ const gruposAdmin = computed(() => [
       {
         to: '/caja',
         titulo: 'Caja del día',
-        desc: 'Totales por método',
+        desc: 'Totales, productos vendidos y ventas cobradas',
       },
       {
         to: '/reportes',
@@ -153,7 +153,7 @@ const gruposEmpleado = computed(() => [
       {
         to: '/caja',
         titulo: 'Caja del día',
-        desc: 'Totales por método',
+        desc: 'Totales, productos vendidos y ventas cobradas',
       },
     ],
   },

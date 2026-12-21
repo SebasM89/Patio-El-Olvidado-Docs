@@ -12,7 +12,7 @@ public interface IPedidoRepository
         CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Pedido>> ListByClienteIdAsync(int clienteId, CancellationToken cancellationToken = default);
     /// <summary>
-    /// Pedidos Cobrado con detalles, producto y pagos, cuya fecha de cobro
+    /// Pedidos Cobrado con detalles, producto, pagos y mesa, cuya fecha de cobro
     /// (Max FechaPago Completado) cae en [desde 00:00 UTC, hasta+1 00:00).
     /// No filtra por FechaCreacion ni Caja.Fecha. No persiste FechaCobro.
     /// </summary>

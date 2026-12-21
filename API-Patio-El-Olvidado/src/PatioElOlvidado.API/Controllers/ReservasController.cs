@@ -38,11 +38,21 @@ public class ReservasController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<ReservaDto>>> List(
         [FromQuery] DateOnly? fecha,
         [FromQuery] int? mesaId,
+        [FromQuery] int? clienteId,
+        [FromQuery] TimeOnly? horaDesde,
+        [FromQuery] TimeOnly? horaHasta,
         CancellationToken cancellationToken)
     {
         var (usuarioId, rol) = GetActor();
         var result = await _reservaService.ListAsync(
-            new ReservaFilterQuery { Fecha = fecha, MesaId = mesaId },
+            new ReservaFilterQuery
+            {
+                Fecha = fecha,
+                MesaId = mesaId,
+                ClienteId = clienteId,
+                HoraDesde = horaDesde,
+                HoraHasta = horaHasta
+            },
             usuarioId,
             rol,
             cancellationToken);

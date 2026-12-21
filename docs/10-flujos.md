@@ -21,8 +21,8 @@ Menú
 → Listado: columna Pedido (Local con mesa → `Mesa {n}` + líneas; Local legado → `Sin mesa` + líneas; ParaLlevar → solo líneas). Filtro en tiempo real por estado (incluye Cobrado), tipo, Producto, Desde/Hasta con hora opcional (instante civil Buenos Aires → UTC ISO con Z; Hasta inclusivo al minuto o al día), cliente y acción (staff: Entregar / Cobrar con saldo pendiente / Cancelar); sin botón Filtrar. Botón de orden junto a Limpiar (default recientes). Limpiar filtros restablece Todos (incluye Producto), vacía fechas y horas y vuelve el orden a recientes. Hora sin fecha o Hasta menor que Desde: aviso y tabla vacía, sin GET. Cliente ve Producto, fechas, horas, orden y Limpiar; no ve Cliente ni Acción. El botón Cobrar se oculta si el pedido no es cobrable. En fila Cobrado, Admin ve Pagos.
 → Cocina (Listo saldado ya es Cobrado: no se marca Entregado)
 → Pago: cobro completo → Cobrado; parcial no cambia el estado
-→ Caja
-→ Anulación Admin: si el saldo vuelve a > 0.01, restaura Listo o Entregado
+→ Caja del día (Admin y Empleado; enlace desde Pedidos): Fecha UTC, totales RN-08, listado de solo lectura de productos vendidos y ventas cobradas (pedidos Cobrado por fecha de cobro; parcial no entra). Sin filtros de producto ni método. Día sin cobrados: «No hay productos cobrados en esta fecha.»
+→ Anulación Admin: si el saldo vuelve a > 0.01, restaura Listo o Entregado y el pedido sale del listado de caja
 
 Flujo Empleados
 Alta de usuario rol Empleado (Usuarios) → ficha vinculada
@@ -44,6 +44,12 @@ Admin en Usuarios → alta de cuenta Cliente (sin auto-crear ficha en alta local
 → Cliente: `/mi-historial`
 → Pedidos y Reservas asocian cliente vía `GET /api/clientes`
 
+Flujo Menú
+Abrir `/menu`
+→ Filtros en tiempo real: Buscar, Categoría y Etiqueta (debounce 300 ms); Admin: Solo activos al toque
+→ Sin botón Filtrar. Limpiar filtro vacía los tres campos (Admin: Solo activos marcado) y recarga una vez
+→ Empleado y Cliente: siempre solo activos
+
 Flujo Reservas
 Alta: mesa y personas por separado
 → Validación (capacidad, horaFin no cumplido, RN-06 sin solape de Confirmada)
@@ -51,6 +57,8 @@ Alta: mesa y personas por separado
 → Edición de Confirmada (PUT; auto-exclusión de solape; 409 si la mesa está ocupada)
 → Barrido: Confirmada con ahoraLocal >= Fecha+HoraFin (Buenos Aires) pasa a Finalizada; GET puede persistir
 → Cancelar o (staff) finalizar a mano una Confirmada vigente
+→ Staff: agenda del día (Fecha default hoy). Filtros en tiempo real de Fecha, Mesa, Cliente y Hora desde/hasta (TIME civil BA, solape sin contacto de extremos). Ver agenda recarga con los filtros vigentes. Limpiar filtros: hoy, Todas, Todos, horas vacías. Sin fecha o horas invertidas: aviso y tabla vacía, sin GET. Tras alta/edición, la agenda toma la fecha del formulario.
+→ Cliente: sin barra staff; solo las propias
 
 Flujo Inventario
 Alta de ítem (cantidad inicial obligatoria, stock mínimo no mayor que esa cantidad, proveedor obligatorio con opción Otro, precio de compra unitario obligatorio)
