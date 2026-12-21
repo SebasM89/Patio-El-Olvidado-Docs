@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { productoService } from '../services/productoService'
 import type { Producto, ProductoPayload } from '../types/producto'
@@ -43,7 +43,12 @@ const form = reactive<ProductoPayload>({
 
 const dialogTitle = computed(() => (editingId.value ? 'Editar producto' : 'Nuevo producto'))
 
+let loadSeq = 0
+let searchTimer: ReturnType<typeof setTimeout> | null = null
+let skipFilterWatch = false
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   error.value = null
   try {
@@ -53,14 +58,38 @@ async function load() {
       etiqueta: filters.etiqueta || undefined,
       soloActivos: isAdmin.value ? filters.soloActivos : true,
     })
+    if (seq !== loadSeq) return
     productos.value = data
   } catch (e: unknown) {
+    if (seq !== loadSeq) return
     error.value =
       (e as { response?: { data?: { message?: string } } })?.response?.data?.message ??
       'No se pudo cargar el menú.'
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
+}
+
+function scheduleSearch() {
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    void load()
+  }, 300)
+}
+
+async function limpiarFiltro() {
+  skipFilterWatch = true
+  if (searchTimer) {
+    clearTimeout(searchTimer)
+    searchTimer = null
+  }
+  filters.q = ''
+  filters.categoria = ''
+  filters.etiqueta = ''
+  if (isAdmin.value) filters.soloActivos = true
+  await nextTick()
+  skipFilterWatch = false
+  await load()
 }
 
 function openCreate() {
@@ -149,7 +178,27 @@ function etiquetaList(raw: string | null): string[] {
   return raw.split(',').map((t) => t.trim()).filter(Boolean)
 }
 
+watch(
+  () => [filters.q, filters.categoria, filters.etiqueta] as const,
+  () => {
+    if (skipFilterWatch) return
+    scheduleSearch()
+  },
+)
+
+watch(
+  () => filters.soloActivos,
+  () => {
+    if (skipFilterWatch || !isAdmin.value) return
+    void load()
+  },
+)
+
 onMounted(load)
+
+onUnmounted(() => {
+  if (searchTimer) clearTimeout(searchTimer)
+})
 </script>
 
 <template>
@@ -188,7 +237,7 @@ onMounted(load)
         <Checkbox id="soloActivos" v-model="filters.soloActivos" binary />
       </div>
       <div class="filter-actions">
-        <Button label="Filtrar" icon="pi pi-search" @click="load" :loading="loading" />
+        <Button label="Limpiar filtro" icon="pi pi-filter-slash" severity="secondary" @click="limpiarFiltro" />
       </div>
     </section>
 

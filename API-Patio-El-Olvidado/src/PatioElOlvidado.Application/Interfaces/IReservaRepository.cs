@@ -11,10 +11,11 @@ public interface IReservaRepository
         int mesaId,
         DateOnly fecha,
         CancellationToken cancellationToken = default);
-    /// <summary>Agenda del día. <paramref name="mesaId"/> opcional. Sin filtrar por estado.</summary>
+    /// <summary>Agenda del día. <paramref name="mesaId"/> y <paramref name="clienteId"/> opcionales. Sin filtrar por estado. El recorte por horas vive en el servicio.</summary>
     Task<IReadOnlyList<Reserva>> ListByFechaAsync(
         DateOnly fecha,
         int? mesaId,
+        int? clienteId = null,
         CancellationToken cancellationToken = default);
     /// <summary>Reservas del cliente, cualquier fecha y estado.</summary>
     Task<IReadOnlyList<Reserva>> ListByClienteIdAsync(

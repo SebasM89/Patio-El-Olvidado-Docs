@@ -30,6 +30,7 @@ public class ReservaRepository : IReservaRepository
     public async Task<IReadOnlyList<Reserva>> ListByFechaAsync(
         DateOnly fecha,
         int? mesaId,
+        int? clienteId = null,
         CancellationToken cancellationToken = default)
     {
         var query = _db.Reservas
@@ -39,6 +40,9 @@ public class ReservaRepository : IReservaRepository
 
         if (mesaId.HasValue)
             query = query.Where(r => r.MesaId == mesaId.Value);
+
+        if (clienteId.HasValue)
+            query = query.Where(r => r.ClienteId == clienteId.Value);
 
         return await query
             .OrderBy(r => r.HoraInicio)

@@ -9,7 +9,7 @@
 - Modificar producto
 - Eliminar producto
 - Buscar producto
-- Filtrar producto
+- Filtrar producto. En `/menu` no hay botón Filtrar. Buscar, Categoría y Etiqueta consultan `GET /api/productos` al cambiar, con debounce de 300 ms. El checkbox Solo activos (solo Admin) recarga al toque. Empleado y Cliente envían siempre `soloActivos=true` y no ven Solo activos. El botón «Limpiar filtro» vacía Buscar, Categoría y Etiqueta; en Admin, Solo activos vuelve a marcado; dispara un solo load. La semántica de `q`, `categoria`, `etiqueta` y `soloActivos` no cambia.
 
 # RF-03 Pedidos
 - Pedido Local (asociado a una mesa del catálogo `GET /api/mesas`, números 1–4; no es número libre)
@@ -46,7 +46,13 @@
 - `/empleados` redirige a `/usuarios` (Admin). `/mis-horas` y Reportes → Nómina se conservan. `/mis-horas` y `/api/empleados/me*` siguen solo para rol Empleado.
 
 # RF-07 Caja
-- Resumen diario
+- Resumen diario (Admin y Empleado). Fecha UTC. `GET /api/caja` y `GET /api/caja/hoy` devuelven `CajaDiaDetalleDto`: totales actuales más `productos[]` y `ventas[]`. Listas vacías = `[]`, nunca null. Sin fila de caja: totales 0; las listas igual se calculan desde cobrados.
+- Debajo de los totales, dos bloques de solo lectura. Sin filtros de producto ni de método. Se mantiene el selector Fecha (UTC).
+- Productos vendidos: nombre, cantidad e importe de líneas. Orden cantidadVendida descendente, nombre ascendente, productoId ascendente. Sin ranking ni Select. El importe de líneas puede no coincidir con el total cobrado (RN-05 no se prorratea). Incluye productos inactivos si tuvieron ventas cobradas.
+- Ventas cobradas del día: por cada pedido Cobrado, id, tipo, mesaNumero si Local, total, fechaCobro, líneas (cantidad × producto, precio unitario, importe) y pagos Completado (método, monto, fecha). Orden fechaCobro ascendente, pedidoId ascendente.
+- Universo del listado: pedidos Cobrado cuya fecha de cobro (máximo FechaPago de Completado) cae en [fecha 00:00, fecha+1 00:00) UTC. Mismo universo que Reportes Ventas con desde=hasta=fecha. Un cobro parcial no entra. Un pago Anulado no cuenta. Si una anulación saca el pedido de Cobrado, sale del listado. No se usa FechaCreacion ni se persiste FechaCobro.
+- Totales de caja siguen RN-08 e incluyen cobros parciales; el listado no. Día sin cobrados: totales visibles y «No hay productos cobrados en esta fecha.»
+- `CajaDiaDto` no incluye esas listas: Reportes Caja `dias[]` y exports PDF/CSV de caja siguen usando solo totales. `GET /api/reportes/caja` no cambia.
 - Exportación PDF
 - Exportación CSV
 
@@ -90,7 +96,9 @@
 - No se puede reservar una mesa ocupada o ya reservada: otra reserva Confirmada de la misma mesa y fecha con horario superpuesto (RN-06). Cancelada y Finalizada no ocupan. El contacto de extremos no es solape. Alta y edición responden 409.
 - Edición `PUT /api/reservas/{id}` de una reserva Confirmada. Staff edita cualquier Confirmada (`mesaId`, `fecha`, `horaInicio`, `horaFin`, `personas`, `clienteId`). El Cliente edita solo la propia Confirmada y no puede cambiar `clienteId` a otro (403). Cancelada o Finalizada: 409. El chequeo de solape excluye la propia reserva; reenviar el mismo horario propio responde 200. El body `UpdateReservaRequest` usa las mismas validaciones que el alta.
 - La reserva Confirmada pasa a Finalizada sola cuando `ahoraLocal >= Fecha+HoraFin` en America/Argentina/Buenos_Aires (en Windows, Argentina Standard Time si IANA no resuelve). Cancelada no se toca. El barrido corre al listar, consultar, y antes de crear, editar o cambiar estado. Un GET puede persistir Finalizada. Alta o edición con horaFin ya cumplido: 400. Staff puede finalizar a mano una Confirmada vigente.
-- En `/reservas`, Mesa y Personas siguen separados. El diálogo de alta se reutiliza para edición. El botón Editar aparece solo en Confirmada. Tras guardar se recarga la agenda y se muestra el 409 si la mesa está ocupada.
+- En `/reservas`, Mesa y Personas siguen separados. El diálogo de alta se reutiliza para edición. El botón Editar aparece solo en Confirmada. Tras guardar se recarga la agenda y se muestra el 409 si la mesa está ocupada. Si es staff, la fecha de la agenda pasa a la fecha del formulario y se recarga.
+- Agenda staff: fecha obligatoria (RES-05). Al entrar, Fecha es hoy. Sin fecha: no hay GET, aviso «Elegí la fecha de la agenda.» y tabla vacía. Conserva Ver agenda (recarga la fecha visible con los demás filtros vigentes; no resetea). No hay botón Filtrar. Al cambiar Fecha, Mesa, Cliente, Hora desde o Hora hasta se aplica el filtro en tiempo real. «Limpiar filtros» pone Fecha=hoy, Mesa=Todas, Cliente=Todos, horas vacías, quita avisos y recarga una vez. Cliente Select con filtro, solo staff: Todos + `GET /api/clientes?activo=true`, etiqueta Nombre · teléfono. Si falla el catálogo, el Select queda en Todos, hay aviso y la agenda sigue usable. Hora desde y Hora hasta (`type=time`) son opcionales y arrancan vacías. Las horas son TIME civil de America/Argentina/Buenos_Aires; no se convierten a UTC. Inclusión por solape (`IntervalosSeSolapan`: inicioA < finB e inicioB < finA); el contacto de extremos no entra. Ambas vacías: día completo. Solo Hora desde D: HoraFin > D. Solo Hora hasta H: HoraInicio < H. Ambas: HoraInicio < H y D < HoraFin. Si ambas horas están completas y Hora hasta ≤ Hora desde: no hay GET, aviso «Hora hasta debe ser posterior a Hora desde.» y tabla vacía. Una sola hora es válida.
+- `GET /api/reservas?fecha=&mesaId=&clienteId=&horaDesde=&horaHasta=`. Staff: fecha obligatoria. `mesaId` igual que hoy. `clienteId` omitido = todos; `<= 0` o inexistente → 400; existente sin reservas → 200 vacío; no se exige cliente activo. `horaHasta` ≤ `horaDesde` → 400. Formato de hora inválido → 400. Orden: HoraInicio, número de mesa. El rol Cliente ignora `clienteId` y las horas y lista solo las propias.
 
 # Reportes
 - Consulta de ventas, caja por rango y nómina (solo administrador). Las fechas se interpretan en UTC.

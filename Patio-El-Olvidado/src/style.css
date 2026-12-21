@@ -555,6 +555,43 @@ body {
   font-size: 1.35rem;
 }
 
+.caja-nota-rn {
+  margin-top: 1rem;
+}
+
+.caja-vacio {
+  margin: 1.25rem 0 0;
+  color: #57534e;
+}
+
+.caja-venta {
+  margin-top: 0.85rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid #e7e5e4;
+  border-radius: 10px;
+  background: #fafaf9;
+}
+
+.caja-venta-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: baseline;
+  font-size: 0.95rem;
+}
+
+.caja-venta-lineas,
+.caja-venta-pagos {
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+  color: #44403c;
+  font-size: 0.9rem;
+}
+
+.caja-venta-pagos {
+  color: #57534e;
+}
+
 .reportes-tabs {
   display: flex;
   flex-wrap: wrap;

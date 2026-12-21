@@ -225,7 +225,14 @@ public class ReservaServiceTests
         Assert.Equal(data.ClienteAId, propia.ClienteId);
 
         var list = await service.ListAsync(
-            new ReservaFilterQuery { Fecha = Fecha, MesaId = data.MesaCap4Id },
+            new ReservaFilterQuery
+            {
+                Fecha = Fecha,
+                MesaId = data.MesaCap4Id,
+                ClienteId = data.ClienteBId,
+                HoraDesde = Catorce,
+                HoraHasta = new TimeOnly(15, 0)
+            },
             data.UsuarioClienteAId,
             RolesSistema.Cliente);
 
@@ -562,6 +569,183 @@ public class ReservaServiceTests
 
         var consultada = await service.GetByIdAsync(creada.Id, data.AdminId, RolesSistema.Admin);
         Assert.Equal(nameof(EstadoReserva.Confirmada), consultada!.Estado);
+    }
+
+    [Fact]
+    public async Task Staff_FiltraPorClienteId()
+    {
+        var (service, _, data, _) = CreateSut();
+        await CrearAsync(service, data, data.MesaCap2Id, Doce, Trece, personas: 2);
+        await service.CreateAsync(
+            Request(data.MesaCap4Id, Doce, Trece, personas: 2, clienteId: data.ClienteBId),
+            data.AdminId,
+            RolesSistema.Admin);
+
+        var todos = await service.ListAsync(
+            new ReservaFilterQuery { Fecha = Fecha },
+            data.EmpleadoId,
+            RolesSistema.Empleado);
+        Assert.Equal(2, todos.Count);
+
+        var deA = await service.ListAsync(
+            new ReservaFilterQuery { Fecha = Fecha, ClienteId = data.ClienteAId },
+            data.AdminId,
+            RolesSistema.Admin);
+        var unica = Assert.Single(deA);
+        Assert.Equal(data.ClienteAId, unica.ClienteId);
+
+        var sinReservas = await service.ListAsync(
+            new ReservaFilterQuery { Fecha = Fecha, ClienteId = data.ClienteInactivoId },
+            data.EmpleadoId,
+            RolesSistema.Empleado);
+        Assert.Empty(sinReservas);
+    }
+
+    [Fact]
+    public async Task Staff_ClienteIdInvalidoOInexistente_400()
+    {
+        var (service, _, data, _) = CreateSut();
+
+        var cero = await Assert.ThrowsAsync<AppException>(() =>
+            service.ListAsync(
+                new ReservaFilterQuery { Fecha = Fecha, ClienteId = 0 },
+                data.AdminId,
+                RolesSistema.Admin));
+        var negativo = await Assert.ThrowsAsync<AppException>(() =>
+            service.ListAsync(
+                new ReservaFilterQuery { Fecha = Fecha, ClienteId = -3 },
+                data.EmpleadoId,
+                RolesSistema.Empleado));
+        var inexistente = await Assert.ThrowsAsync<AppException>(() =>
+            service.ListAsync(
+                new ReservaFilterQuery { Fecha = Fecha, ClienteId = 9999 },
+                data.AdminId,
+                RolesSistema.Admin));
+
+        Assert.Equal(400, cero.StatusCode);
+        Assert.Equal(400, negativo.StatusCode);
+        Assert.Equal(400, inexistente.StatusCode);
+    }
+
+    [Fact]
+    public async Task Staff_ClienteInactivoConReserva_200()
+    {
+        var (service, db, data, _) = CreateSut();
+        await CrearDirectoClienteAsync(
+            db,
+            data,
+            data.ClienteInactivoId,
+            data.MesaCap4Id,
+            Doce,
+            Trece,
+            EstadoReserva.Confirmada);
+
+        var lista = await service.ListAsync(
+            new ReservaFilterQuery { Fecha = Fecha, ClienteId = data.ClienteInactivoId },
+            data.AdminId,
+            RolesSistema.Admin);
+
+        var unica = Assert.Single(lista);
+        Assert.Equal(data.ClienteInactivoId, unica.ClienteId);
+    }
+
+    [Fact]
+    public async Task Staff_FiltraPorHoras_SolapeSinContacto()
+    {
+        var (service, _, data, _) = CreateSut();
+        var primera = await CrearAsync(service, data, data.MesaCap4Id, Doce, Trece);
+        var segunda = await CrearAsync(service, data, data.MesaCap4Id, Trece, Catorce);
+
+        var dia = await service.ListAsync(
+            new ReservaFilterQuery { Fecha = Fecha },
+            data.EmpleadoId,
+            RolesSistema.Empleado);
+        Assert.Equal(2, dia.Count);
+
+        var soloDesde = await service.ListAsync(
+            new ReservaFilterQuery { Fecha = Fecha, HoraDesde = new TimeOnly(12, 30) },
+            data.AdminId,
+            RolesSistema.Admin);
+        Assert.Equal(2, soloDesde.Count);
+
+        var desdeEnFin = await service.ListAsync(
+            new ReservaFilterQuery { Fecha = Fecha, HoraDesde = Trece },
+            data.EmpleadoId,
+            RolesSistema.Empleado);
+        var despuesDeTrece = Assert.Single(desdeEnFin);
+        Assert.Equal(segunda.Id, despuesDeTrece.Id);
+
+        var soloHasta = await service.ListAsync(
+            new ReservaFilterQuery { Fecha = Fecha, HoraHasta = Trece },
+            data.AdminId,
+            RolesSistema.Admin);
+        var antesDeTrece = Assert.Single(soloHasta);
+        Assert.Equal(primera.Id, antesDeTrece.Id);
+
+        var franja = await service.ListAsync(
+            new ReservaFilterQuery
+            {
+                Fecha = Fecha,
+                HoraDesde = new TimeOnly(12, 30),
+                HoraHasta = new TimeOnly(13, 30)
+            },
+            data.EmpleadoId,
+            RolesSistema.Empleado);
+        Assert.Equal(2, franja.Count);
+
+        var contactoHasta = await service.ListAsync(
+            new ReservaFilterQuery { Fecha = Fecha, HoraDesde = Doce, HoraHasta = Trece },
+            data.AdminId,
+            RolesSistema.Admin);
+        var soloPrimera = Assert.Single(contactoHasta);
+        Assert.Equal(primera.Id, soloPrimera.Id);
+    }
+
+    [Fact]
+    public async Task Staff_HoraHastaNoPosterior_400()
+    {
+        var (service, _, data, _) = CreateSut();
+
+        var iguales = await Assert.ThrowsAsync<AppException>(() =>
+            service.ListAsync(
+                new ReservaFilterQuery { Fecha = Fecha, HoraDesde = Trece, HoraHasta = Trece },
+                data.AdminId,
+                RolesSistema.Admin));
+        var invertidas = await Assert.ThrowsAsync<AppException>(() =>
+            service.ListAsync(
+                new ReservaFilterQuery { Fecha = Fecha, HoraDesde = Catorce, HoraHasta = Trece },
+                data.EmpleadoId,
+                RolesSistema.Empleado));
+
+        Assert.Equal(400, iguales.StatusCode);
+        Assert.Equal(400, invertidas.StatusCode);
+        Assert.Equal("Hora hasta debe ser posterior a Hora desde.", iguales.Message);
+    }
+
+    private static async Task<Reserva> CrearDirectoClienteAsync(
+        AppDbContext db,
+        Seed data,
+        int clienteId,
+        int mesaId,
+        TimeOnly inicio,
+        TimeOnly fin,
+        EstadoReserva estado)
+    {
+        var reserva = new Reserva
+        {
+            ClienteId = clienteId,
+            MesaId = mesaId,
+            Fecha = Fecha,
+            HoraInicio = inicio,
+            HoraFin = fin,
+            Personas = 2,
+            Estado = estado,
+            CreadoPorUsuarioId = data.AdminId,
+            FechaCreacion = DateTime.UtcNow
+        };
+        db.Reservas.Add(reserva);
+        await db.SaveChangesAsync();
+        return reserva;
     }
 
     private static async Task<Reserva> CrearDirectoAsync(

@@ -72,10 +72,21 @@ public class ReservaService : IReservaService
         if (filter.MesaId is <= 0)
             throw new AppException("MesaId inválido.", StatusCodes.Status400BadRequest);
 
+        await EnsureClienteFiltroAsync(filter.ClienteId, cancellationToken);
+        ValidarFranjaFiltro(filter.HoraDesde, filter.HoraHasta);
+
         await FinalizarVencidasAsync(cancellationToken);
 
-        var items = await _reservas.ListByFechaAsync(filter.Fecha.Value, filter.MesaId, cancellationToken);
-        return items.Select(Map).ToList();
+        var items = await _reservas.ListByFechaAsync(
+            filter.Fecha.Value,
+            filter.MesaId,
+            filter.ClienteId,
+            cancellationToken);
+
+        return items
+            .Where(r => CoincideFranjaFiltro(r, filter.HoraDesde, filter.HoraHasta))
+            .Select(Map)
+            .ToList();
     }
 
     public async Task<ReservaDto> CreateAsync(
@@ -233,6 +244,50 @@ public class ReservaService : IReservaService
 
         if (cambio)
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Staff: clienteId omitido = todos; &lt;= 0 o inexistente → 400.
+    /// No exige cliente activo para consultar.
+    /// </summary>
+    private async Task EnsureClienteFiltroAsync(int? clienteId, CancellationToken cancellationToken)
+    {
+        if (!clienteId.HasValue)
+            return;
+
+        if (clienteId.Value <= 0)
+            throw new AppException("clienteId debe ser mayor a cero.", StatusCodes.Status400BadRequest);
+
+        _ = await _clientes.GetByIdAsync(clienteId.Value, cancellationToken)
+            ?? throw new AppException(
+                $"Cliente {clienteId.Value} no encontrado.",
+                StatusCodes.Status400BadRequest);
+    }
+
+    private static void ValidarFranjaFiltro(TimeOnly? horaDesde, TimeOnly? horaHasta)
+    {
+        if (horaDesde.HasValue && horaHasta.HasValue && horaHasta.Value <= horaDesde.Value)
+            throw new AppException(
+                "Hora hasta debe ser posterior a Hora desde.",
+                StatusCodes.Status400BadRequest);
+    }
+
+    /// <summary>
+    /// Inclusión por solape con la franja del filtro. Contacto de extremos no entra.
+    /// Ambas vacías: día completo. Solo desde D: HoraFin &gt; D. Solo hasta H: HoraInicio &lt; H.
+    /// </summary>
+    private static bool CoincideFranjaFiltro(Reserva reserva, TimeOnly? horaDesde, TimeOnly? horaHasta)
+    {
+        if (!horaDesde.HasValue && !horaHasta.HasValue)
+            return true;
+
+        var inicioFiltro = horaDesde ?? TimeOnly.MinValue;
+        var finFiltro = horaHasta ?? TimeOnly.MaxValue;
+        return ReservaRules.IntervalosSeSolapan(
+            reserva.HoraInicio,
+            reserva.HoraFin,
+            inicioFiltro,
+            finFiltro);
     }
 
     private void ValidarFranjaYPersonas(TimeOnly horaInicio, TimeOnly horaFin, int personas)

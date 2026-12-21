@@ -8,6 +8,8 @@ CU01 Iniciar sesión
 - Alternativas: token inválido / email no verificado → 401; usuario inactivo → 403; Google-only no usa forgot-password con envío real
 
 CU02 Gestionar menú
+- Actor: Admin (alta, edición y baja); Empleado y Cliente consultan.
+- En `/menu` no hay botón Filtrar. Buscar, Categoría y Etiqueta filtran en tiempo real (`GET /api/productos`, debounce 300 ms). Admin ve Solo activos y recarga al toque. Empleado y Cliente envían siempre `soloActivos=true`. Limpiar filtro vacía los tres campos; Admin restaura Solo activos marcado; un solo load.
 CU03 Registrar pedido
 - Actor: Admin, Empleado y Cliente.
 - Alta Local o ParaLlevar, con o sin cliente activo. Local exige mesa del catálogo (`GET /api/mesas`); ParaLlevar no lleva mesa (RN-19). Estados EnPreparacion → Listo → Entregado, o Cancelado según rol. El cobro completo pasa a Cobrado (RN-17). Cobrado es terminal para cocina. El Cliente ve Cobrado.
@@ -32,11 +34,17 @@ CU06 Gestionar empleados
 - No hay pantalla Empleados. En `/usuarios`, la Ficha edita puesto (catálogo), tarifa, teléfono y activo; registra fichaje asistido, carga manual y liquidación. No hay botón Preview: al abrir y al cambiar Desde o Hasta se consultan horas, tarifa guardada y monto. Cambiar la tarifa sin Guardar ficha no altera el preview. Guardar ficha reenvía el UsuarioId actual. Si la ficha está ligada, el PUT puede traer nombre y el servidor persiste el de la cuenta. Las fichas sin cuenta se listan debajo de usuarios solo si hay filas y se editan en Ficha (Nombre editable), sin crear cuenta. `/empleados` redirige a `/usuarios`. `/mis-horas` sigue solo para rol Empleado y conserva Calcular.
 - Carga manual (solo Admin): `POST /api/empleados/{id}/fichajes/manual` con fecha UTC y horas. El empleado no crea la carga; en Mis horas ve “Carga manual”.
 CU07 Gestionar caja
+- Actor: Admin y Empleado. El Cliente no accede. En `/pedidos` el personal abre Caja del día.
+- Consulta por Fecha (UTC). Totales por método (RN-08, incluyen parciales). Debajo, solo lectura: productos vendidos (nombre, cantidad, importe de líneas; sin ranking ni Select) y ventas cobradas del día (pedido, tipo, mesa si Local, total, fecha de cobro, líneas y pagos Completado).
+- Universo: pedidos Cobrado cuya fecha de cobro (máx. FechaPago Completado) cae en el día UTC. Parcial no entra. Anulado no cuenta. Si el pedido deja de estar Cobrado, sale del listado. Inactivos con ventas cobradas sí aparecen. Sin filtros de producto ni método.
+- Día sin cobrados: totales visibles y «No hay productos cobrados en esta fecha.» PDF y CSV exportan solo totales.
 CU08 Reservar mesa
 - Actor: Admin, Empleado y Cliente.
 - Alta: mesa y personas por separado; personas no supera la capacidad. No se reserva una mesa con otra Confirmada superpuesta (RN-06). Contacto de extremos no es solape. Alta con horaFin ya cumplido: 400.
 - Edición `PUT /api/reservas/{id}`: solo Confirmada. Staff edita cualquiera; Cliente solo la propia y no cambia `clienteId` a otro (403). Cancelada o Finalizada: 409. Se excluye la propia reserva del solape. Mismo horario propio: 200.
 - Al listar o consultar, una Confirmada vencida (ahoraLocal >= Fecha+HoraFin, hora de Buenos Aires) pasa a Finalizada; el GET puede persistir ese cambio. Cancelada vencida no se toca. Staff puede finalizar a mano una Confirmada vigente.
+- Staff en `/reservas`: agenda del día. Fecha ancla (default hoy). Conserva Ver agenda. Filtros en tiempo real: Fecha, Mesa, Cliente (Todos + activos, etiqueta Nombre · teléfono), Hora desde y Hora hasta (`type=time`, TIME civil BA, sin convertir a UTC). Inclusión por solape; contacto de extremos no entra. Sin fecha o Hora hasta ≤ Hora desde: sin GET, aviso y tabla vacía. Limpiar filtros: Fecha=hoy, Mesa=Todas, Cliente=Todos, horas vacías, un reload. `GET /api/reservas?fecha=&mesaId=&clienteId=&horaDesde=&horaHasta=`. Tras alta o edición, la agenda toma la fecha del formulario.
+- Cliente: sin barra de filtros de staff; lista solo las propias. Si manda `clienteId` u horas, se ignoran.
 CU09 Consultar historial
 - Actor: Cliente (`/mi-historial`); Admin desde Acciones de la tabla de Usuarios, solo si la fila tiene `clienteId` (`GET /api/clientes/{id}/historial`).
 - El Empleado no consulta historial de clientes en UI.

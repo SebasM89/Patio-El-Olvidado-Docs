@@ -1,5 +1,5 @@
 import api from './api'
-import type { CajaDia } from '../types/pago'
+import type { CajaDiaDetalle } from '../types/pago'
 
 function downloadBlob(blob: Blob, fileName: string) {
   const url = URL.createObjectURL(blob)
@@ -12,10 +12,10 @@ function downloadBlob(blob: Blob, fileName: string) {
 
 export const cajaService = {
   hoy() {
-    return api.get<CajaDia>('/api/caja/hoy')
+    return api.get<CajaDiaDetalle>('/api/caja/hoy')
   },
   byFecha(fecha?: string) {
-    return api.get<CajaDia>('/api/caja', { params: fecha ? { fecha } : undefined })
+    return api.get<CajaDiaDetalle>('/api/caja', { params: fecha ? { fecha } : undefined })
   },
   async exportPdf(fecha?: string) {
     const { data } = await api.get<Blob>('/api/caja/export/pdf', {

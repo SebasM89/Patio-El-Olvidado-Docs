@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { clienteService } from '../services/clienteService'
 import { mesaService, reservaService } from '../services/reservaService'
@@ -23,6 +23,8 @@ const clientes = ref<Cliente[]>([])
 const reservas = ref<Reserva[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
+const avisoCatalogo = ref<string | null>(null)
+const rangoAviso = ref<string | null>(null)
 const success = ref<string | null>(null)
 const dialogVisible = ref(false)
 const editingId = ref<number | null>(null)
@@ -30,7 +32,10 @@ const dialogHeader = computed(() => (editingId.value ? 'Editar reserva' : 'Nueva
 
 const filters = reactive({
   fecha: todayIso(),
-  mesaId: null as number | null,
+  mesaId: 'todas' as 'todas' | number,
+  clienteId: 'todos' as 'todos' | number,
+  horaDesde: '',
+  horaHasta: '',
 })
 
 const form = reactive({
@@ -50,7 +55,7 @@ const mesaOptions = computed(() =>
 )
 
 const filtroMesaOptions = computed(() => [
-  { label: 'Todas las mesas', value: null as number | null },
+  { label: 'Todas las mesas', value: 'todas' as const },
   ...mesaOptions.value,
 ])
 
@@ -60,6 +65,11 @@ const clienteOptions = computed(() =>
     value: c.id,
   })),
 )
+
+const filtroClienteOptions = computed(() => [
+  { label: 'Todos', value: 'todos' as const },
+  ...clienteOptions.value,
+])
 
 const mesaSeleccionada = computed(
   () => mesas.value.find((m) => m.id === form.mesaId) ?? null,
@@ -113,34 +123,75 @@ async function loadMesas() {
 
 async function loadClientes() {
   if (!isStaff.value) return
-  const { data } = await clienteService.list({ activo: true })
-  clientes.value = data
+  try {
+    const { data } = await clienteService.list({ activo: true })
+    clientes.value = data
+    avisoCatalogo.value = null
+  } catch {
+    clientes.value = []
+    filters.clienteId = 'todos'
+    avisoCatalogo.value = 'No se pudo cargar el catálogo de clientes.'
+  }
+}
+
+let loadSeq = 0
+let skipFilterWatch = false
+
+function horasInvalidas() {
+  return Boolean(filters.horaDesde && filters.horaHasta && filters.horaHasta <= filters.horaDesde)
 }
 
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   error.value = null
   try {
     if (isStaff.value) {
       if (!filters.fecha) {
-        error.value = 'Elegí la fecha de la agenda.'
+        rangoAviso.value = 'Elegí la fecha de la agenda.'
         reservas.value = []
         return
       }
+      if (horasInvalidas()) {
+        rangoAviso.value = 'Hora hasta debe ser posterior a Hora desde.'
+        reservas.value = []
+        return
+      }
+      rangoAviso.value = null
       const { data } = await reservaService.list({
         fecha: filters.fecha,
-        mesaId: filters.mesaId ?? undefined,
+        mesaId: filters.mesaId !== 'todas' ? filters.mesaId : undefined,
+        clienteId: filters.clienteId !== 'todos' ? filters.clienteId : undefined,
+        horaDesde: filters.horaDesde || undefined,
+        horaHasta: filters.horaHasta || undefined,
       })
+      if (seq !== loadSeq) return
       reservas.value = data
     } else {
+      rangoAviso.value = null
       const { data } = await reservaService.list()
+      if (seq !== loadSeq) return
       reservas.value = data
     }
   } catch (e: unknown) {
+    if (seq !== loadSeq) return
     error.value = apiMessage(e, 'No se pudieron cargar las reservas.')
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
+}
+
+async function limpiarFiltros() {
+  skipFilterWatch = true
+  filters.fecha = todayIso()
+  filters.mesaId = 'todas'
+  filters.clienteId = 'todos'
+  filters.horaDesde = ''
+  filters.horaHasta = ''
+  rangoAviso.value = null
+  await nextTick()
+  skipFilterWatch = false
+  await load()
 }
 
 function fechaIso(value: string) {
@@ -211,7 +262,12 @@ async function save() {
     }
     dialogVisible.value = false
     editingId.value = null
-    if (isStaff.value) filters.fecha = form.fecha
+    if (isStaff.value) {
+      skipFilterWatch = true
+      filters.fecha = form.fecha
+      await nextTick()
+      skipFilterWatch = false
+    }
     await load()
   } catch (e: unknown) {
     const status = (e as { response?: { status?: number } })?.response?.status
@@ -237,13 +293,22 @@ async function cambiarEstado(reserva: Reserva, estado: 'Cancelada' | 'Finalizada
   }
 }
 
+watch(
+  () =>
+    [filters.fecha, filters.mesaId, filters.clienteId, filters.horaDesde, filters.horaHasta] as const,
+  () => {
+    if (skipFilterWatch || !isStaff.value) return
+    void load()
+  },
+)
+
 onMounted(async () => {
   try {
     await loadMesas()
-    await loadClientes()
   } catch (e: unknown) {
     error.value = apiMessage(e, 'No se pudo cargar el catálogo de mesas.')
   }
+  await loadClientes()
   await load()
 })
 </script>
@@ -268,6 +333,12 @@ onMounted(async () => {
     </header>
 
     <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
+    <Message v-if="avisoCatalogo" severity="warn" :closable="true" @close="avisoCatalogo = null">{{
+      avisoCatalogo
+    }}</Message>
+    <Message v-if="rangoAviso" severity="warn" :closable="true" @close="rangoAviso = null">{{
+      rangoAviso
+    }}</Message>
     <Message v-if="success" severity="success" :closable="true" @close="success = null">{{
       success
     }}</Message>
@@ -288,8 +359,34 @@ onMounted(async () => {
           class="w-full"
         />
       </div>
+      <div class="filter-field">
+        <label for="clienteAgenda">Cliente</label>
+        <Select
+          id="clienteAgenda"
+          v-model="filters.clienteId"
+          :options="filtroClienteOptions"
+          option-label="label"
+          option-value="value"
+          class="w-full"
+          filter
+        />
+      </div>
+      <div class="filter-field">
+        <label for="horaDesdeAgenda">Hora desde</label>
+        <input id="horaDesdeAgenda" v-model="filters.horaDesde" type="time" class="caja-fecha-input" />
+      </div>
+      <div class="filter-field">
+        <label for="horaHastaAgenda">Hora hasta</label>
+        <input id="horaHastaAgenda" v-model="filters.horaHasta" type="time" class="caja-fecha-input" />
+      </div>
       <div class="filter-actions">
         <Button label="Ver agenda" icon="pi pi-search" :loading="loading" @click="load" />
+        <Button
+          label="Limpiar filtros"
+          icon="pi pi-filter-slash"
+          severity="secondary"
+          @click="limpiarFiltros"
+        />
       </div>
     </section>
 

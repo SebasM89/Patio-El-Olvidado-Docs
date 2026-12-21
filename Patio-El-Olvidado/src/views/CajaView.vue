@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { cajaService } from '../services/cajaService'
-import type { CajaDia } from '../types/pago'
+import type { CajaDiaDetalle, CajaVentaCobrada } from '../types/pago'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
 
@@ -16,11 +16,26 @@ function todayUtcIso(): string {
 const loading = ref(false)
 const exporting = ref(false)
 const error = ref<string | null>(null)
-const caja = ref<CajaDia | null>(null)
+const caja = ref<CajaDiaDetalle | null>(null)
 const fecha = ref(todayUtcIso())
+
+const productos = computed(() => caja.value?.productos ?? [])
+const ventas = computed(() => caja.value?.ventas ?? [])
+const sinCobrados = computed(() => productos.value.length === 0 && ventas.value.length === 0)
 
 function money(n: number) {
   return Number(n).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })
+}
+
+function fechaHora(iso: string) {
+  return new Date(iso).toLocaleString('es-AR')
+}
+
+function etiquetaPedido(v: CajaVentaCobrada) {
+  if (v.tipo === 'Local') {
+    return v.mesaNumero != null ? `Local · Mesa ${v.mesaNumero}` : 'Local · Sin mesa'
+  }
+  return 'Para llevar'
 }
 
 async function load() {
@@ -70,7 +85,7 @@ onMounted(load)
     <header class="menu-header">
       <div>
         <h1>Caja del día</h1>
-        <p>Resumen diario. Fecha en UTC.</p>
+        <p>Resumen diario, productos vendidos y ventas cobradas. Fecha en UTC.</p>
       </div>
       <div class="header-actions">
         <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>
@@ -127,6 +142,62 @@ onMounted(load)
           <dd>{{ money(caja.total) }}</dd>
         </div>
       </dl>
+      <p class="reportes-nota caja-nota-rn">
+        Los totales siguen RN-08 e incluyen cobros parciales. El listado solo muestra pedidos Cobrado.
+      </p>
+
+      <p v-if="sinCobrados" class="caja-vacio">No hay productos cobrados en esta fecha.</p>
+
+      <template v-else>
+        <h2 class="reportes-subtitle">Productos vendidos</h2>
+        <p class="reportes-nota">
+          Pedidos Cobrado cuya fecha de cobro (máximo FechaPago Completado) cae en esta fecha UTC.
+          El importe de líneas puede no coincidir con el total cobrado: el descuento RN-05 no se prorratea.
+        </p>
+        <div class="reportes-table-wrap">
+          <table class="reportes-table">
+            <thead>
+              <tr>
+                <th>Producto</th>
+                <th>Cantidad</th>
+                <th>Importe líneas</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="p in productos" :key="p.productoId">
+                <td>{{ p.nombre }}</td>
+                <td>{{ p.cantidadVendida }}</td>
+                <td>{{ money(p.importeLineas) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 class="reportes-subtitle">Ventas cobradas del día</h2>
+        <p class="reportes-nota">
+          Cada pedido Cobrado con líneas y pagos Completado. Un cobro parcial no entra.
+        </p>
+        <article v-for="v in ventas" :key="v.pedidoId" class="caja-venta">
+          <header class="caja-venta-header">
+            <strong>Pedido #{{ v.pedidoId }}</strong>
+            <span>{{ etiquetaPedido(v) }}</span>
+            <span>{{ fechaHora(v.fechaCobro) }}</span>
+            <span>{{ money(v.total) }}</span>
+          </header>
+          <ul class="caja-venta-lineas">
+            <li v-for="(linea, i) in v.lineas" :key="`${v.pedidoId}-l-${i}`">
+              {{ linea.cantidad }} × {{ linea.producto }}
+              · {{ money(linea.precioUnitario) }}
+              · {{ money(linea.importe) }}
+            </li>
+          </ul>
+          <ul class="caja-venta-pagos">
+            <li v-for="(pago, i) in v.pagos" :key="`${v.pedidoId}-p-${i}`">
+              {{ pago.metodo }} · {{ money(pago.monto) }} · {{ fechaHora(pago.fecha) }}
+            </li>
+          </ul>
+        </article>
+      </template>
     </section>
   </div>
 </template>
