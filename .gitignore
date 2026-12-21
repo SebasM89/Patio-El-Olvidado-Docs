@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.development
 !.cursor/mcp.env.example
 *.user
 appsettings.*.local.json
