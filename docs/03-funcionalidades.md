@@ -2,7 +2,7 @@
 
 ## Administrador
 - Gestionar usuarios (cuentas, personal, proveedores, horas y liquidaciones). Un solo botón Nuevo usuario da de alta cuentas y, con categoría Proveedor, el catálogo. La Ficha es el punto de consulta y edición de cada fila. La Ficha de personal calcula horas, tarifa y monto al elegir el período, sin botón Preview. La Ficha de proveedor lista los productos asociados por nombre, sin repetir datos de Inventario. Las cuentas Cliente se registran acá; la tabla muestra visitas e historial de consumo cuando hay ficha vinculada.
-- Gestionar menú (filtros en tiempo real por búsqueda, categoría y etiqueta; Solo activos; Limpiar filtro; sin botón Filtrar)
+- Gestionar menú (filtros en tiempo real por búsqueda, categoría y etiqueta; Categoría y Etiqueta son Select con valores de los productos cargados; Solo activos; Limpiar filtro; sin botón Filtrar)
 - Gestionar pedidos (estados EnPreparacion, Listo, Entregado, Cobrado y Cancelado; el cobro completo pasa a Cobrado; listado con Desde/Hasta y hora opcional en Buenos Aires, filtro Producto, orden recientes/antiguos y Limpiar filtros; columna Pedido con mesa en Local y líneas; alta y edición Local eligen mesa del catálogo)
 - Gestionar reservas (alta, edición de confirmadas, cancelar y finalizar; agenda del día con filtros en tiempo real de fecha, mesa, cliente y horas; Ver agenda; Limpiar filtros)
 - Gestionar caja (totales del día UTC y, debajo, listado de solo lectura de productos vendidos y ventas cobradas; Admin y Empleado; se entra también desde Pedidos; sin filtros de producto ni método)
@@ -18,16 +18,18 @@
 - Gestionar pedidos (estados EnPreparacion, Listo, Entregado, Cobrado y Cancelado; el cobro completo pasa a Cobrado; listado con Desde/Hasta y hora opcional en Buenos Aires, filtro Producto, orden recientes/antiguos y Limpiar filtros; columna Pedido con mesa en Local y líneas; alta y edición Local eligen mesa del catálogo)
 - Gestionar reservas (alta, edición de confirmadas, cancelar y finalizar; agenda del día con filtros en tiempo real de fecha, mesa, cliente y horas; Ver agenda; Limpiar filtros)
 - Consultar saldo de horas
-- Ver menú (filtros en tiempo real por búsqueda, categoría y etiqueta; Limpiar filtro; sin Solo activos)
+- Ver menú (filtros en tiempo real por búsqueda, categoría y etiqueta; Categoría y Etiqueta son Select con valores de los productos cargados; Limpiar filtro; sin Solo activos)
 - Consultar inventario (incluye el nombre del proveedor y el precio de compra; si no hay habitual, el de la última entrada)
 - Consultar caja del día (totales y listado de solo lectura de productos vendidos y ventas cobradas; se entra desde Pedidos)
 - Consultar notificaciones (búsqueda en tiempo real; marcar como leída o no leída; campana global con conteo)
 - Consultar historia del restaurante
 
 ## Cliente
-- Ver menú (filtros en tiempo real por búsqueda, categoría y etiqueta; siempre solo activos; Limpiar filtro)
-- Realizar pedidos (el cliente ve el estado Cobrado; el cobro lo realiza el personal; en `/pedidos` filtra Desde/Hasta con hora opcional, Producto y orden, y puede Limpiar filtros; ve la mesa en la columna Pedido y, si crea Local, elige mesa del catálogo)
+- El panel `/dashboard` agrupa Salón (Menú, Pedidos, Reservas), Carta y avisos (Promociones, Historia) y Mi cuenta (Mi perfil, Mi historial)
+- Gestionar perfil en `/mi-perfil` (`GET/PUT /api/auth/me`): nombre, email si la cuenta es Local, teléfono si hay ficha, y contraseña si tiene clave local
+- Ver menú (filtros en tiempo real por búsqueda, categoría y etiqueta; Categoría y Etiqueta son Select con valores de los productos cargados; siempre solo activos; Limpiar filtro)
+- Realizar pedidos (el cliente ve el estado Cobrado; el cobro lo realiza el personal; en `/pedidos` no hay filtros ni columna #; no edita: cancela y crea de nuevo; ve la mesa en la columna Pedido y, si crea Local, elige mesa del catálogo)
 - Reservar mesas (mesa y personas por separado; editar y cancelar las propias confirmadas; sin barra de filtros de staff)
-- Consultar historial
+- Consultar historial en `/mi-historial` (sin columnas # ni Subtotal; visitas acumuladas destacadas)
 - Ver promociones
 - Consultar historia del restaurante

@@ -383,4 +383,47 @@ public class AuthServiceTests
             e => e.SendAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
+
+    [Fact]
+    public async Task UpdatePerfilCliente_ActualizaNombreTelefonoYPassword()
+    {
+        var (service, db, hasher, _, _) = CreateSut();
+        var clienteRol = db.Roles.Single(r => r.Nombre == RolesSistema.Cliente);
+        var usuario = new Usuario
+        {
+            Nombre = "Cliente Uno",
+            Email = "cliente-perfil@test.local",
+            PasswordHash = hasher.Hash("Cliente123!"),
+            AuthProvider = AuthProvider.Local,
+            RolId = clienteRol.Id,
+            Estado = UsuarioEstado.Activo
+        };
+        db.Usuarios.Add(usuario);
+        db.SaveChanges();
+        db.Clientes.Add(new Cliente
+        {
+            Nombre = "Cliente Uno",
+            Telefono = "111",
+            Email = "cliente-perfil@test.local",
+            UsuarioId = usuario.Id,
+            Activo = true,
+            Visitas = 2
+        });
+        db.SaveChanges();
+
+        var perfil = await service.UpdatePerfilClienteAsync(usuario.Id, new UpdatePerfilClienteRequest
+        {
+            Nombre = "Cliente Dos",
+            Email = "cliente-perfil@test.local",
+            Telefono = "222",
+            PasswordActual = "Cliente123!",
+            PasswordNueva = "Cliente456!"
+        });
+
+        Assert.Equal("Cliente Dos", perfil.Nombre);
+        Assert.Equal("222", perfil.Telefono);
+        Assert.Equal(2, perfil.Visitas);
+        Assert.True(hasher.Verify("Cliente456!", db.Usuarios.Single(u => u.Id == usuario.Id).PasswordHash!));
+        Assert.Equal("Cliente Dos", db.Clientes.Single(c => c.UsuarioId == usuario.Id).Nombre);
+    }
 }

@@ -97,7 +97,8 @@ body {
 }
 
 .dashboard-admin,
-.dashboard-empleado {
+.dashboard-empleado,
+.dashboard-cliente {
   max-width: 1100px;
 }
 

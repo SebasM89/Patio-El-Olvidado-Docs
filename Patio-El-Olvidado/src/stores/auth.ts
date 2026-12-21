@@ -105,6 +105,16 @@ export const useAuthStore = defineStore('auth', () => {
     })
   }
 
+  function updateLocalUser(partial: { nombre?: string; email?: string }) {
+    if (!usuario.value) return
+    usuario.value = {
+      ...usuario.value,
+      nombre: partial.nombre ?? usuario.value.nombre,
+      email: partial.email ?? usuario.value.email,
+    }
+    localStorage.setItem(USER_KEY, JSON.stringify(usuario.value))
+  }
+
   async function logout() {
     try {
       if (refreshToken.value) {
@@ -127,6 +137,7 @@ export const useAuthStore = defineStore('auth', () => {
     loginWithGoogle,
     logout,
     refreshSession,
+    updateLocalUser,
     clearSession,
   }
 })

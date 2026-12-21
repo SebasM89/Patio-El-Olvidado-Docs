@@ -212,6 +212,73 @@ public class AuthService : IAuthService
         return new MessageResponse { Message = genericMessage };
     }
 
+    public async Task<PerfilClienteDto> GetPerfilClienteAsync(
+        int usuarioId,
+        CancellationToken cancellationToken = default)
+    {
+        var usuario = await RequireClienteAsync(usuarioId, cancellationToken);
+        var ficha = await _clientes.GetByUsuarioIdAsync(usuarioId, cancellationToken);
+        return MapPerfil(usuario, ficha);
+    }
+
+    public async Task<PerfilClienteDto> UpdatePerfilClienteAsync(
+        int usuarioId,
+        UpdatePerfilClienteRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var usuario = await RequireClienteAsync(usuarioId, cancellationToken);
+        var ficha = await _clientes.GetByUsuarioIdAsync(usuarioId, cancellationToken);
+
+        var nombre = request.Nombre.Trim();
+        var email = request.Email.Trim().ToLowerInvariant();
+        var puedeCambiarEmail = string.Equals(usuario.AuthProvider, AuthProvider.Local, StringComparison.Ordinal);
+
+        if (!puedeCambiarEmail && !string.Equals(usuario.Email, email, StringComparison.OrdinalIgnoreCase))
+            throw new AppException("El email de una cuenta Google no se puede cambiar.", 400);
+
+        if (puedeCambiarEmail && await _usuarios.EmailExistsAsync(email, usuario.Id, cancellationToken))
+            throw new AppException("Ya existe un usuario con ese email.", 409);
+
+        if (ficha is not null)
+        {
+            var telefono = request.Telefono?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(telefono))
+                throw new AppException("El teléfono es obligatorio.", 400);
+            if (telefono.Length > 30)
+                throw new AppException("El teléfono no puede superar 30 caracteres.", 400);
+
+            if (!string.IsNullOrWhiteSpace(email)
+                && await _clientes.EmailExistsAsync(email, ficha.Id, cancellationToken))
+                throw new AppException("Ya existe un cliente con ese email.", 409);
+
+            ficha.Nombre = nombre;
+            ficha.Telefono = telefono;
+            ficha.Email = email;
+            await _clientes.UpdateAsync(ficha, cancellationToken);
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.PasswordNueva))
+        {
+            if (string.IsNullOrEmpty(usuario.PasswordHash))
+                throw new AppException("Esta cuenta entra con Google y no tiene contraseña local.", 400);
+            if (string.IsNullOrWhiteSpace(request.PasswordActual)
+                || !_passwordHasher.Verify(request.PasswordActual, usuario.PasswordHash))
+                throw new AppException("La contraseña actual no es correcta.", 400);
+            if (request.PasswordNueva.Trim().Length < 8)
+                throw new AppException("La contraseña debe tener al menos 8 caracteres.", 400);
+
+            usuario.PasswordHash = _passwordHasher.Hash(request.PasswordNueva);
+        }
+
+        usuario.Nombre = nombre;
+        if (puedeCambiarEmail)
+            usuario.Email = email;
+
+        await _usuarios.UpdateAsync(usuario, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return MapPerfil(usuario, ficha);
+    }
+
     public async Task<MessageResponse> ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken = default)
     {
         var resetToken = await _passwordResetTokens.GetByTokenAsync(request.Token, cancellationToken)
@@ -312,6 +379,34 @@ public class AuthService : IAuthService
             Usuario = MapUsuario(usuario)
         };
     }
+
+    private async Task<Usuario> RequireClienteAsync(int usuarioId, CancellationToken cancellationToken)
+    {
+        var usuario = await _usuarios.GetByIdAsync(usuarioId, cancellationToken)
+            ?? throw new AppException("Usuario no encontrado.", 404);
+
+        if (!string.Equals(usuario.Rol?.Nombre, RolesSistema.Cliente, StringComparison.Ordinal))
+            throw new AppException("Solo el cliente puede gestionar este perfil.", 403);
+
+        if (usuario.Estado == UsuarioEstado.Inactivo)
+            throw new AppException("Usuario inactivo.", 403);
+
+        return usuario;
+    }
+
+    private static PerfilClienteDto MapPerfil(Usuario usuario, Cliente? ficha) => new()
+    {
+        Id = usuario.Id,
+        Nombre = usuario.Nombre,
+        Email = usuario.Email,
+        Rol = usuario.Rol.Nombre,
+        AuthProvider = usuario.AuthProvider,
+        PuedeCambiarPassword = !string.IsNullOrEmpty(usuario.PasswordHash),
+        PuedeCambiarEmail = string.Equals(usuario.AuthProvider, AuthProvider.Local, StringComparison.Ordinal),
+        TieneFicha = ficha is not null,
+        Telefono = ficha?.Telefono,
+        Visitas = ficha?.Visitas
+    };
 
     private static UsuarioAuthDto MapUsuario(Usuario usuario) => new()
     {

@@ -176,6 +176,15 @@ const router = createRouter({
         roles: ['Cliente'],
       },
     },
+    {
+      path: '/mi-perfil',
+      name: 'mi-perfil',
+      component: () => import('../views/MiPerfilView.vue'),
+      meta: {
+        requiresAuth: true,
+        roles: ['Cliente'],
+      },
+    },
   ],
 })
 

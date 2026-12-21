@@ -41,3 +41,24 @@ export interface ResetPasswordPayload {
   token: string
   newPassword: string
 }
+
+export interface PerfilCliente {
+  id: number
+  nombre: string
+  email: string
+  rol: string
+  authProvider: string
+  puedeCambiarPassword: boolean
+  puedeCambiarEmail: boolean
+  tieneFicha: boolean
+  telefono: string | null
+  visitas: number | null
+}
+
+export interface UpdatePerfilClientePayload {
+  nombre: string
+  email: string
+  telefono?: string | null
+  passwordActual?: string | null
+  passwordNueva?: string | null
+}

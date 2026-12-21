@@ -124,6 +124,11 @@ public class PedidoService : IPedidoService
 
         EnsureOwnership(pedido, usuarioId, rol);
 
+        if (IsCliente(rol))
+            throw new AppException(
+                "El cliente no puede editar pedidos. Cancelá el pedido y creá uno nuevo.",
+                StatusCodes.Status403Forbidden);
+
         // RN-04: solo se pueden modificar pedidos en EnPreparacion. Cobrado es terminal (RN-17).
         if (pedido.Estado != PedidoEstado.EnPreparacion)
             throw new AppException(

@@ -193,9 +193,71 @@ const gruposEmpleado = computed(() => [
   },
 ])
 
+const gruposCliente = computed(() => [
+  {
+    id: 'salon',
+    titulo: 'Salón',
+    descripcion: 'Carta, pedidos y mesas',
+    items: [
+      {
+        to: '/menu',
+        titulo: 'Menú',
+        desc: 'Ver catálogo de productos',
+      },
+      {
+        to: '/pedidos',
+        titulo: 'Pedidos',
+        desc: 'Crear, seguir y cancelar tus pedidos',
+      },
+      {
+        to: '/reservas',
+        titulo: 'Reservas',
+        desc: 'Reservar una mesa y cancelar tus turnos',
+      },
+    ],
+  },
+  {
+    id: 'carta',
+    titulo: 'Carta y avisos',
+    descripcion: 'Promociones e historia',
+    items: [
+      {
+        to: '/promociones',
+        titulo: 'Promociones',
+        desc: 'Promociones vigentes hoy',
+      },
+      {
+        to: '/historia',
+        titulo: 'Historia',
+        desc: 'Consultar la historia del restaurante',
+      },
+    ],
+  },
+  {
+    id: 'cuenta',
+    titulo: 'Mi cuenta',
+    descripcion: 'Perfil, consumos y visitas',
+    items: [
+      {
+        to: '/mi-perfil',
+        titulo: 'Mi perfil',
+        desc: 'Nombre, email, teléfono y contraseña',
+      },
+      {
+        to: '/mi-historial',
+        titulo: 'Mi historial',
+        desc: 'Consultá tus consumos y visitas',
+      },
+    ],
+  },
+])
+
+const esCliente = computed(() => auth.rol === 'Cliente')
+
 const gruposPanel = computed(() => {
   if (esAdmin.value) return gruposAdmin.value
   if (esEmpleado.value) return gruposEmpleado.value
+  if (esCliente.value) return gruposCliente.value
   return null
 })
 
@@ -212,7 +274,11 @@ onMounted(() => {
 <template>
   <div
     class="dashboard"
-    :class="{ 'dashboard-admin': esAdmin, 'dashboard-empleado': esEmpleado }"
+    :class="{
+      'dashboard-admin': esAdmin,
+      'dashboard-empleado': esEmpleado,
+      'dashboard-cliente': esCliente,
+    }"
   >
     <header class="dashboard-header">
       <div>
@@ -242,40 +308,13 @@ onMounted(() => {
             >
               <span class="nav-title">
                 {{ item.titulo }}
-                <span v-if="item.badge" class="nav-badge">{{ item.badge }}</span>
+                <span v-if="'badge' in item && item.badge" class="nav-badge">{{ item.badge }}</span>
               </span>
               <span class="nav-desc">{{ item.desc }}</span>
             </RouterLink>
           </nav>
         </section>
       </div>
-
-      <nav v-else class="dashboard-nav">
-        <RouterLink to="/menu" class="nav-card">
-          <span class="nav-title">Gestión de menú</span>
-          <span class="nav-desc">Ver catálogo</span>
-        </RouterLink>
-        <RouterLink to="/historia" class="nav-card">
-          <span class="nav-title">Historia</span>
-          <span class="nav-desc">Consultar la historia del restaurante</span>
-        </RouterLink>
-        <RouterLink to="/promociones" class="nav-card">
-          <span class="nav-title">Promociones</span>
-          <span class="nav-desc">Promociones vigentes hoy</span>
-        </RouterLink>
-        <RouterLink to="/pedidos" class="nav-card">
-          <span class="nav-title">Pedidos</span>
-          <span class="nav-desc">Crear y seguir tus pedidos</span>
-        </RouterLink>
-        <RouterLink to="/reservas" class="nav-card">
-          <span class="nav-title">Reservas</span>
-          <span class="nav-desc">Reservar una mesa y cancelar tus turnos</span>
-        </RouterLink>
-        <RouterLink to="/mi-historial" class="nav-card">
-          <span class="nav-title">Mi historial</span>
-          <span class="nav-desc">Consultá tus consumos y visitas</span>
-        </RouterLink>
-      </nav>
 
       <p class="hint">Módulos disponibles según tu rol.</p>
     </section>

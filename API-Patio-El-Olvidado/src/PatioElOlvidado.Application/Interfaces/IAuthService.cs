@@ -10,4 +10,6 @@ public interface IAuthService
     Task LogoutAsync(LogoutRequest request, CancellationToken cancellationToken = default);
     Task<MessageResponse> ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken cancellationToken = default);
     Task<MessageResponse> ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken = default);
+    Task<PerfilClienteDto> GetPerfilClienteAsync(int usuarioId, CancellationToken cancellationToken = default);
+    Task<PerfilClienteDto> UpdatePerfilClienteAsync(int usuarioId, UpdatePerfilClienteRequest request, CancellationToken cancellationToken = default);
 }

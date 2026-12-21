@@ -367,16 +367,20 @@ async function load() {
   loading.value = true
   error.value = null
   try {
-    const { data } = await pedidoService.list({
-      estado: filters.estado !== 'todos' ? filters.estado : undefined,
-      tipo: filters.tipo !== 'todos' ? filters.tipo : undefined,
-      clienteId:
-        isStaff.value && filters.clienteId !== 'todos' ? filters.clienteId : undefined,
-      productoId: filters.productoId !== 'todos' ? filters.productoId : undefined,
-      orden: filters.orden,
-      desde: isoFromMs(instanteDesdeBaMs()),
-      hasta: isoFromMs(instanteHastaBaMs()),
-    })
+    const { data } = await pedidoService.list(
+      isCliente.value
+        ? { orden: 'recientes' }
+        : {
+            estado: filters.estado !== 'todos' ? filters.estado : undefined,
+            tipo: filters.tipo !== 'todos' ? filters.tipo : undefined,
+            clienteId:
+              isStaff.value && filters.clienteId !== 'todos' ? filters.clienteId : undefined,
+            productoId: filters.productoId !== 'todos' ? filters.productoId : undefined,
+            orden: filters.orden,
+            desde: isoFromMs(instanteDesdeBaMs()),
+            hasta: isoFromMs(instanteHastaBaMs()),
+          },
+    )
     pedidos.value = data
   } catch (e: unknown) {
     error.value =
@@ -507,7 +511,7 @@ async function cambiarEstado(p: Pedido, estado: 'Listo' | 'Entregado' | 'Cancela
 }
 
 function canEdit(p: Pedido) {
-  return p.estado === 'EnPreparacion'
+  return isStaff.value && p.estado === 'EnPreparacion'
 }
 
 function canCancel(p: Pedido) {
@@ -677,7 +681,7 @@ onMounted(async () => {
   } catch {
     /* listado de productos puede fallar; el alta lo mostrará */
   }
-  await loadProductosFiltro()
+  if (isStaff.value) await loadProductosFiltro()
   await loadClientes()
   await loadMesas()
   await load()
@@ -689,7 +693,7 @@ onMounted(async () => {
     <header class="menu-header">
       <div>
         <h1>Pedidos</h1>
-        <p>Local y para llevar · Cobro</p>
+        <p>{{ isCliente ? 'Tus pedidos' : 'Local y para llevar · Cobro' }}</p>
       </div>
       <div class="header-actions">
         <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>
@@ -709,7 +713,7 @@ onMounted(async () => {
       success
     }}</Message>
 
-    <section class="filters">
+    <section v-if="isStaff" class="filters">
       <div class="filter-field">
         <label for="estado">Estado</label>
         <Select
@@ -814,7 +818,7 @@ onMounted(async () => {
     </section>
 
     <DataTable :value="pedidosVisibles" :loading="loading" striped-rows class="menu-table" data-key="id">
-      <Column field="id" header="#" style="width: 4rem" />
+      <Column v-if="isStaff" field="id" header="#" style="width: 4rem" />
       <Column header="Tipo">
         <template #body="{ data }">
           {{ data.tipo === 'ParaLlevar' ? 'Para llevar' : data.tipo }}
@@ -909,8 +913,8 @@ onMounted(async () => {
     </DataTable>
 
     <p v-if="isCliente" class="hint">
-      Como cliente solo ves y gestionás tus propios pedidos. Podés cancelar mientras estén en
-      preparación. El cobro lo realiza el personal.
+      Como cliente solo ves tus propios pedidos. No podés editarlos: cancelá el pedido y creá uno
+      nuevo. Podés cancelar mientras estén en preparación. El cobro lo realiza el personal.
     </p>
 
     <Dialog

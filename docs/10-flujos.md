@@ -2,7 +2,7 @@ Flujo General
 Autenticación
 → (rama local) email + password → JWT
 → (rama Google) GIS id_token → validar → link o alta Cliente → JWT
-→ Dashboard según rol
+→ Dashboard según rol (Cliente: grupos Salón, Carta y avisos, Mi cuenta)
 
 Flujo promoción de roles (RN-16)
 Google primer login → siempre Cliente (+ ficha Clientes)
@@ -18,7 +18,7 @@ Google primer login → siempre Cliente (+ ficha Clientes)
 Flujo Pedidos
 Menú
 → Pedido (Local: elegir mesa del catálogo; ParaLlevar: sin mesa)
-→ Listado: columna Pedido (Local con mesa → `Mesa {n}` + líneas; Local legado → `Sin mesa` + líneas; ParaLlevar → solo líneas). Filtro en tiempo real por estado (incluye Cobrado), tipo, Producto, Desde/Hasta con hora opcional (instante civil Buenos Aires → UTC ISO con Z; Hasta inclusivo al minuto o al día), cliente y acción (staff: Entregar / Cobrar con saldo pendiente / Cancelar); sin botón Filtrar. Botón de orden junto a Limpiar (default recientes). Limpiar filtros restablece Todos (incluye Producto), vacía fechas y horas y vuelve el orden a recientes. Hora sin fecha o Hasta menor que Desde: aviso y tabla vacía, sin GET. Cliente ve Producto, fechas, horas, orden y Limpiar; no ve Cliente ni Acción. El botón Cobrar se oculta si el pedido no es cobrable. En fila Cobrado, Admin ve Pagos.
+→ Listado: columna Pedido (Local con mesa → `Mesa {n}` + líneas; Local legado → `Sin mesa` + líneas; ParaLlevar → solo líneas). Filtro en tiempo real por estado (incluye Cobrado), tipo, Producto, Desde/Hasta con hora opcional (instante civil Buenos Aires → UTC ISO con Z; Hasta inclusivo al minuto o al día), cliente y acción (staff: Entregar / Cobrar con saldo pendiente / Cancelar); sin botón Filtrar. Botón de orden junto a Limpiar (default recientes). Limpiar filtros restablece Todos (incluye Producto), vacía fechas y horas y vuelve el orden a recientes. Hora sin fecha o Hasta menor que Desde: aviso y tabla vacía, sin GET. Cliente no ve filtros, ni columna #, ni Editar; cancela y crea de nuevo. El botón Cobrar se oculta si el pedido no es cobrable. En fila Cobrado, Admin ve Pagos.
 → Cocina (Listo saldado ya es Cobrado: no se marca Entregado)
 → Pago: cobro completo → Cobrado; parcial no cambia el estado
 → Caja del día (Admin y Empleado; enlace desde Pedidos): Fecha UTC, totales RN-08, listado de solo lectura de productos vendidos y ventas cobradas (pedidos Cobrado por fecha de cobro; parcial no entra). Sin filtros de producto ni método. Día sin cobrados: «No hay productos cobrados en esta fecha.»
@@ -41,13 +41,13 @@ Admin en Usuarios → alta de cuenta Cliente (sin auto-crear ficha en alta local
 → Tabla: visitas e Historial si hay ficha vinculada (`clienteId`)
 → Fidelización (RN-05) al crear pedido / cobro
 → `/clientes` redirige: Admin a `/usuarios?seccion=clientes`; Empleado u otro a `/dashboard`
-→ Cliente: `/mi-historial`
+→ Cliente: `/mi-perfil` y `/mi-historial` (sin # ni Subtotal; visitas acumuladas destacadas)
 → Pedidos y Reservas asocian cliente vía `GET /api/clientes`
 
 Flujo Menú
 Abrir `/menu`
-→ Filtros en tiempo real: Buscar, Categoría y Etiqueta (debounce 300 ms); Admin: Solo activos al toque
-→ Sin botón Filtrar. Limpiar filtro vacía los tres campos (Admin: Solo activos marcado) y recarga una vez
+→ Filtros en tiempo real: Buscar (debounce 300 ms); Categoría y Etiqueta en Select con valores de los productos cargados; Admin: Solo activos al toque
+→ Sin botón Filtrar. Limpiar filtro vacía Buscar, pone Categoría y Etiqueta en Todas (Admin: Solo activos marcado) y recarga una vez
 → Empleado y Cliente: siempre solo activos
 
 Flujo Reservas

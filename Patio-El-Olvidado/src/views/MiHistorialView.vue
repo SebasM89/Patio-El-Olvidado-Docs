@@ -5,7 +5,6 @@ import type { Cliente, HistorialConsumoItem } from '../types/cliente'
 import Message from 'primevue/message'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
-import Tag from 'primevue/tag'
 
 const perfil = ref<Cliente | null>(null)
 const items = ref<HistorialConsumoItem[]>([])
@@ -61,17 +60,16 @@ onMounted(load)
 
     <section v-if="perfil" class="perfil-card">
       <p><strong>{{ perfil.nombre }}</strong> · {{ perfil.telefono }}</p>
-      <p>
-        Visitas acumuladas:
-        <Tag :value="String(perfil.visitas)" severity="info" />
-        <span v-if="perfil.visitas % 5 === 4" class="hint-rn">
-          — ¡Tu próximo pedido completo tiene 10% de descuento!
-        </span>
+      <div class="visitas-destacadas">
+        <span class="visitas-label">Visitas acumuladas</span>
+        <strong class="visitas-valor">{{ perfil.visitas }}</strong>
+      </div>
+      <p v-if="perfil.visitas % 5 === 4" class="hint-rn">
+        ¡Tu próximo pedido completo tiene 10% de descuento!
       </p>
     </section>
 
     <DataTable :value="items" :loading="loading" striped-rows class="menu-table" data-key="pedidoId">
-      <Column field="pedidoId" header="#" style="width: 4rem" />
       <Column header="Fecha">
         <template #body="{ data }">
           {{ new Date(data.fechaCreacion).toLocaleString('es-AR') }}
@@ -79,9 +77,6 @@ onMounted(load)
       </Column>
       <Column field="tipo" header="Tipo" />
       <Column field="estado" header="Estado" />
-      <Column header="Subtotal">
-        <template #body="{ data }">{{ money(data.subtotal) }}</template>
-      </Column>
       <Column header="Total">
         <template #body="{ data }">{{ money(data.total) }}</template>
       </Column>
@@ -102,8 +97,28 @@ onMounted(load)
   background: color-mix(in srgb, var(--p-surface-100, #f4f4f5) 80%, transparent);
   border-radius: 8px;
 }
+.visitas-destacadas {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin: 0.85rem 0 0.35rem;
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  background: #fff7ed;
+  border: 1px solid #fdba74;
+}
+.visitas-label {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #9a3412;
+}
+.visitas-valor {
+  font-size: 1.85rem;
+  line-height: 1;
+  color: #c2410c;
+}
 .hint-rn {
-  margin-left: 0.5rem;
+  margin: 0.35rem 0 0;
   font-size: 0.9rem;
   opacity: 0.85;
 }

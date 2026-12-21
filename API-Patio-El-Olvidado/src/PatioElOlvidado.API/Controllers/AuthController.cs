@@ -1,8 +1,10 @@
+using System.Security.Claims;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PatioElOlvidado.Application.DTOs.Auth;
 using PatioElOlvidado.Application.Interfaces;
+using PatioElOlvidado.Domain.Enums;
 
 namespace PatioElOlvidado.API.Controllers;
 
@@ -18,6 +20,7 @@ public class AuthController : ControllerBase
     private readonly IValidator<LogoutRequest> _logoutValidator;
     private readonly IValidator<ForgotPasswordRequest> _forgotValidator;
     private readonly IValidator<ResetPasswordRequest> _resetValidator;
+    private readonly IValidator<UpdatePerfilClienteRequest> _perfilValidator;
 
     public AuthController(
         IAuthService authService,
@@ -26,7 +29,8 @@ public class AuthController : ControllerBase
         IValidator<RefreshRequest> refreshValidator,
         IValidator<LogoutRequest> logoutValidator,
         IValidator<ForgotPasswordRequest> forgotValidator,
-        IValidator<ResetPasswordRequest> resetValidator)
+        IValidator<ResetPasswordRequest> resetValidator,
+        IValidator<UpdatePerfilClienteRequest> perfilValidator)
     {
         _authService = authService;
         _loginValidator = loginValidator;
@@ -35,6 +39,7 @@ public class AuthController : ControllerBase
         _logoutValidator = logoutValidator;
         _forgotValidator = forgotValidator;
         _resetValidator = resetValidator;
+        _perfilValidator = perfilValidator;
     }
 
     [HttpPost("login")]
@@ -98,5 +103,38 @@ public class AuthController : ControllerBase
         await _resetValidator.ValidateAndThrowAsync(request, cancellationToken);
         var result = await _authService.ResetPasswordAsync(request, cancellationToken);
         return Ok(result);
+    }
+
+    [HttpGet("me")]
+    [Authorize(Roles = RolesSistema.Cliente)]
+    [ProducesResponseType(typeof(PerfilClienteDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<PerfilClienteDto>> GetMe(CancellationToken cancellationToken)
+    {
+        var perfil = await _authService.GetPerfilClienteAsync(GetUsuarioId(), cancellationToken);
+        return Ok(perfil);
+    }
+
+    [HttpPut("me")]
+    [Authorize(Roles = RolesSistema.Cliente)]
+    [ProducesResponseType(typeof(PerfilClienteDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<PerfilClienteDto>> UpdateMe(
+        [FromBody] UpdatePerfilClienteRequest request,
+        CancellationToken cancellationToken)
+    {
+        await _perfilValidator.ValidateAndThrowAsync(request, cancellationToken);
+        var perfil = await _authService.UpdatePerfilClienteAsync(GetUsuarioId(), request, cancellationToken);
+        return Ok(perfil);
+    }
+
+    private int GetUsuarioId()
+    {
+        var idClaim = User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? throw new UnauthorizedAccessException("Token sin identificador de usuario.");
+        if (!int.TryParse(idClaim, out var usuarioId))
+            throw new UnauthorizedAccessException("Identificador de usuario inválido.");
+        return usuarioId;
     }
 }

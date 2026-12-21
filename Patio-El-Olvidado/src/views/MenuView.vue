@@ -13,11 +13,18 @@ import Message from 'primevue/message'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import Tag from 'primevue/tag'
+import Select from 'primevue/select'
+
+interface FiltroOption {
+  label: string
+  value: string
+}
 
 const auth = useAuthStore()
 const isAdmin = computed(() => auth.rol === 'Admin')
 
 const productos = ref<Producto[]>([])
+const catalogoFiltros = ref<Producto[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
 const success = ref<string | null>(null)
@@ -43,9 +50,52 @@ const form = reactive<ProductoPayload>({
 
 const dialogTitle = computed(() => (editingId.value ? 'Editar producto' : 'Nuevo producto'))
 
+const categoriaOptions = computed<FiltroOption[]>(() => {
+  const values = uniqueSorted(
+    catalogoFiltros.value.map((p) => p.categoria.trim()).filter(Boolean),
+  )
+  return [{ label: 'Todas', value: '' }, ...values.map((value) => ({ label: value, value }))]
+})
+
+const etiquetaOptions = computed<FiltroOption[]>(() => {
+  const values = uniqueSorted(catalogoFiltros.value.flatMap((p) => etiquetaList(p.etiquetas)))
+  return [{ label: 'Todas', value: '' }, ...values.map((value) => ({ label: value, value }))]
+})
+
 let loadSeq = 0
+let catalogoSeq = 0
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 let skipFilterWatch = false
+
+function uniqueSorted(values: string[]): string[] {
+  return [...new Set(values)].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }))
+}
+
+function soloActivosConsulta() {
+  return isAdmin.value ? filters.soloActivos : true
+}
+
+async function loadCatalogoFiltros() {
+  const seq = ++catalogoSeq
+  try {
+    const { data } = await productoService.list({
+      soloActivos: soloActivosConsulta(),
+    })
+    if (seq !== catalogoSeq) return
+    catalogoFiltros.value = data
+    if (filters.categoria && !data.some((p) => p.categoria.trim() === filters.categoria)) {
+      filters.categoria = ''
+    }
+    if (
+      filters.etiqueta &&
+      !data.some((p) => etiquetaList(p.etiquetas).includes(filters.etiqueta))
+    ) {
+      filters.etiqueta = ''
+    }
+  } catch {
+    if (seq !== catalogoSeq) return
+  }
+}
 
 async function load() {
   const seq = ++loadSeq
@@ -56,7 +106,7 @@ async function load() {
       q: filters.q || undefined,
       categoria: filters.categoria || undefined,
       etiqueta: filters.etiqueta || undefined,
-      soloActivos: isAdmin.value ? filters.soloActivos : true,
+      soloActivos: soloActivosConsulta(),
     })
     if (seq !== loadSeq) return
     productos.value = data
@@ -89,7 +139,7 @@ async function limpiarFiltro() {
   if (isAdmin.value) filters.soloActivos = true
   await nextTick()
   skipFilterWatch = false
-  await load()
+  await Promise.all([loadCatalogoFiltros(), load()])
 }
 
 function openCreate() {
@@ -142,7 +192,7 @@ async function save() {
       success.value = 'Producto creado.'
     }
     dialogVisible.value = false
-    await load()
+    await Promise.all([loadCatalogoFiltros(), load()])
   } catch (e: unknown) {
     const status = (e as { response?: { status?: number; data?: { message?: string } } })?.response
       ?.status
@@ -163,7 +213,7 @@ async function remove(p: Producto) {
   try {
     await productoService.remove(p.id)
     success.value = 'Producto desactivado.'
-    await load()
+    await Promise.all([loadCatalogoFiltros(), load()])
   } catch (e: unknown) {
     const status = (e as { response?: { status?: number } })?.response?.status
     error.value =
@@ -179,7 +229,7 @@ function etiquetaList(raw: string | null): string[] {
 }
 
 watch(
-  () => [filters.q, filters.categoria, filters.etiqueta] as const,
+  () => filters.q,
   () => {
     if (skipFilterWatch) return
     scheduleSearch()
@@ -187,14 +237,24 @@ watch(
 )
 
 watch(
-  () => filters.soloActivos,
+  () => [filters.categoria, filters.etiqueta] as const,
   () => {
-    if (skipFilterWatch || !isAdmin.value) return
+    if (skipFilterWatch) return
     void load()
   },
 )
 
-onMounted(load)
+watch(
+  () => filters.soloActivos,
+  () => {
+    if (skipFilterWatch || !isAdmin.value) return
+    void Promise.all([loadCatalogoFiltros(), load()])
+  },
+)
+
+onMounted(() => {
+  void Promise.all([loadCatalogoFiltros(), load()])
+})
 
 onUnmounted(() => {
   if (searchTimer) clearTimeout(searchTimer)
@@ -226,11 +286,29 @@ onUnmounted(() => {
       </div>
       <div class="filter-field">
         <label for="categoria">Categoría</label>
-        <InputText id="categoria" v-model="filters.categoria" placeholder="Ej. Bebidas" class="w-full" />
+        <Select
+          id="categoria"
+          v-model="filters.categoria"
+          :options="categoriaOptions"
+          option-label="label"
+          option-value="value"
+          placeholder="Todas"
+          filter
+          class="w-full"
+        />
       </div>
       <div class="filter-field">
         <label for="etiqueta">Etiqueta</label>
-        <InputText id="etiqueta" v-model="filters.etiqueta" placeholder="Ej. clasico" class="w-full" />
+        <Select
+          id="etiqueta"
+          v-model="filters.etiqueta"
+          :options="etiquetaOptions"
+          option-label="label"
+          option-value="value"
+          placeholder="Todas"
+          filter
+          class="w-full"
+        />
       </div>
       <div v-if="isAdmin" class="filter-field check">
         <label for="soloActivos">Solo activos</label>

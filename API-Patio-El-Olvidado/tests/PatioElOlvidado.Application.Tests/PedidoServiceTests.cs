@@ -195,6 +195,30 @@ public class PedidoServiceTests
     }
 
     [Fact]
+    public async Task Update_Cliente_Throws403()
+    {
+        var (service, _, activo, _, _) = CreateSut();
+        var created = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.ParaLlevar,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 20);
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            service.UpdateAsync(
+                created.Id,
+                new UpdatePedidoRequest
+                {
+                    Tipo = PedidoTipo.ParaLlevar,
+                    Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 2 }]
+                },
+                20,
+                RolesSistema.Cliente));
+
+        Assert.Equal(403, ex.StatusCode);
+    }
+
+    [Fact]
     public async Task Update_EnPreparacion_RecalculatesTotales()
     {
         var (service, _, activo, _, mesa) = CreateSut();
@@ -213,7 +237,7 @@ public class PedidoServiceTests
                 Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 3 }]
             },
             5,
-            RolesSistema.Cliente);
+            RolesSistema.Admin);
 
         Assert.Equal(PedidoTipo.ParaLlevar, updated.Tipo);
         Assert.Equal(3000m, updated.Total);

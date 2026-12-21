@@ -8,6 +8,8 @@ import type {
   MessageResponse,
   RefreshPayload,
   ResetPasswordPayload,
+  PerfilCliente,
+  UpdatePerfilClientePayload,
 } from '../types/auth'
 
 export const authService = {
@@ -28,5 +30,11 @@ export const authService = {
   },
   resetPassword(payload: ResetPasswordPayload) {
     return api.post<MessageResponse>('/api/auth/reset-password', payload)
+  },
+  getMe() {
+    return api.get<PerfilCliente>('/api/auth/me')
+  },
+  updateMe(payload: UpdatePerfilClientePayload) {
+    return api.put<PerfilCliente>('/api/auth/me', payload)
   },
 }
