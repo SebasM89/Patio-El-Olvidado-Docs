@@ -368,6 +368,7 @@ onMounted(async () => {
       v-model:visible="dialogVisible"
       :header="dialogTitle"
       modal
+      class="promo-dialog"
       :style="{ width: 'min(520px, 95vw)' }"
     >
       <form class="product-form" @submit.prevent="save">
@@ -447,7 +448,7 @@ onMounted(async () => {
           <label for="activo">Activo</label>
         </div>
 
-        <div class="form-actions">
+        <div class="form-actions product-form-actions">
           <Button type="button" label="Cancelar" severity="secondary" text class="btn-cancelar" @click="dialogVisible = false" />
           <Button type="submit" label="Guardar" />
         </div>
@@ -472,5 +473,19 @@ onMounted(async () => {
 .comida-cat {
   margin-left: 0.5rem;
   opacity: 0.7;
+}
+
+:deep(.promo-dialog .form-actions.product-form-actions) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  justify-content: stretch;
+  justify-items: stretch;
+  gap: 0.65rem;
+}
+
+:deep(.promo-dialog .form-actions.product-form-actions .p-button) {
+  width: 100%;
+  min-height: 2.5rem;
+  justify-content: center;
 }
 </style>

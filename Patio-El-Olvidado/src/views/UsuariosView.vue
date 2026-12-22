@@ -1208,8 +1208,8 @@ onUnmounted(() => {
             </ul>
           </section>
         </template>
-        <div class="form-actions">
-          <Button type="button" label="Cerrar" severity="secondary" @click="cerrarResumen" />
+        <div class="form-actions ficha-emp-actions">
+          <Button type="button" label="Cerrar" severity="secondary" class="btn-cancelar" @click="cerrarResumen" />
         </div>
       </div>
     </Dialog>
@@ -1322,7 +1322,7 @@ onUnmounted(() => {
           {{ dialogError }}
         </Message>
 
-        <div class="form-actions">
+        <div class="form-actions product-form-actions">
           <Button type="button" label="Cancelar" severity="secondary" text class="btn-cancelar" @click="dialogVisible = false" />
           <Button
             type="submit"
@@ -1376,7 +1376,7 @@ onUnmounted(() => {
       @hide="cancelarCambioEstado"
     >
       <p class="confirm-copy">{{ confirmMessage }}</p>
-      <div class="form-actions">
+      <div class="form-actions product-form-actions">
         <Button type="button" label="Cancelar" severity="secondary" text class="btn-cancelar" @click="cancelarCambioEstado" />
         <Button
           type="button"

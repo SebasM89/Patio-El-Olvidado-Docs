@@ -4,7 +4,7 @@ Entradas
 - Productos (consulta: q, categoria, etiqueta, soloActivos; en `/menu` filtros en tiempo real, Categoría y Etiqueta en Select con valores de productos cargados, y Limpiar filtro)
 - Pedidos (tipo, cliente, detalles; personas en Local 1..100 — ParaLlevar no envía personas ni mesaId; mesaId del body se ignora; cambio de estado Listo | Entregado | Cancelado; filtro por estado incluye Cobrado; Desde/Hasta con hora opcional en America/Argentina/Cordoba; filtro productoId; orden recientes|antiguos; Limpiar filtros. Cliente: alta desde el carrito; `clienteId` del body se ignora y se asigna la ficha vinculada si existe)
 - Pagos (staff: pedido Listo o Entregado, método, monto, parcial permitido; Cliente: pedido propio EnPreparacion | Listo | Entregado, método, saldo completo; anulación solo Admin; GET pagos solo staff)
-- Clientes (Empleado en `/clientes`: nombre, teléfono y email opcional; búsqueda en tiempo real por `q`; Admin sigue el alta de cuenta en Usuarios)
+- Clientes (Empleado en `/clientes`: nombre, teléfono y email opcional; búsqueda en tiempo real por `q`; Limpiar filtros; tabla de a 15 filas por página; Admin sigue el alta de cuenta en Usuarios)
 - Empleados (edición de ficha existente desde Usuarios; puestoId de catálogo)
 - Puestos (catálogo de solo lectura)
 - Reservas (alta/edición: ambienteId, fecha, horaInicio, horaFin, personas, clienteId; agenda staff: fecha, ambienteId, clienteId, horaDesde, horaHasta en TIME civil BA; Limpiar filtros; consulta de cupo Cliente: fecha, horaInicio, horaFin, ambienteId, personas; Limpiar filtros de cupo)

@@ -638,6 +638,7 @@ onUnmounted(() => {
       v-model:visible="dialogVisible"
       :header="dialogTitle"
       modal
+      class="inventario-item-dialog"
       :style="{ width: 'min(480px, 95vw)' }"
     >
       <form class="product-form" @submit.prevent="save">
@@ -720,7 +721,7 @@ onUnmounted(() => {
           <label for="activo">Activo</label>
         </div>
 
-        <div class="form-actions">
+        <div class="form-actions product-form-actions">
           <Button type="button" label="Cancelar" severity="secondary" class="inventario-cancelar btn-cancelar" @click="dialogVisible = false" />
           <Button type="submit" label="Guardar" />
         </div>
@@ -841,3 +842,19 @@ onUnmounted(() => {
     </Dialog>
   </div>
 </template>
+
+<style scoped>
+:deep(.inventario-item-dialog .form-actions.product-form-actions) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  justify-content: stretch;
+  justify-items: stretch;
+  gap: 0.65rem;
+}
+
+:deep(.inventario-item-dialog .form-actions.product-form-actions .p-button) {
+  width: 100%;
+  min-height: 2.5rem;
+  justify-content: center;
+}
+</style>

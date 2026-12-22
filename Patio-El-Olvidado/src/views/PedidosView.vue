@@ -1084,7 +1084,7 @@ onMounted(async () => {
         </template>
 
         <template v-if="isStaff">
-          <label for="clientePedido">Cliente (fidelización)</label>
+          <label for="clientePedido">Cliente</label>
           <Select
             id="clientePedido"
             v-model="form.clienteId"
@@ -1113,10 +1113,6 @@ onMounted(async () => {
             placeholder="Sin promoción"
           />
           <p v-if="promoAviso" class="descuento-preview">{{ promoAviso }}</p>
-          <p class="hint">
-            Generales para cualquier pedido. Las demás, solo si este cliente ya las tiene disponibles.
-            No modifica el total.
-          </p>
         </template>
 
         <div class="lineas-editor">

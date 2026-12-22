@@ -40,7 +40,7 @@ Flujo Clientes
 Admin en Usuarios → alta de cuenta Cliente (sin auto-crear ficha en alta local)
 → Tabla: visitas e Historial si hay ficha vinculada (`clienteId`)
 → Fidelización (RN-05) al crear pedido / cobro
-→ `/clientes`: Admin redirige a `/usuarios?seccion=clientes`; Empleado lista y registra la ficha (`POST /api/clientes`); la búsqueda es en tiempo real, sin botón Buscar; otro rol vuelve a `/dashboard`
+→ `/clientes`: Admin redirige a `/usuarios?seccion=clientes`; Empleado lista y registra la ficha (`POST /api/clientes`); la búsqueda es en tiempo real, sin botón Buscar; Limpiar filtros vacía Buscar; la tabla muestra hasta 15 filas por página y paso a la siguiente; otro rol vuelve a `/dashboard`
 → Cliente: `/mi-perfil` y `/mi-historial` (sin # ni Subtotal; visitas acumuladas destacadas)
 → Pedidos y Reservas asocian cliente vía `GET /api/clientes`
 
@@ -57,7 +57,7 @@ Alta: Personas que vienen → Ambiente → cupo disponible → Fecha → Horario
 → Confirmación
 → Edición de Confirmada (PUT; auto-exclusión de cupo; 409 si no alcanza)
 → Barrido: Confirmada con ahoraLocal >= Fecha+HoraFin (San Francisco, Córdoba) pasa a Finalizada; GET puede persistir
-→ Cancelar o (staff) finalizar a mano una Confirmada vigente
+→ Cancelar o (staff) finalizar a mano una Confirmada vigente, con confirmación; si se rechaza, no cambia el estado
 → Staff: agenda del día (Fecha default hoy). Filtros en tiempo real de Fecha, Ambiente, Cliente y Hora desde/hasta (TIME civil BA, solape sin contacto de extremos). Sin Ver agenda. Limpiar filtros: hoy, Todos, Todos, horas vacías. Sin fecha o horas invertidas: aviso y tabla vacía, sin GET. Tras alta/edición, la agenda toma la fecha del formulario.
 → Cliente: barra de consulta de cupo (Día, Hora desde/hasta, Ambiente, Personas) en tiempo real vía `GET /api/reservas/disponibilidad`; sin botón Filtrar ni Consultar. Falta día u horario o horas invertidas: aviso y sin GET. El listado sigue mostrando solo las propias. Nueva reserva copia día, horario, ambiente y personas si la barra está completa y válida.
 → Alta o edición también 409 si un evento Confirmado superpuesto deja el ambiente sin cupo
@@ -70,7 +70,7 @@ Staff abre `/eventos` (Fecha default hoy, filtro Ambiente). Al cambiar Fecha o A
 → Confirmación (no crea fila en Reservas)
 → Edición de Confirmada (PUT; auto-exclusión de cupo; 409 si no alcanza)
 → Barrido: Confirmada con ahoraLocal >= Fecha+HoraFin (San Francisco, Córdoba) pasa a Finalizada
-→ Cancelar o finalizar a mano una Confirmada vigente
+→ Cancelar o finalizar a mano una Confirmada vigente, con confirmación; si se rechaza, no cambia el estado
 → Cliente: sin ruta ni card; `/api/eventos` responde 403
 
 Flujo Inventario

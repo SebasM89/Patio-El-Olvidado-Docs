@@ -33,6 +33,20 @@ const success = ref<string | null>(null)
 const dialogVisible = ref(false)
 const editingId = ref<number | null>(null)
 const dialogHeader = computed(() => (editingId.value ? 'Editar reserva' : 'Nueva reserva'))
+const confirmVisible = ref(false)
+const pendingEstado = ref<{ reserva: Reserva; estado: 'Cancelada' | 'Finalizada' } | null>(null)
+const confirmTitle = computed(() =>
+  pendingEstado.value?.estado === 'Finalizada' ? 'Finalizar reserva' : 'Cancelar reserva',
+)
+const confirmMessage = computed(() => {
+  if (!pendingEstado.value) return ''
+  return pendingEstado.value.estado === 'Finalizada'
+    ? '¿Estás seguro de finalizar esta reserva?'
+    : '¿Estás seguro de cancelar esta reserva?'
+})
+const confirmActionLabel = computed(() =>
+  pendingEstado.value?.estado === 'Finalizada' ? 'Finalizar' : 'Cancelar reserva',
+)
 
 const filters = reactive({
   fecha: todayIso(),
@@ -415,6 +429,24 @@ async function save() {
   }
 }
 
+function pedirCambioEstado(reserva: Reserva, estado: 'Cancelada' | 'Finalizada') {
+  pendingEstado.value = { reserva, estado }
+  confirmVisible.value = true
+}
+
+function cancelarCambioEstado() {
+  confirmVisible.value = false
+  pendingEstado.value = null
+}
+
+async function confirmarCambioEstado() {
+  if (!pendingEstado.value) return
+  const { reserva, estado } = pendingEstado.value
+  confirmVisible.value = false
+  pendingEstado.value = null
+  await cambiarEstado(reserva, estado)
+}
+
 async function cambiarEstado(reserva: Reserva, estado: 'Cancelada' | 'Finalizada') {
   error.value = null
   success.value = null
@@ -641,14 +673,14 @@ onMounted(async () => {
               label="Cancelar"
               size="small"
               class="btn-cancelar"
-              @click="cambiarEstado(data, 'Cancelada')"
+              @click="pedirCambioEstado(data, 'Cancelada')"
             />
             <Button
               v-if="isStaff && data.estado === 'Confirmada'"
               label="Finalizar"
               size="small"
               class="btn-finalizar"
-              @click="cambiarEstado(data, 'Finalizada')"
+              @click="pedirCambioEstado(data, 'Finalizada')"
             />
           </div>
         </template>
@@ -723,6 +755,32 @@ onMounted(async () => {
           <Button type="submit" :label="editingId ? 'Guardar' : 'Confirmar'" />
         </div>
       </form>
+    </Dialog>
+
+    <Dialog
+      v-model:visible="confirmVisible"
+      :header="confirmTitle"
+      modal
+      :closable="true"
+      :style="{ width: 'min(420px, 95vw)' }"
+      @hide="cancelarCambioEstado"
+    >
+      <p class="confirm-copy">{{ confirmMessage }}</p>
+      <div class="form-actions product-form-actions">
+        <Button
+          type="button"
+          label="Cancelar"
+          severity="secondary"
+          class="btn-cancelar"
+          @click="cancelarCambioEstado"
+        />
+        <Button
+          type="button"
+          :label="confirmActionLabel"
+          :severity="pendingEstado?.estado === 'Cancelada' ? 'danger' : 'success'"
+          @click="confirmarCambioEstado"
+        />
+      </div>
     </Dialog>
   </div>
 </template>

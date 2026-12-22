@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { clienteService } from '../services/clienteService'
 import type { Cliente } from '../types/cliente'
 import Button from 'primevue/button'
@@ -28,6 +28,7 @@ const form = reactive({
 
 let loadSeq = 0
 let searchTimer: ReturnType<typeof setTimeout> | null = null
+let skipFilterWatch = false
 
 function apiMessage(e: unknown, fallback: string) {
   return (
@@ -58,6 +59,18 @@ function scheduleSearch() {
   searchTimer = setTimeout(() => {
     void load()
   }, 300)
+}
+
+async function limpiarFiltros() {
+  skipFilterWatch = true
+  if (searchTimer) {
+    clearTimeout(searchTimer)
+    searchTimer = null
+  }
+  busqueda.value = ''
+  await nextTick()
+  skipFilterWatch = false
+  await load()
 }
 
 function openCreate() {
@@ -100,6 +113,7 @@ async function save() {
 }
 
 watch(busqueda, () => {
+  if (skipFilterWatch) return
   scheduleSearch()
 })
 
@@ -137,9 +151,19 @@ onUnmounted(() => {
           class="w-full"
         />
       </div>
+      <div class="filter-actions">
+        <Button
+          label="Limpiar filtros"
+          icon="pi pi-filter-slash"
+          severity="secondary"
+          outlined
+          :disabled="loading"
+          @click="limpiarFiltros"
+        />
+      </div>
     </section>
 
-    <TablaListado :value="clientes" :loading="loading" data-key="id">
+    <TablaListado :value="clientes" :loading="loading" data-key="id" :rows="15">
       <Column field="nombre" header="Nombre" />
       <Column field="telefono" header="Teléfono" />
       <Column header="Email">
@@ -169,7 +193,7 @@ onUnmounted(() => {
         <InputText id="telefonoCliente" v-model="form.telefono" class="w-full" maxlength="30" />
         <label for="emailCliente">Email</label>
         <InputText id="emailCliente" v-model="form.email" class="w-full" maxlength="150" />
-        <div class="form-actions">
+        <div class="form-actions product-form-actions">
           <Button type="button" label="Cancelar" severity="secondary" text class="btn-cancelar" @click="dialogVisible = false" />
           <Button type="submit" label="Registrar" :loading="guardando" />
         </div>
