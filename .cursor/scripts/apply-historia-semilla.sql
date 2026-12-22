@@ -1,6 +1,10 @@
--- Contenido demo de Historia (RF-11). Actualiza si sigue placeholder, imágenes decorativas obsoletas o texto con mojibake.
--- Ejecutar siempre con UTF-8: sqlcmd -S ... -d ElOlvidado -f 65001 -i apply-historia-semilla.sql
--- (sin -f 65001, sqlcmd puede grabar mal ó/í/ñ y el guión largo — en NVARCHAR).
+-- Semilla canónica de Historia (RF-11): mismo texto que DbSeeder.HistoriaSemilla* y Script-BD-Patio-El-Olvidado.sql.
+-- Secciones con # e imágenes [img:/fotos/Patio.jpg|...] servidas desde Patio-El-Olvidado/public/fotos/.
+-- Actualiza si sigue placeholder, imágenes decorativas obsoletas o texto con mojibake; no pisa ediciones del Admin.
+--
+-- Ejecutar siempre con UTF-8:
+--   sqlcmd -S (localdb)\mssqllocaldb -d ElOlvidado -f 65001 -i .cursor\scripts\apply-historia-semilla.sql
+-- En Windows, preferir apply-historia-semilla.ps1 (SqlClient Unicode) si sqlcmd distorsiona acentos.
 SET NOCOUNT ON;
 
 DECLARE @Titulo NVARCHAR(120) = N'Patio El Olvidado — Tradición cordobesa';

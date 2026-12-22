@@ -306,6 +306,6 @@
 - Semilla solo si no existe Id = 1. Si la fila ya existe, no se actualizan título ni texto. El texto demo usa secciones (`# título`), párrafos y marcadores `[img:/fotos/archivo.jpg|leyenda]` que el front interpreta en `/historia`.
   - Id = 1
   - Titulo = N'Patio El Olvidado — Tradición cordobesa'
-  - Texto = narrativa cordobesa con imágenes bajo `/fotos/` (ver `Script-BD-Patio-El-Olvidado.sql` y `.cursor/scripts/apply-historia-semilla.sql` para actualizar placeholders existentes)
+  - Texto = narrativa cordobesa con imágenes bajo `/fotos/` (semilla en `Script-BD-Patio-El-Olvidado.sql`, `.cursor/scripts/apply-historia-semilla.ps1` o `.sql` para actualizar placeholders en local/DEV)
   - ActualizadoUtc y ActualizadoPorUsuarioId NULL
 - No agrega columnas a Usuarios ni a otras tablas.

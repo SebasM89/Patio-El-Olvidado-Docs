@@ -1494,7 +1494,7 @@ public static class DbSeeder
                 """);
 
             // HistoriaRestaurante. Singleton Id = 1. Sin IDENTITY, sin Activo, sin ROWVERSION, sin índices extra.
-            // INSERT solo si no existe Id = 1. No hay UPDATE: una fila ya editada conserva título y texto.
+            // INSERT solo si no existe Id = 1. En Development, UPDATE suave si sigue placeholder (ver apply-historia-semilla.sql).
             await db.Database.ExecuteSqlRawAsync("""
                 IF OBJECT_ID(N'dbo.HistoriaRestaurante', N'U') IS NULL
                    AND OBJECT_ID(N'dbo.Usuarios', N'U') IS NOT NULL
@@ -1522,6 +1522,33 @@ public static class DbSeeder
                     VALUES (1, {HistoriaSemillaTitulo}, {HistoriaSemillaTexto}, NULL, NULL);
                 END
                 """);
+
+            if (env.IsDevelopment())
+            {
+                // Migración suave local: misma lógica que .cursor/scripts/apply-historia-semilla.sql (no pisa ediciones reales del Admin).
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    IF OBJECT_ID(N'dbo.HistoriaRestaurante', N'U') IS NOT NULL
+                    BEGIN
+                        UPDATE dbo.HistoriaRestaurante
+                        SET Titulo = {HistoriaSemillaTitulo},
+                            Texto = {HistoriaSemillaTexto},
+                            ActualizadoUtc = NULL,
+                            ActualizadoPorUsuarioId = NULL
+                        WHERE Id = 1
+                          AND (
+                            Texto LIKE N'%administrador puede reemplazar este texto%'
+                            OR CHARINDEX(N'[img:/fotos/Logo-Nombre.jpg', Texto) > 0
+                            OR CHARINDEX(N'[img:/fotos/fondo-madera-luces.jpg', Texto) > 0
+                            OR LEN(Texto) < 200
+                            OR Titulo LIKE N'%Ã%'
+                            OR Titulo LIKE N'%â€%'
+                            OR Texto LIKE N'%Ã%'
+                            OR Texto LIKE N'%â€%'
+                            OR Texto LIKE N'%naciÃ³%'
+                          );
+                    END
+                    """);
+            }
         }
 
         var ambientesCatalogo = new[] { "Ambiente 1", "Ambiente 2" };

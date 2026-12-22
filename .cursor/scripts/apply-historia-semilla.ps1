@@ -1,4 +1,15 @@
-﻿# Aplica semilla de Historia con SqlClient (Unicode). Uso: .\apply-historia-semilla.ps1
+﻿# Aplica la semilla canónica de Historia (RF-11): secciones # y [img:/fotos/Patio*.jpg].
+# Autocontenido: no depende de otros archivos. Mismo texto que DbSeeder y Script-BD-Patio-El-Olvidado.sql.
+#
+# Uso local (LocalDB por defecto):
+#   cd .cursor\scripts
+#   .\apply-historia-semilla.ps1
+#
+# BD del ambiente DEV u otro servidor:
+#   .\apply-historia-semilla.ps1 -Server 'mi-servidor.database.windows.net' -Database 'ElOlvidado'
+#
+# Alternativa SQL (UTF-8 obligatorio):
+#   sqlcmd -S (localdb)\mssqllocaldb -d ElOlvidado -f 65001 -i apply-historia-semilla.sql
 param(
     [string] $Server = '(localdb)\mssqllocaldb',
     [string] $Database = 'ElOlvidado'
@@ -38,19 +49,8 @@ Preparamos empanadas, milanesas, pastas, pizzas y platos de parrilla con ingredi
 Reservá tu mesa, hacé tu pedido desde la carta digital o pasá sin avisar: en Patio El Olvidado siempre hay un lugar para quien quiere comer bien y sentirse en casa.
 '@
 
-Add-Type -AssemblyName System.Data
-$conn = New-Object System.Data.SqlClient.SqlConnection $cs
-$conn.Open()
-try {
-    $cmd = $conn.CreateCommand()
-    $cmd.CommandText = @'
-UPDATE dbo.HistoriaRestaurante
-SET Titulo = @Titulo,
-    Texto = @Texto,
-    ActualizadoUtc = NULL,
-    ActualizadoPorUsuarioId = NULL
-WHERE Id = 1
-  AND (
+$wherePlaceholder = @'
+(
     Texto LIKE N'%administrador puede reemplazar este texto%'
     OR CHARINDEX(N'[img:/fotos/Logo-Nombre.jpg', Texto) > 0
     OR CHARINDEX(N'[img:/fotos/fondo-madera-luces.jpg', Texto) > 0
@@ -60,8 +60,23 @@ WHERE Id = 1
     OR Texto LIKE N'%Ã%'
     OR Texto LIKE N'%â€%'
     OR Texto LIKE N'%naciÃ³%'
-  );
+  )
 '@
+
+Add-Type -AssemblyName System.Data
+$conn = New-Object System.Data.SqlClient.SqlConnection $cs
+$conn.Open()
+try {
+    $cmd = $conn.CreateCommand()
+    $cmd.CommandText = @"
+UPDATE dbo.HistoriaRestaurante
+SET Titulo = @Titulo,
+    Texto = @Texto,
+    ActualizadoUtc = NULL,
+    ActualizadoPorUsuarioId = NULL
+WHERE Id = 1
+  AND $wherePlaceholder
+"@
     $pTitulo = $cmd.Parameters.Add('@Titulo', [System.Data.SqlDbType]::NVarChar, 120)
     $pTitulo.Value = $titulo
     $pTexto = $cmd.Parameters.Add('@Texto', [System.Data.SqlDbType]::NVarChar, 4000)
@@ -69,12 +84,41 @@ WHERE Id = 1
     $rows = $cmd.ExecuteNonQuery()
     Write-Host "Filas actualizadas: $rows"
 
+    if ($rows -eq 0) {
+        $ins = $conn.CreateCommand()
+        $ins.CommandText = @"
+IF NOT EXISTS (SELECT 1 FROM dbo.HistoriaRestaurante WHERE Id = 1)
+BEGIN
+    INSERT INTO dbo.HistoriaRestaurante (Id, Titulo, Texto, ActualizadoUtc, ActualizadoPorUsuarioId)
+    VALUES (1, @Titulo, @Texto, NULL, NULL);
+END
+"@
+        $null = $ins.Parameters.Add('@Titulo', [System.Data.SqlDbType]::NVarChar, 120)
+        $ins.Parameters['@Titulo'].Value = $titulo
+        $null = $ins.Parameters.Add('@Texto', [System.Data.SqlDbType]::NVarChar, 4000)
+        $ins.Parameters['@Texto'].Value = $texto
+        $inserted = $ins.ExecuteNonQuery()
+        if ($inserted -gt 0) {
+            Write-Host 'Historia insertada (Id = 1).'
+        }
+        else {
+            Write-Host 'Historia Id = 1 ya tenía contenido propio; no se modificó.'
+        }
+    }
+
     $verify = $conn.CreateCommand()
-    $verify.CommandText = 'SELECT Titulo, UNICODE(SUBSTRING(Titulo, 19, 1)) AS U19 FROM dbo.HistoriaRestaurante WHERE Id = 1'
+    $verify.CommandText = @'
+SELECT Titulo, LEN(Texto) AS LenTexto,
+       (LEN(Texto) - LEN(REPLACE(Texto, N'[img:/fotos/Patio', N''))) / LEN(N'[img:/fotos/Patio') AS ImgsPatio
+FROM dbo.HistoriaRestaurante WHERE Id = 1
+'@
     $reader = $verify.ExecuteReader()
     if ($reader.Read()) {
         Write-Host ('Titulo: {0}' -f $reader['Titulo'])
-        Write-Host ('U19 (guión largo = 8212): {0}' -f $reader['U19'])
+        Write-Host ('LenTexto: {0}  Imagenes patio referenciadas: {1}' -f $reader['LenTexto'], $reader['ImgsPatio'])
+    }
+    else {
+        Write-Host 'ADVERTENCIA: no existe fila HistoriaRestaurante Id = 1 (¿falta tabla o script base?).'
     }
     $reader.Close()
 }
