@@ -54,10 +54,16 @@ const dialogVisible = ref(false)
 const editingId = ref<number | null>(null)
 const comidas = ref<Producto[]>([])
 const comidasLoading = ref(false)
+const alcanceOptions = [
+  { label: 'Según compras del cliente', value: 'Cliente' },
+  { label: 'General, para todos', value: 'General' },
+]
+
 const form = reactive({
   nombre: '',
   descripcion: '',
   tipo: 'Comida',
+  alcance: 'Cliente' as 'Cliente' | 'General',
   productoIds: [] as number[],
   comprasCada: 5,
   vigenteDesde: '',
@@ -133,6 +139,7 @@ function openCreate() {
     nombre: '',
     descripcion: '',
     tipo: 'Comida',
+    alcance: 'Cliente',
     productoIds: [],
     comprasCada: 5,
     vigenteDesde: hoy,
@@ -148,6 +155,7 @@ function openEdit(item: Promocion) {
     nombre: item.nombre,
     descripcion: item.descripcion,
     tipo: item.tipo,
+    alcance: item.alcance === 'General' ? 'General' : 'Cliente',
     productoIds: (item.productos ?? []).map((p) => p.productoId),
     comprasCada: item.comprasCada,
     vigenteDesde: item.vigenteDesde.slice(0, 10),
@@ -162,8 +170,9 @@ function payloadBase(): CreatePromocionPayload {
     nombre: form.nombre.trim(),
     descripcion: form.descripcion.trim(),
     tipo: form.tipo,
+    alcance: form.alcance,
     productoIds: [...form.productoIds],
-    comprasCada: Number(form.comprasCada),
+    comprasCada: form.alcance === 'General' ? Math.max(1, Number(form.comprasCada) || 1) : Number(form.comprasCada),
     vigenteDesde: form.vigenteDesde,
     vigenteHasta: form.vigenteHasta,
   }
@@ -178,7 +187,7 @@ async function save() {
     error.value = 'Completá nombre, descripción, tipo, al menos una comida y vigencia.'
     return
   }
-  if (!Number.isInteger(compras) || compras < 1) {
+  if (form.alcance === 'Cliente' && (!Number.isInteger(compras) || compras < 1)) {
     error.value = 'Las compras para activar deben ser un entero mayor o igual a 1.'
     return
   }
@@ -287,8 +296,10 @@ onMounted(async () => {
       <Column header="Incluye">
         <template #body="{ data }">{{ nombresComida(data) || 'Sin comida' }}</template>
       </Column>
-      <Column header="Cada">
-        <template #body="{ data }">{{ data.comprasCada }}</template>
+      <Column header="Alcance">
+        <template #body="{ data }">
+          {{ data.alcance === 'General' ? 'General' : `Cada ${data.comprasCada}` }}
+        </template>
       </Column>
       <Column field="descripcion" header="Descripción" />
       <Column header="Desde">
@@ -337,9 +348,13 @@ onMounted(async () => {
             <span class="nav-title">{{ item.nombre }}</span>
             <p class="promo-desc">{{ item.descripcion }}</p>
             <span class="nav-desc">
-              {{ item.tipo }}<template v-if="nombresComida(item)"> · {{ nombresComida(item) }}</template> · cada {{ item.comprasCada }}
-              {{ item.comprasCada === 1 ? 'compra' : 'compras' }}
-              · activa con {{ item.comprasAlActivar }}
+              {{ item.tipo }}<template v-if="nombresComida(item)"> · {{ nombresComida(item) }}</template>
+              <template v-if="item.alcance === 'General'"> · para todos</template>
+              <template v-else>
+                · cada {{ item.comprasCada }}
+                {{ item.comprasCada === 1 ? 'compra' : 'compras' }}
+                · activa con {{ item.comprasAlActivar }}
+              </template>
               · {{ formatFecha(item.vigenteDesde) }} a {{ formatFecha(item.vigenteHasta) }}
             </span>
           </li>
@@ -394,17 +409,30 @@ onMounted(async () => {
         </MultiSelect>
         <p class="hint">Podés elegir todas las que quieras. Solo comida activa, y la lista se filtra mientras escribís.</p>
 
-        <label for="compras">Cada cuántas compras cobradas</label>
-        <InputText
-          id="compras"
-          :model-value="String(form.comprasCada)"
-          type="number"
-          min="1"
-          step="1"
+        <label for="alcance">Alcance</label>
+        <Select
+          id="alcance"
+          v-model="form.alcance"
+          :options="alcanceOptions"
+          option-label="label"
+          option-value="value"
           class="w-full"
-          required
-          @update:model-value="form.comprasCada = Number($event ?? 0)"
         />
+
+        <template v-if="form.alcance === 'Cliente'">
+          <label for="compras">Cada cuántas compras cobradas</label>
+          <InputText
+            id="compras"
+            :model-value="String(form.comprasCada)"
+            type="number"
+            min="1"
+            step="1"
+            class="w-full"
+            required
+            @update:model-value="form.comprasCada = Number($event ?? 0)"
+          />
+        </template>
+        <p v-else class="hint">Aplica a todos los pedidos, con o sin cliente. No usa el múltiplo de compras.</p>
 
         <label for="desde">Vigente desde</label>
         <InputText id="desde" v-model="form.vigenteDesde" type="date" class="w-full" required />

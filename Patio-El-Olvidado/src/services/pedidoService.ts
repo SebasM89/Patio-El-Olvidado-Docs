@@ -1,5 +1,11 @@
 import api from './api'
-import type { CambiarEstadoPayload, Pedido, PedidoFilter, PedidoPayload } from '../types/pedido'
+import type {
+  CambiarEstadoPayload,
+  Pedido,
+  PedidoFilter,
+  PedidoPayload,
+  PromocionDisponible,
+} from '../types/pedido'
 
 export const pedidoService = {
   list(filter: PedidoFilter = {}) {
@@ -16,5 +22,10 @@ export const pedidoService = {
   },
   cambiarEstado(id: number, payload: CambiarEstadoPayload) {
     return api.patch<Pedido>(`/api/pedidos/${id}/estado`, payload)
+  },
+  promocionesDisponibles(clienteId?: number | null) {
+    return api.get<PromocionDisponible[]>('/api/pedidos/promociones-disponibles', {
+      params: clienteId ? { clienteId } : {},
+    })
   },
 }

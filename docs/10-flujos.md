@@ -17,7 +17,7 @@ Google primer login → siempre Cliente (+ ficha Clientes)
 
 Flujo Pedidos
 Menú
-→ Pedido (Local: elegir mesa del catálogo; ParaLlevar: sin mesa)
+→ Pedido (Local: elegir mesa del catálogo; ParaLlevar: sin mesa; personal: promoción general o la disponible del cliente, sin cambiar el total)
 → Listado: columna Pedido (Local con mesa → `Mesa {n}` + líneas; Local legado → `Sin mesa` + líneas; ParaLlevar → solo líneas). Filtro en tiempo real por estado (incluye Cobrado), tipo, Producto, Desde/Hasta con hora opcional (instante civil Buenos Aires → UTC ISO con Z; Hasta inclusivo al minuto o al día), cliente y acción (staff: Entregar / Cobrar con saldo pendiente / Cancelar); sin botón Filtrar. Botón de orden junto a Limpiar (default recientes). Limpiar filtros restablece Todos (incluye Producto), vacía fechas y horas y vuelve el orden a recientes. Hora sin fecha o Hasta menor que Desde: aviso y tabla vacía, sin GET. Cliente no ve filtros, ni columna #, ni Editar; cancela y crea de nuevo. El botón Cobrar se oculta si el pedido no es cobrable. En fila Cobrado, Admin ve Pagos.
 → Cocina (Listo saldado ya es Cobrado: no se marca Entregado)
 → Pago: cobro completo → Cobrado; parcial no cambia el estado
@@ -70,7 +70,7 @@ Alta de ítem (cantidad inicial obligatoria, stock mínimo no mayor que esa cant
 → Consulta Empleado: nombre del proveedor y precio de compra en Inventario
 
 Flujo Promociones
-Admin define tipo (Comida, Bebida, Picada o Comida y bebida), cada cuántas compras cobradas se activa, nombre, texto y vigencia
+Admin define tipo (Comida, Bebida, Picada o Comida y bebida), alcance (Cliente o General), cada cuántas compras cobradas se activa si el alcance es Cliente, nombre, texto y vigencia
 → Baja lógica sin borrar la fila
 → El cliente abre Promociones: cuenta sus pedidos Cobrado, salón o para llevar
 → Si esa cantidad es múltiplo de las compras de la promoción y la vigencia incluye hoy, la ve y queda el vínculo

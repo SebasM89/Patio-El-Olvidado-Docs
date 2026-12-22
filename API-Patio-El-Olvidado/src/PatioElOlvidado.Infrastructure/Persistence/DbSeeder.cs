@@ -1116,6 +1116,42 @@ public static class DbSeeder
                     CREATE UNIQUE INDEX UX_ClientePromociones_Cliente_Promocion ON dbo.ClientePromociones(ClienteId, PromocionId);
                     CREATE INDEX IX_ClientePromociones_PromocionId ON dbo.ClientePromociones(PromocionId);
                 END
+
+                IF OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Promociones', N'Alcance') IS NULL
+                    ALTER TABLE dbo.Promociones ADD Alcance NVARCHAR(20) NOT NULL
+                        CONSTRAINT DF_Promociones_Alcance DEFAULT (N'Cliente');
+
+                IF OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.check_constraints
+                        WHERE name = N'CK_Promociones_Alcance' AND parent_object_id = OBJECT_ID(N'dbo.Promociones'))
+                    EXEC(N'
+                        ALTER TABLE dbo.Promociones ADD CONSTRAINT CK_Promociones_Alcance
+                            CHECK (Alcance IN (N''Cliente'', N''General''));
+                    ');
+
+                IF OBJECT_ID(N'dbo.Pedidos', N'U') IS NOT NULL
+                   AND OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Pedidos', N'PromocionId') IS NULL
+                    ALTER TABLE dbo.Pedidos ADD PromocionId INT NULL;
+
+                EXEC(N'
+                    IF OBJECT_ID(N''dbo.Pedidos'', N''U'') IS NOT NULL
+                       AND COL_LENGTH(N''dbo.Pedidos'', N''PromocionId'') IS NOT NULL
+                       AND NOT EXISTS (
+                            SELECT 1 FROM sys.foreign_keys
+                            WHERE name = N''FK_Pedidos_Promociones'')
+                        ALTER TABLE dbo.Pedidos ADD CONSTRAINT FK_Pedidos_Promociones
+                            FOREIGN KEY (PromocionId) REFERENCES dbo.Promociones(Id) ON DELETE NO ACTION;
+
+                    IF OBJECT_ID(N''dbo.Pedidos'', N''U'') IS NOT NULL
+                       AND COL_LENGTH(N''dbo.Pedidos'', N''PromocionId'') IS NOT NULL
+                       AND NOT EXISTS (
+                            SELECT 1 FROM sys.indexes
+                            WHERE name = N''IX_Pedidos_PromocionId'' AND object_id = OBJECT_ID(N''dbo.Pedidos''))
+                        CREATE INDEX IX_Pedidos_PromocionId ON dbo.Pedidos(PromocionId) WHERE PromocionId IS NOT NULL;
+                ');
                 """);
 
             // HistoriaRestaurante. Singleton Id = 1. Sin IDENTITY, sin Activo, sin ROWVERSION, sin índices extra.
@@ -1356,7 +1392,8 @@ public static class DbSeeder
     }
 
     /// <summary>
-    /// Tres promociones de ejemplo. No crea clientes ni pedidos.
+    /// Promociones de ejemplo. No crea clientes ni pedidos.
+    /// Generales: las ve cualquier pedido. Exclusivas: solo si la ficha cumple el múltiplo.
     /// cliente@patioelolvidado.local ve la de bebida con al menos un pedido Cobrado
     /// (todo entero mayor o igual a 1 es múltiplo de 1). Comida en 5, 10, 15… Picada en 3, 6, 9…
     /// </summary>
@@ -1369,6 +1406,7 @@ public static class DbSeeder
                 Nombre = "Cada 5 compras: comida",
                 Descripcion = "Se activa cada 5 pedidos cobrados, en el salón o para llevar. No cambia el total del pedido.",
                 Tipo = PromocionTipo.Comida,
+                Alcance = PromocionAlcance.Cliente,
                 ComprasCada = 5,
                 VigenteDesde = new DateOnly(2026, 1, 1),
                 VigenteHasta = new DateOnly(2028, 12, 31),
@@ -1379,6 +1417,7 @@ public static class DbSeeder
                 Nombre = "Cada compra: bebida",
                 Descripcion = "Se activa en cada pedido cobrado, en el salón o para llevar. No cambia el total del pedido.",
                 Tipo = PromocionTipo.Bebida,
+                Alcance = PromocionAlcance.Cliente,
                 ComprasCada = 1,
                 VigenteDesde = new DateOnly(2026, 1, 1),
                 VigenteHasta = new DateOnly(2028, 12, 31),
@@ -1389,7 +1428,30 @@ public static class DbSeeder
                 Nombre = "Cada 3 compras: picada",
                 Descripcion = "Se activa cada 3 pedidos cobrados, en el salón o para llevar. No cambia el total del pedido.",
                 Tipo = PromocionTipo.Picada,
+                Alcance = PromocionAlcance.Cliente,
                 ComprasCada = 3,
+                VigenteDesde = new DateOnly(2026, 1, 1),
+                VigenteHasta = new DateOnly(2028, 12, 31),
+                Activo = true
+            },
+            new Promocion
+            {
+                Nombre = "Para todos: cortesía",
+                Descripcion = "Aplica a cualquier pedido, con o sin cliente. No cambia el total.",
+                Tipo = PromocionTipo.ComidaYBebida,
+                Alcance = PromocionAlcance.General,
+                ComprasCada = 1,
+                VigenteDesde = new DateOnly(2026, 1, 1),
+                VigenteHasta = new DateOnly(2028, 12, 31),
+                Activo = true
+            },
+            new Promocion
+            {
+                Nombre = "Para todos: menú de la casa",
+                Descripcion = "Promoción general. La ve quien no cumple un múltiplo y también quien sí. No cambia el total.",
+                Tipo = PromocionTipo.Comida,
+                Alcance = PromocionAlcance.General,
+                ComprasCada = 1,
                 VigenteDesde = new DateOnly(2026, 1, 1),
                 VigenteHasta = new DateOnly(2028, 12, 31),
                 Activo = true
@@ -1410,7 +1472,7 @@ public static class DbSeeder
 
         await db.SaveChangesAsync();
         logger.LogInformation(
-            "Promociones de ejemplo Development: {Cantidad} nuevas (comida cada 5, bebida cada 1, picada cada 3).",
+            "Promociones de ejemplo Development: {Cantidad} nuevas (comida cada 5, bebida cada 1, picada cada 3, general).",
             agregadas);
     }
 }

@@ -20,6 +20,10 @@ public class CreatePromocionRequestValidator : AbstractValidator<CreatePromocion
             .Must(PromocionTipo.IsValid)
             .WithMessage("El tipo debe ser Comida, Bebida, Picada o Comida y bebida.");
 
+        RuleFor(x => x.Alcance)
+            .Must(PromocionAlcance.IsValid)
+            .WithMessage("El alcance debe ser Cliente o General.");
+
         RuleFor(x => x.ComprasCada)
             .GreaterThanOrEqualTo(1)
             .WithMessage("Las compras para activar deben ser un entero mayor o igual a 1.");
@@ -53,6 +57,10 @@ public class UpdatePromocionRequestValidator : AbstractValidator<UpdatePromocion
         RuleFor(x => x.Tipo)
             .Must(PromocionTipo.IsValid)
             .WithMessage("El tipo debe ser Comida, Bebida, Picada o Comida y bebida.");
+
+        RuleFor(x => x.Alcance)
+            .Must(PromocionAlcance.IsValid)
+            .WithMessage("El alcance debe ser Cliente o General.");
 
         RuleFor(x => x.ComprasCada)
             .GreaterThanOrEqualTo(1)

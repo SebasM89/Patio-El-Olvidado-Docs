@@ -237,6 +237,7 @@ No hay pantalla `/clientes`. Admin gestiona cuentas Cliente en `/usuarios` (visi
 - [ ] PMO-03 Admin crea, modifica y desactiva; el catálogo de Admin no depende de sus compras. Cliente ve solo las suyas activas al múltiplo de pedidos Cobrado. Empleado y anónimo no acceden.
 - [ ] PMO-04 Consultar promoción activa, inactiva, futura y vencida por listado e ID; comprobar visibilidad por rol. Con comprasCada 5: 4, 6 y 9 compras no la muestran; 5, 10 y 15 sí. Local y ParaLlevar suman. EnPreparacion, Listo, Entregado y Cancelado no suman. El pedido de otra ficha no suma. Sin ficha, lista vacía. Al verla se graba ClientePromociones; al salir del múltiplo la fila queda y la promoción deja de listarse.
 - [ ] PMO-05 Con promoción vigente, crear y cobrar pedido con y sin fidelización; promoción no altera subtotal, total ni descuento automático ni visitas.
+- [ ] PMO-06 Como Empleado, en alta y edición de un pedido EnPreparacion, el desplegable lista la general y las del cliente que ya cumplen el múltiplo. Sin cliente, solo la general. Con 4 cobrados y cada 5, esa no aparece. El Cliente no puede asignarla. El total no cambia.
 - [ ] HIS-02 Leer historia con Admin, Empleado y Cliente autenticados; sin sesión debe rechazarse. Editar solo como Admin.
 - [ ] HIS-03 Volver a leer tras edición, reinicio de la API y reinicialización de datos; verificar una sola fila, texto conservado, autor y fecha correctos.
 - [ ] HIS-04 Intentar crear otra historia o modificar otros datos desde la solicitud; confirmar que sigue existiendo un único contenido institucional.

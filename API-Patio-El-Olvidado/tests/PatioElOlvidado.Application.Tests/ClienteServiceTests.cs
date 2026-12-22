@@ -56,6 +56,7 @@ public class ClienteServiceTests
             new ProductoRepository(db),
             new ClienteRepository(db),
             new MesaRepository(db),
+            new PromocionRepository(db),
             new UnitOfWork(db));
 
         return (service, db, pedidos, producto);

@@ -42,9 +42,14 @@ public class PromocionService : IPromocionService
             var (clienteId, compras) = await ComprasDelUsuarioAsync(usuarioId, cancellationToken);
             var visibles = await _promociones.ListAsync(null, true, true, cancellationToken);
             var activas = visibles.Where(p => EsElegible(p, compras)).ToList();
+            var porCliente = activas
+                .Where(p => p.Alcance != PromocionAlcance.General)
+                .ToList();
             if (clienteId.HasValue)
-                await MaterializarAsync(clienteId.Value, activas, compras, cancellationToken);
-            return activas.Select(p => Map(p, compras, compras)).ToList();
+                await MaterializarAsync(clienteId.Value, porCliente, compras, cancellationToken);
+            return activas
+                .Select(p => Map(p, compras, p.Alcance == PromocionAlcance.General ? null : compras))
+                .ToList();
         }
 
         filter ??= new PromocionFilterQuery();
@@ -76,10 +81,13 @@ public class PromocionService : IPromocionService
         if (!EsElegible(promocion, compras))
             return null;
 
-        if (clienteId.HasValue)
+        if (clienteId.HasValue && promocion.Alcance != PromocionAlcance.General)
             await MaterializarAsync(clienteId.Value, [promocion], compras, cancellationToken);
 
-        return Map(promocion, compras, compras);
+        return Map(
+            promocion,
+            compras,
+            promocion.Alcance == PromocionAlcance.General ? null : compras);
     }
 
     public async Task<PromocionDto> CreateAsync(
@@ -91,6 +99,7 @@ public class PromocionService : IPromocionService
         var nombre = RequireNombre(request.Nombre);
         var descripcion = RequireDescripcion(request.Descripcion);
         var tipo = RequireTipo(request.Tipo);
+        var alcance = RequireAlcance(request.Alcance);
         var comprasCada = RequireComprasCada(request.ComprasCada);
         var productos = await RequireProductosDisponiblesAsync(request.ProductoIds, cancellationToken);
         EnsureVigencia(request.VigenteDesde, request.VigenteHasta);
@@ -100,6 +109,7 @@ public class PromocionService : IPromocionService
             Nombre = nombre,
             Descripcion = descripcion,
             Tipo = tipo,
+            Alcance = alcance,
             ComprasCada = comprasCada,
             VigenteDesde = request.VigenteDesde,
             VigenteHasta = request.VigenteHasta,
@@ -130,6 +140,7 @@ public class PromocionService : IPromocionService
         promocion.Nombre = RequireNombre(request.Nombre);
         promocion.Descripcion = RequireDescripcion(request.Descripcion);
         promocion.Tipo = RequireTipo(request.Tipo);
+        promocion.Alcance = RequireAlcance(request.Alcance);
         promocion.ComprasCada = RequireComprasCada(request.ComprasCada);
         var productos = await RequireProductosDisponiblesAsync(request.ProductoIds, cancellationToken);
         ReplaceProductos(promocion, productos);
@@ -186,7 +197,7 @@ public class PromocionService : IPromocionService
         var ahora = DateTime.UtcNow;
         foreach (var promo in activas)
         {
-            if (promo.ComprasCada < 1)
+            if (promo.Alcance == PromocionAlcance.General || promo.ComprasCada < 1)
                 continue;
 
             var ciclos = compras / promo.ComprasCada;
@@ -223,6 +234,10 @@ public class PromocionService : IPromocionService
     private static bool EsElegible(Promocion promocion, int compras)
     {
         if (!VisiblePorCatalogo(promocion))
+            return false;
+        if (promocion.Alcance == PromocionAlcance.General)
+            return true;
+        if (!string.Equals(promocion.Alcance, PromocionAlcance.Cliente, StringComparison.Ordinal))
             return false;
         if (promocion.ComprasCada < 1)
             return false;
@@ -294,6 +309,16 @@ public class PromocionService : IPromocionService
         if (!PromocionTipo.IsValid(trimmed))
             throw new AppException(
                 "El tipo debe ser Comida, Bebida, Picada o Comida y bebida.",
+                StatusCodes.Status400BadRequest);
+        return trimmed;
+    }
+
+    private static string RequireAlcance(string? alcance)
+    {
+        var trimmed = alcance?.Trim() ?? string.Empty;
+        if (!PromocionAlcance.IsValid(trimmed))
+            throw new AppException(
+                "El alcance debe ser Cliente o General.",
                 StatusCodes.Status400BadRequest);
         return trimmed;
     }
@@ -370,6 +395,7 @@ public class PromocionService : IPromocionService
         Nombre = promocion.Nombre,
         Descripcion = promocion.Descripcion,
         Tipo = promocion.Tipo,
+        Alcance = promocion.Alcance,
         ComprasCada = promocion.ComprasCada,
         Productos = promocion.Productos
             .OrderBy(item => item.Producto?.Nombre)

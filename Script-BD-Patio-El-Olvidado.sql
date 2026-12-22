@@ -700,6 +700,45 @@ BEGIN
     CREATE INDEX IX_ClientePromociones_PromocionId ON dbo.ClientePromociones(PromocionId);
 END
 
+-- Alcance Cliente | General. Filas previas quedan Cliente. No borra promociones.
+IF OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.Promociones', N'Alcance') IS NULL
+    ALTER TABLE dbo.Promociones ADD Alcance NVARCHAR(20) NOT NULL
+        CONSTRAINT DF_Promociones_Alcance DEFAULT (N'Cliente');
+
+IF OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL
+   AND NOT EXISTS (
+        SELECT 1 FROM sys.check_constraints
+        WHERE name = N'CK_Promociones_Alcance' AND parent_object_id = OBJECT_ID(N'dbo.Promociones'))
+    EXEC(N'
+        ALTER TABLE dbo.Promociones ADD CONSTRAINT CK_Promociones_Alcance
+            CHECK (Alcance IN (N''Cliente'', N''General''));
+    ');
+
+-- Pedidos.PromocionId opcional. No cambia subtotal ni total.
+IF OBJECT_ID(N'dbo.Pedidos', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.Pedidos', N'PromocionId') IS NULL
+    ALTER TABLE dbo.Pedidos ADD PromocionId INT NULL;
+GO
+
+EXEC(N'
+    IF OBJECT_ID(N''dbo.Pedidos'', N''U'') IS NOT NULL
+       AND COL_LENGTH(N''dbo.Pedidos'', N''PromocionId'') IS NOT NULL
+       AND NOT EXISTS (
+            SELECT 1 FROM sys.foreign_keys
+            WHERE name = N''FK_Pedidos_Promociones'')
+        ALTER TABLE dbo.Pedidos ADD CONSTRAINT FK_Pedidos_Promociones
+            FOREIGN KEY (PromocionId) REFERENCES dbo.Promociones(Id) ON DELETE NO ACTION;
+
+    IF OBJECT_ID(N''dbo.Pedidos'', N''U'') IS NOT NULL
+       AND COL_LENGTH(N''dbo.Pedidos'', N''PromocionId'') IS NOT NULL
+       AND NOT EXISTS (
+            SELECT 1 FROM sys.indexes
+            WHERE name = N''IX_Pedidos_PromocionId'' AND object_id = OBJECT_ID(N''dbo.Pedidos''))
+        CREATE INDEX IX_Pedidos_PromocionId ON dbo.Pedidos(PromocionId) WHERE PromocionId IS NOT NULL;
+');
+
 -- Tabla dbo.HistoriaRestaurante. Una sola fila (Id = 1).
 -- Sin IDENTITY, sin Activo, sin ROWVERSION, sin índices extra.
 -- No altera Usuarios: solo agrega la FK nueva hacia Usuarios(Id).

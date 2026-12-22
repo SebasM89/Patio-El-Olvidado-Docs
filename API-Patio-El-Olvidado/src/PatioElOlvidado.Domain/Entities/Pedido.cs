@@ -19,8 +19,11 @@ public class Pedido
     public DateTime FechaCreacion { get; set; }
     /// <summary>Opcional: Local legado puede quedar sin mesa; ParaLlevar siempre null.</summary>
     public int? MesaId { get; set; }
+    /// <summary>Opcional. No modifica subtotal ni total.</summary>
+    public int? PromocionId { get; set; }
 
     public Cliente? Cliente { get; set; }
+    public Promocion? Promocion { get; set; }
     public Usuario CreadoPorUsuario { get; set; } = null!;
     public Mesa? Mesa { get; set; }
     public ICollection<DetallePedido> Detalles { get; set; } = new List<DetallePedido>();

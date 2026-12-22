@@ -6,6 +6,8 @@ public class PromocionDto
     public string Nombre { get; set; } = string.Empty;
     public string Descripcion { get; set; } = string.Empty;
     public string Tipo { get; set; } = string.Empty;
+    /// <summary>Cliente | General.</summary>
+    public string Alcance { get; set; } = string.Empty;
     public int ComprasCada { get; set; }
     public List<PromocionProductoDto> Productos { get; set; } = [];
     public DateOnly VigenteDesde { get; set; }

@@ -44,6 +44,7 @@ public class PromocionServiceTests
         DateOnly desde,
         DateOnly hasta,
         string tipo = PromocionTipo.Comida,
+        string alcance = PromocionAlcance.Cliente,
         int comprasCada = 1,
         int productoId = 1,
         int[]? productoIds = null) => new()
@@ -51,6 +52,7 @@ public class PromocionServiceTests
         Nombre = nombre,
         Descripcion = descripcion,
         Tipo = tipo,
+        Alcance = alcance,
         ComprasCada = comprasCada,
         ProductoIds = productoIds?.ToList() ?? [productoId],
         VigenteDesde = desde,
@@ -206,6 +208,28 @@ public class PromocionServiceTests
             RolesSistema.Admin);
 
         Assert.Equal(PromocionTipo.ComidaYBebida, creada.Tipo);
+    }
+
+    [Fact]
+    public async Task Cliente_VeGeneralSinCompras_NoMaterializaNiOcultaLaDelCliente()
+    {
+        var (service, db) = CreateSut();
+        var hoy = Hoy();
+
+        var general = await service.CreateAsync(
+            Request("Cortesía", "Para todos", hoy, hoy, alcance: PromocionAlcance.General),
+            RolesSistema.Admin);
+        var delCliente = await service.CreateAsync(
+            Request("Cada cinco", "Solo múltiplo", hoy, hoy, comprasCada: 5),
+            RolesSistema.Admin);
+
+        var lista = await service.ListAsync(new PromocionFilterQuery(), RolesSistema.Cliente, usuarioId: 99);
+        var vista = Assert.Single(lista);
+        Assert.Equal(general.Id, vista.Id);
+        Assert.Equal(PromocionAlcance.General, vista.Alcance);
+        Assert.Null(vista.ComprasAlActivar);
+        Assert.DoesNotContain(lista, p => p.Id == delCliente.Id);
+        Assert.Empty(db.ClientePromociones);
     }
 
     [Fact]
@@ -534,6 +558,7 @@ public class PromocionServiceTests
             new ProductoRepository(db),
             new ClienteRepository(db),
             new MesaRepository(db),
+            new PromocionRepository(db),
             new UnitOfWork(db));
         var promociones = new PromocionService(
             new PromocionRepository(db),

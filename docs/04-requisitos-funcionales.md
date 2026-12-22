@@ -78,7 +78,9 @@
 - Catálogo con tipo (Comida, Bebida, Picada o Comida y bebida), una o más comidas activas del menú, compras para activar (entero mayor o igual a 1), nombre, texto y vigencia. El selector de comida busca por nombre mientras se escribe, solo lista productos activos y permite marcar varias, sin tope.
 - Alta, edición y baja lógica (administrador). El empleado no accede
 - Consulta del cliente: solo las activas para su ficha cuando sus pedidos Cobrado (Local o ParaLlevar) son un múltiplo positivo de las compras de esa promoción
-- La consulta materializa el vínculo cliente–promoción. No es un aviso global igual para todos
+- Alcance Cliente o General. General aplica a todos y no exige múltiplo de compras
+- La consulta materializa el vínculo solo en las de alcance Cliente. Una general no graba ClientePromociones
+- En el alta y la edición de un pedido, Admin y Empleado eligen una promoción vigente disponible para ese cliente, o una general. `GET /api/pedidos/promociones-disponibles`. El Cliente no la asigna
 - No altera subtotal, total ni visitas del pedido (RN-05 sigue aparte)
 
 # RF-11 Historia del restaurante
