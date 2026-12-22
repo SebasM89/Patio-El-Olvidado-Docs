@@ -23,6 +23,9 @@ dist-ssr
 *.sln
 *.sw?
 
+# Certificado local de desarrollo (dotnet dev-certs)
+.certs/
+
 # Env
 .env
 .env.local

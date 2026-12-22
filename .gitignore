@@ -6,6 +6,7 @@
 !.cursor/mcp.env.example
 *.user
 appsettings.*.local.json
+**/.certs/
 
 # Backups de .git previos al monorepo (si existen)
 .git-backup-*/
