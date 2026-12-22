@@ -18,6 +18,7 @@ import Column from 'primevue/column'
 import Tag from 'primevue/tag'
 import InputNumber from 'primevue/inputnumber'
 import EncabezadoPagina from '../components/EncabezadoPagina.vue'
+import OcupacionDashboard from '../components/OcupacionDashboard.vue'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -113,10 +114,6 @@ const filtroAmbienteOptions = computed(() => [
 const ambienteElegido = computed(() => ambientes.value.find((a) => a.id === form.ambienteId) ?? null)
 const topeAmbiente = computed(() => ambienteElegido.value?.capacidadMaxima ?? 100)
 
-const totalPersonasEnLocal = computed(() =>
-  cupoPorAmbientes.value.reduce((suma, item) => suma + item.personasOcupadas, 0),
-)
-
 const cupoAmbienteAlternativo = computed(() => {
   if (!cupoDisponibilidad.value?.alcanza && cupo.ambienteId) {
     return cupoPorAmbientes.value.find(
@@ -141,35 +138,27 @@ function horaCorta(value: string) {
   return value?.slice(0, 5) ?? ''
 }
 
-function porcentajeOcupacion(item: DisponibilidadAmbiente) {
-  if (!item.capacidadMaxima) return 0
-  return Math.min(100, Math.round((item.personasOcupadas / item.capacidadMaxima) * 100))
-}
+const mostrarPanelOcupacion = computed(
+  () => (isStaff.value && !esHistorialStaff.value) || (isCliente.value && !esHistorialCliente.value),
+)
 
-type NivelOcupacion = 'ok' | 'warn' | 'danger'
+const ocupacionPanelItems = computed(() =>
+  isStaff.value ? ocupacionStaff.value : cupoPorAmbientes.value,
+)
 
-function nivelOcupacion(item: DisponibilidadAmbiente): NivelOcupacion {
-  if (item.capacidadDisponible <= 0) return 'danger'
-  const pct = porcentajeOcupacion(item)
-  if (pct >= 90) return 'danger'
-  if (pct >= 70) return 'warn'
-  return 'ok'
-}
+const ocupacionPanelFecha = computed(() => (isStaff.value ? filters.fecha : cupo.fecha))
 
-function etiquetaOcupacion(item: DisponibilidadAmbiente) {
-  if (item.capacidadDisponible <= 0) return 'Sin cupo'
-  const nivel = nivelOcupacion(item)
-  if (nivel === 'danger') return 'Casi lleno'
-  if (nivel === 'warn') return 'Ocupación media'
-  return 'Cupo holgado'
-}
+const ocupacionPanelHora = computed(() =>
+  isStaff.value ? filters.horaDesde : cupo.horaInicio,
+)
 
-function severidadOcupacion(item: DisponibilidadAmbiente) {
-  const nivel = nivelOcupacion(item)
-  if (nivel === 'ok') return 'success'
-  if (nivel === 'warn') return 'warn'
-  return 'danger'
-}
+const ocupacionPanelAviso = computed(() =>
+  isStaff.value ? ocupacionAviso.value : cupoAviso.value,
+)
+
+const ocupacionPanelError = computed(() =>
+  isStaff.value ? ocupacionError.value : cupoError.value,
+)
 
 /** Confirmada y todavía no llegó Fecha+HoraFin en hora del restaurante. */
 function reservaSigueVigente(reserva: Reserva, now = new Date()) {
@@ -313,6 +302,20 @@ function barraCupoListaParaCopiar() {
   )
 }
 
+async function disponibilidadPorAmbientes(queryBase: {
+  personas: number
+  fecha: string
+  horaInicio: string
+}) {
+  return Promise.all(
+    ambientes.value.map((ambiente) =>
+      reservaService
+        .disponibilidad({ ...queryBase, ambienteId: ambiente.id })
+        .then((response) => response.data),
+    ),
+  )
+}
+
 async function consultarOcupacionStaff() {
   const seq = ++ocupacionSeq
   ocupacionStaff.value = []
@@ -332,18 +335,11 @@ async function consultarOcupacionStaff() {
   }
   ocupacionAviso.value = null
   try {
-    const queryBase = {
+    const results = await disponibilidadPorAmbientes({
       personas: 1,
       fecha: filters.fecha,
       horaInicio: toApiTime(filters.horaDesde),
-    }
-    const results = await Promise.all(
-      ambientes.value.map((ambiente) =>
-        reservaService
-          .disponibilidad({ ...queryBase, ambienteId: ambiente.id })
-          .then((response) => response.data),
-      ),
-    )
+    })
     if (seq !== ocupacionSeq) return
     ocupacionStaff.value = results
   } catch (e: unknown) {
@@ -372,18 +368,11 @@ async function consultarCupoCliente() {
   }
   cupoAviso.value = null
   try {
-    const queryBase = {
+    const results = await disponibilidadPorAmbientes({
       personas: cupo.personas,
       fecha: cupo.fecha,
       horaInicio: toApiTime(cupo.horaInicio),
-    }
-    const results = await Promise.all(
-      ambientes.value.map((ambiente) =>
-        reservaService
-          .disponibilidad({ ...queryBase, ambienteId: ambiente.id })
-          .then((response) => response.data),
-      ),
-    )
+    })
     if (seq !== cupoSeq) return
     cupoPorAmbientes.value = results
     if (!cupo.ambienteId && ambientes.value[0]) {
@@ -675,20 +664,6 @@ onMounted(async () => {
     <Message v-if="rangoAviso" severity="warn" :closable="true" @close="rangoAviso = null">{{
       rangoAviso
     }}</Message>
-    <Message
-      v-if="cupoAviso && isCliente && !esHistorialCliente"
-      severity="warn"
-      :closable="true"
-      @close="cupoAviso = null"
-      >{{ cupoAviso }}</Message
-    >
-    <Message
-      v-if="cupoError && isCliente && !esHistorialCliente"
-      severity="error"
-      :closable="true"
-      @close="cupoError = null"
-      >{{ cupoError }}</Message
-    >
     <Message v-if="success" severity="success" :closable="true" @close="success = null">{{
       success
     }}</Message>
@@ -740,77 +715,6 @@ onMounted(async () => {
       </div>
     </section>
 
-    <Message
-      v-if="ocupacionAviso && isStaff && !esHistorialStaff"
-      severity="warn"
-      :closable="true"
-      @close="ocupacionAviso = null"
-      >{{ ocupacionAviso }}</Message
-    >
-    <Message
-      v-if="ocupacionError && isStaff && !esHistorialStaff"
-      severity="error"
-      :closable="true"
-      @close="ocupacionError = null"
-      >{{ ocupacionError }}</Message
-    >
-    <section
-      v-if="isStaff && !esHistorialStaff && ocupacionStaff.length"
-      class="ocupacion-dashboard"
-      aria-label="Ocupación por ambiente"
-    >
-      <header class="ocupacion-dashboard__header">
-        <h2 class="ocupacion-dashboard__title">Ocupación por ambiente</h2>
-        <p class="ocupacion-dashboard__meta">
-          <span>{{ fechaLabel(filters.fecha) }}</span>
-          <span class="ocupacion-dashboard__sep" aria-hidden="true">·</span>
-          <span>desde {{ horaCorta(filters.horaDesde) }}</span>
-          <span class="ocupacion-dashboard__nota">(pico concurrente)</span>
-        </p>
-      </header>
-      <div class="ocupacion-cards">
-        <article
-          v-for="item in ocupacionStaff"
-          :key="item.ambienteId"
-          class="ocupacion-card"
-          :class="`ocupacion-card--${nivelOcupacion(item)}`"
-        >
-          <div class="ocupacion-card__head">
-            <h3 class="ocupacion-card__nombre">{{ item.ambienteNombre }}</h3>
-            <Tag :value="etiquetaOcupacion(item)" :severity="severidadOcupacion(item)" />
-          </div>
-          <div class="ocupacion-card__numeros">
-            <div class="ocupacion-card__stat">
-              <span class="ocupacion-card__stat-val">{{ item.personasOcupadas }}</span>
-              <span class="ocupacion-card__stat-lbl">ocupadas</span>
-            </div>
-            <div class="ocupacion-card__stat ocupacion-card__stat--centro">
-              <span class="ocupacion-card__stat-val">/ {{ item.capacidadMaxima }}</span>
-              <span class="ocupacion-card__stat-lbl">tope</span>
-            </div>
-            <div class="ocupacion-card__stat ocupacion-card__stat--derecha">
-              <span class="ocupacion-card__stat-val">{{ item.capacidadDisponible }}</span>
-              <span class="ocupacion-card__stat-lbl">cupo libre</span>
-            </div>
-          </div>
-          <div
-            class="ocupacion-bar"
-            role="progressbar"
-            :aria-valuenow="porcentajeOcupacion(item)"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            :aria-label="`Ocupación ${item.ambienteNombre}`"
-          >
-            <div
-              class="ocupacion-bar__fill"
-              :style="{ width: `${porcentajeOcupacion(item)}%` }"
-            />
-          </div>
-          <p class="ocupacion-card__pct">{{ porcentajeOcupacion(item) }}% del tope ocupado</p>
-        </article>
-      </div>
-    </section>
-
     <section v-if="isCliente && !esHistorialCliente" class="filters">
       <div class="filter-field">
         <label for="diaCupo">Día</label>
@@ -851,39 +755,42 @@ onMounted(async () => {
         />
       </div>
     </section>
-    <div v-if="isCliente && !esHistorialCliente && cupoPorAmbientes.length" class="cupo-resumen">
-      <p class="hint">
-        En este horario hay
-        <strong>{{ totalPersonasEnLocal }}</strong>
-        personas confirmadas en total en el local (pico por ambiente).
-      </p>
-      <p
-        v-for="item in cupoPorAmbientes"
-        :key="item.ambienteId"
-        class="hint"
-        :class="{ 'cupo-ambiente-seleccionado': item.ambienteId === cupo.ambienteId }"
-      >
-        <strong>{{ item.ambienteNombre }}:</strong>
-        {{ item.personasOcupadas }} personas ya reservadas/evento · tope
-        {{ item.capacidadMaxima }} · cupo libre {{ item.capacidadDisponible }} ·
-        {{
-          item.alcanza
-            ? `alcanza para ${cupo.personas} personas.`
-            : `no alcanza para ${cupo.personas} personas.`
-        }}
-      </p>
-      <p v-if="cupoDisponibilidad && !cupoDisponibilidad.alcanza && cupoAmbienteAlternativo" class="hint">
-        Probá
-        <Button
-          type="button"
-          link
-          class="btn-ambiente-alternativo"
-          :label="cupoAmbienteAlternativo.ambienteNombre"
-          @click="cupo.ambienteId = cupoAmbienteAlternativo!.ambienteId"
-        />
-        (cupo libre {{ cupoAmbienteAlternativo.capacidadDisponible }}).
-      </p>
-    </div>
+
+    <Message
+      v-if="ocupacionPanelAviso && mostrarPanelOcupacion"
+      severity="warn"
+      :closable="true"
+      @close="isStaff ? (ocupacionAviso = null) : (cupoAviso = null)"
+      >{{ ocupacionPanelAviso }}</Message
+    >
+    <Message
+      v-if="ocupacionPanelError && mostrarPanelOcupacion"
+      severity="error"
+      :closable="true"
+      @close="isStaff ? (ocupacionError = null) : (cupoError = null)"
+      >{{ ocupacionPanelError }}</Message
+    >
+    <OcupacionDashboard
+      v-if="mostrarPanelOcupacion && ocupacionPanelItems.length"
+      :items="ocupacionPanelItems"
+      :fecha="ocupacionPanelFecha"
+      :hora="ocupacionPanelHora"
+    />
+
+    <p
+      v-if="isCliente && !esHistorialCliente && cupoDisponibilidad && !cupoDisponibilidad.alcanza && cupoAmbienteAlternativo"
+      class="hint cupo-alternativo"
+    >
+      No alcanza para {{ cupo.personas }} personas en el ambiente elegido. Probá
+      <Button
+        type="button"
+        link
+        class="btn-ambiente-alternativo"
+        :label="cupoAmbienteAlternativo.ambienteNombre"
+        @click="cupo.ambienteId = cupoAmbienteAlternativo!.ambienteId"
+      />
+      (cupo libre {{ cupoAmbienteAlternativo.capacidadDisponible }}).
+    </p>
 
     <TablaListado :value="reservasVisibles" :loading="loading" data-key="id">
       <Column field="ambienteNombre" header="Ambiente" />
@@ -1036,13 +943,8 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.cupo-resumen .hint {
-  margin: 0.35rem 0;
-}
-
-.cupo-ambiente-seleccionado {
-  border-left: 3px solid var(--p-primary-color, #b8860b);
-  padding-left: 0.5rem;
+.cupo-alternativo {
+  margin: 0 0 1rem;
 }
 
 .reservas-page :deep(.btn-ambiente-alternativo) {
@@ -1050,155 +952,4 @@ onMounted(async () => {
   vertical-align: baseline;
 }
 
-.ocupacion-dashboard {
-  margin: 0 0 1.25rem;
-  padding: 1rem 1.1rem;
-  background: var(--patio-panel-strong);
-  border: 1px solid var(--patio-line);
-  border-radius: 12px;
-}
-
-.ocupacion-dashboard__header {
-  margin-bottom: 0.85rem;
-}
-
-.ocupacion-dashboard__title {
-  margin: 0 0 0.25rem;
-  font-family: var(--patio-font-display);
-  font-size: 1rem;
-  font-weight: 600;
-  color: var(--patio-contrast);
-}
-
-.ocupacion-dashboard__meta {
-  margin: 0;
-  font-size: 0.9rem;
-  color: var(--patio-muted);
-}
-
-.ocupacion-dashboard__sep {
-  margin: 0 0.35rem;
-}
-
-.ocupacion-dashboard__nota {
-  margin-left: 0.35rem;
-  font-size: 0.85rem;
-  color: var(--patio-disabled);
-}
-
-.ocupacion-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  gap: 0.75rem;
-}
-
-.ocupacion-card {
-  padding: 0.85rem 1rem;
-  background: var(--patio-panel);
-  border: 1px solid var(--patio-line);
-  border-radius: 10px;
-  border-left-width: 4px;
-}
-
-.ocupacion-card--ok {
-  border-left-color: var(--patio-success);
-}
-
-.ocupacion-card--warn {
-  border-left-color: var(--patio-warn);
-}
-
-.ocupacion-card--danger {
-  border-left-color: var(--patio-danger);
-}
-
-.ocupacion-card__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-bottom: 0.65rem;
-}
-
-.ocupacion-card__nombre {
-  margin: 0;
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: var(--patio-contrast);
-}
-
-.ocupacion-card__numeros {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  gap: 0.35rem;
-  margin-bottom: 0.65rem;
-  align-items: end;
-}
-
-.ocupacion-card__stat {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-}
-
-.ocupacion-card__stat--centro {
-  text-align: center;
-  color: var(--patio-muted);
-}
-
-.ocupacion-card__stat--derecha {
-  text-align: right;
-}
-
-.ocupacion-card__stat-val {
-  font-size: 1.15rem;
-  font-weight: 700;
-  line-height: 1.2;
-  color: var(--patio-contrast);
-}
-
-.ocupacion-card__stat--centro .ocupacion-card__stat-val {
-  font-size: 0.95rem;
-  font-weight: 600;
-}
-
-.ocupacion-card__stat-lbl {
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--patio-muted);
-}
-
-.ocupacion-bar {
-  height: 0.55rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--patio-line) 55%, var(--patio-panel-strong));
-  overflow: hidden;
-}
-
-.ocupacion-bar__fill {
-  height: 100%;
-  border-radius: inherit;
-  transition: width 0.25s ease;
-}
-
-.ocupacion-card--ok .ocupacion-bar__fill {
-  background: linear-gradient(90deg, var(--patio-success), color-mix(in srgb, var(--patio-success) 75%, #fff));
-}
-
-.ocupacion-card--warn .ocupacion-bar__fill {
-  background: linear-gradient(90deg, var(--patio-warn), color-mix(in srgb, var(--patio-warn) 80%, #fff));
-}
-
-.ocupacion-card--danger .ocupacion-bar__fill {
-  background: linear-gradient(90deg, var(--patio-danger), color-mix(in srgb, var(--patio-danger) 78%, #fff));
-}
-
-.ocupacion-card__pct {
-  margin: 0.4rem 0 0;
-  font-size: 0.78rem;
-  color: var(--patio-muted);
-  text-align: right;
-}
 </style>

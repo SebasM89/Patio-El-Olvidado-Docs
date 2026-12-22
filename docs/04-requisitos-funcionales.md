@@ -4,7 +4,7 @@
 - Login con Google (Sign in with Google / Gmail): el front obtiene `id_token` vía Google Identity Services; la API valida el token y emite el mismo JWT propio que el login local
 - Recuperación por email
 - Bloqueo tras 3 intentos (solo login con contraseña; no aplica a fallos de Google)
-- El Cliente consulta y edita su perfil en `/mi-perfil`. `GET /api/auth/me` y `PUT /api/auth/me` son solo rol Cliente. El PUT actualiza nombre de la cuenta; si hay ficha `Clientes`, también nombre, teléfono y email de la ficha. Email editable solo si `AuthProvider` es Local. Contraseña nueva exige la actual y mínimo 8; cuentas Google sin clave local no cambian contraseña. La UI muestra los datos en un panel de dos columnas (Cuenta y Contraseña), con textos de ayuda legibles y Guardar a la derecha.
+- El Cliente consulta y edita su perfil en `/mi-perfil`. `GET /api/auth/me` y `PUT /api/auth/me` son solo rol Cliente. El PUT actualiza nombre de la cuenta; si hay ficha `Clientes`, también nombre, teléfono y email de la ficha. Email editable solo si `AuthProvider` es Local. Contraseña nueva exige la actual y mínimo 8; cuentas Google sin clave local no cambian contraseña. En `/mi-perfil`, el teléfono de la ficha es obligatorio si existe, solo dígitos y hasta 10 (celular sin prefijo +54 en el campo); los errores de validación se muestran debajo del campo correspondiente, no como aviso genérico. La UI muestra los datos en un panel de dos columnas (Cuenta y Contraseña), con textos de ayuda legibles y Guardar a la derecha.
 
 # RF-02 Gestión de Menú
 - Crear producto

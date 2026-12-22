@@ -3,6 +3,12 @@ import { onMounted, reactive, ref } from 'vue'
 import { authService } from '../services/authService'
 import { useAuthStore } from '../stores/auth'
 import type { PerfilCliente } from '../types/auth'
+import {
+  apiMessage,
+  mapPerfilFieldErrors,
+  soloDigitosTelefono,
+  type PerfilCampo,
+} from '../utils/apiValidation'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Password from 'primevue/password'
@@ -24,25 +30,82 @@ const form = reactive({
   passwordNueva: '',
 })
 
+const fieldErrors = reactive<Record<PerfilCampo, string | null>>({
+  nombre: null,
+  email: null,
+  telefono: null,
+  passwordActual: null,
+  passwordNueva: null,
+})
+
+function clearFieldErrors() {
+  for (const key of Object.keys(fieldErrors) as PerfilCampo[]) {
+    fieldErrors[key] = null
+  }
+}
+
+function clearFieldError(campo: PerfilCampo) {
+  fieldErrors[campo] = null
+}
+
 function applyPerfil(data: PerfilCliente) {
   perfil.value = data
   form.nombre = data.nombre
   form.email = data.email
-  form.telefono = data.telefono ?? ''
+  form.telefono = soloDigitosTelefono(data.telefono ?? '')
   form.passwordActual = ''
   form.passwordNueva = ''
+}
+
+function onTelefonoInput(event: Event) {
+  const el = event.target as HTMLInputElement
+  form.telefono = soloDigitosTelefono(el.value)
+  el.value = form.telefono
+  clearFieldError('telefono')
+}
+
+function onTelefonoPaste(event: ClipboardEvent) {
+  event.preventDefault()
+  const pasted = event.clipboardData?.getData('text') ?? ''
+  form.telefono = soloDigitosTelefono(pasted)
+  clearFieldError('telefono')
+}
+
+function validateBeforeSave(): boolean {
+  clearFieldErrors()
+  let ok = true
+
+  if (perfil.value?.tieneFicha) {
+    const tel = form.telefono.trim()
+    if (!tel) {
+      fieldErrors.telefono = 'El teléfono es obligatorio.'
+      ok = false
+    } else if (!/^\d+$/.test(tel)) {
+      fieldErrors.telefono = 'El teléfono solo puede contener números.'
+      ok = false
+    } else if (tel.length > 10) {
+      fieldErrors.telefono = 'El teléfono no puede superar 10 dígitos.'
+      ok = false
+    }
+  }
+
+  if (form.passwordNueva && form.passwordNueva.length < 8) {
+    fieldErrors.passwordNueva = 'La contraseña debe tener al menos 8 caracteres.'
+    ok = false
+  }
+
+  return ok
 }
 
 async function load() {
   loading.value = true
   error.value = null
+  clearFieldErrors()
   try {
     const { data } = await authService.getMe()
     applyPerfil(data)
   } catch (e: unknown) {
-    error.value =
-      (e as { response?: { data?: { message?: string } } })?.response?.data?.message ??
-      'No se pudo cargar tu perfil.'
+    error.value = apiMessage(e, 'No se pudo cargar tu perfil.')
   } finally {
     loading.value = false
   }
@@ -50,6 +113,8 @@ async function load() {
 
 async function save() {
   if (!perfil.value) return
+  if (!validateBeforeSave()) return
+
   saving.value = true
   error.value = null
   success.value = null
@@ -65,9 +130,15 @@ async function save() {
     auth.updateLocalUser({ nombre: data.nombre, email: data.email })
     success.value = 'Perfil actualizado.'
   } catch (e: unknown) {
-    error.value =
-      (e as { response?: { data?: { message?: string } } })?.response?.data?.message ??
-      'No se pudo guardar el perfil.'
+    const mapped = mapPerfilFieldErrors(e)
+    const keys = Object.keys(mapped) as PerfilCampo[]
+    if (keys.length) {
+      for (const campo of keys) {
+        fieldErrors[campo] = mapped[campo] ?? null
+      }
+      return
+    }
+    error.value = apiMessage(e, 'No se pudo guardar el perfil.')
   } finally {
     saving.value = false
   }
@@ -94,7 +165,15 @@ onMounted(load)
       <section class="perfil-bloque">
         <h2>Cuenta</h2>
         <label for="nombre">Nombre</label>
-        <InputText id="nombre" v-model="form.nombre" class="w-full" required />
+        <InputText
+          id="nombre"
+          v-model="form.nombre"
+          class="w-full"
+          :class="{ 'perfil-input-invalid': fieldErrors.nombre }"
+          required
+          @input="clearFieldError('nombre')"
+        />
+        <p v-if="fieldErrors.nombre" class="perfil-field-error" role="alert">{{ fieldErrors.nombre }}</p>
 
         <label for="email">Email</label>
         <InputText
@@ -102,16 +181,34 @@ onMounted(load)
           v-model="form.email"
           type="email"
           class="w-full"
+          :class="{ 'perfil-input-invalid': fieldErrors.email }"
           :disabled="!perfil.puedeCambiarEmail"
           required
+          @input="clearFieldError('email')"
         />
+        <p v-if="fieldErrors.email" class="perfil-field-error" role="alert">{{ fieldErrors.email }}</p>
         <p v-if="!perfil.puedeCambiarEmail" class="perfil-hint">
           El email de una cuenta Google no se puede cambiar.
         </p>
 
         <template v-if="perfil.tieneFicha">
           <label for="telefono">Teléfono</label>
-          <InputText id="telefono" v-model="form.telefono" class="w-full" required />
+          <InputText
+            id="telefono"
+            v-model="form.telefono"
+            class="w-full"
+            :class="{ 'perfil-input-invalid': fieldErrors.telefono }"
+            inputmode="numeric"
+            autocomplete="tel"
+            maxlength="10"
+            required
+            @input="onTelefonoInput"
+            @paste="onTelefonoPaste"
+          />
+          <p v-if="fieldErrors.telefono" class="perfil-field-error" role="alert">
+            {{ fieldErrors.telefono }}
+          </p>
+          <p v-else class="perfil-hint">Solo números, hasta 10 dígitos (celular sin prefijo +54).</p>
         </template>
         <p v-else class="perfil-hint">Todavía no hay ficha de cliente vinculada. El staff puede registrarla.</p>
       </section>
@@ -126,9 +223,14 @@ onMounted(load)
             :feedback="false"
             toggle-mask
             input-class="w-full"
+            :class="{ 'perfil-password-invalid': fieldErrors.passwordActual }"
             class="w-full"
             autocomplete="current-password"
+            @update:model-value="clearFieldError('passwordActual')"
           />
+          <p v-if="fieldErrors.passwordActual" class="perfil-field-error" role="alert">
+            {{ fieldErrors.passwordActual }}
+          </p>
 
           <label for="passwordNueva">Nueva contraseña</label>
           <Password
@@ -137,9 +239,14 @@ onMounted(load)
             :feedback="false"
             toggle-mask
             input-class="w-full"
+            :class="{ 'perfil-password-invalid': fieldErrors.passwordNueva }"
             class="w-full"
             autocomplete="new-password"
+            @update:model-value="clearFieldError('passwordNueva')"
           />
+          <p v-if="fieldErrors.passwordNueva" class="perfil-field-error" role="alert">
+            {{ fieldErrors.passwordNueva }}
+          </p>
           <p class="perfil-hint">Dejá la nueva contraseña vacía si no querés cambiarla. Mínimo 8 caracteres.</p>
         </template>
         <p v-else class="perfil-hint">Esta cuenta entra con Google y no tiene contraseña local.</p>
@@ -186,6 +293,22 @@ onMounted(load)
   font-size: 0.95rem;
   font-weight: 600;
   line-height: 1.4;
+}
+
+.perfil-field-error {
+  margin: 0.1rem 0 0;
+  color: #9f1239;
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.perfil-form :deep(.perfil-input-invalid.p-inputtext) {
+  border-color: #be123c;
+}
+
+.perfil-form :deep(.perfil-password-invalid .p-inputtext) {
+  border-color: #be123c;
 }
 
 .perfil-actions {

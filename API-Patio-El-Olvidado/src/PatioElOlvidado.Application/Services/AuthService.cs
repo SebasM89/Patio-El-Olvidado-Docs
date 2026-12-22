@@ -252,8 +252,10 @@ public class AuthService : IAuthService
             var telefono = request.Telefono?.Trim() ?? string.Empty;
             if (string.IsNullOrWhiteSpace(telefono))
                 throw new AppException("El teléfono es obligatorio.", 400);
-            if (telefono.Length > 30)
-                throw new AppException("El teléfono no puede superar 30 caracteres.", 400);
+            if (!telefono.All(char.IsDigit))
+                throw new AppException("El teléfono solo puede contener números.", 400);
+            if (telefono.Length > 10)
+                throw new AppException("El teléfono no puede superar 10 dígitos.", 400);
 
             await ContactoUnicidad.EnsureTelefonoLibreAsync(
                 telefono,

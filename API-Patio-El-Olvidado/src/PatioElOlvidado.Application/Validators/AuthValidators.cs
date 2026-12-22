@@ -73,7 +73,9 @@ public class UpdatePerfilClienteRequestValidator : AbstractValidator<UpdatePerfi
             .MaximumLength(150);
 
         RuleFor(x => x.Telefono)
-            .MaximumLength(30)
+            .Must(t => string.IsNullOrWhiteSpace(t) || t.Trim().All(char.IsDigit))
+            .WithMessage("El teléfono solo puede contener números.")
+            .MaximumLength(10).WithMessage("El teléfono no puede superar 10 dígitos.")
             .When(x => !string.IsNullOrWhiteSpace(x.Telefono));
 
         RuleFor(x => x.PasswordNueva)
