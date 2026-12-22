@@ -32,7 +32,11 @@ public class AppDbContext : DbContext
     public DbSet<Fichaje> Fichajes => Set<Fichaje>();
     public DbSet<Liquidacion> Liquidaciones => Set<Liquidacion>();
     public DbSet<Mesa> Mesas => Set<Mesa>();
+    public DbSet<Ambiente> Ambientes => Set<Ambiente>();
     public DbSet<Reserva> Reservas => Set<Reserva>();
+    public DbSet<ReservaMesa> ReservaMesas => Set<ReservaMesa>();
+    public DbSet<Evento> Eventos => Set<Evento>();
+    public DbSet<EventoMesa> EventoMesas => Set<EventoMesa>();
     public DbSet<StockItem> StockItems => Set<StockItem>();
     public DbSet<MovimientoStock> MovimientosStock => Set<MovimientoStock>();
     public DbSet<Proveedor> Proveedores => Set<Proveedor>();
@@ -385,6 +389,18 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
+        modelBuilder.Entity<Ambiente>(entity =>
+        {
+            entity.ToTable("Ambientes", t =>
+                t.HasCheckConstraint("CK_Ambientes_CapacidadMaxima", "[CapacidadMaxima] = 100"));
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Nombre).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.CapacidadMaxima).IsRequired();
+            entity.HasIndex(x => x.Nombre)
+                .IsUnique()
+                .HasDatabaseName("UX_Ambientes_Nombre");
+        });
+
         modelBuilder.Entity<Mesa>(entity =>
         {
             entity.ToTable("Mesas", t => t.HasCheckConstraint("CK_Mesas_Capacidad", "[Capacidad] > 0"));
@@ -392,9 +408,17 @@ public class AppDbContext : DbContext
             entity.Property(x => x.Numero).IsRequired();
             entity.Property(x => x.Capacidad).IsRequired();
             entity.Property(x => x.Ubicacion).HasMaxLength(100);
+            entity.Property(x => x.AmbienteId).IsRequired();
             entity.HasIndex(x => x.Numero)
                 .IsUnique()
                 .HasDatabaseName("IX_Mesas_Numero");
+            entity.HasIndex(x => x.AmbienteId)
+                .HasDatabaseName("IX_Mesas_AmbienteId");
+            entity.HasOne(x => x.Ambiente)
+                .WithMany(x => x.Mesas)
+                .HasForeignKey(x => x.AmbienteId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_Mesas_Ambientes");
         });
 
         modelBuilder.Entity<Reserva>(entity =>
@@ -402,7 +426,7 @@ public class AppDbContext : DbContext
             entity.ToTable("Reservas", t =>
             {
                 t.HasCheckConstraint("CK_Reservas_HoraFin", "[HoraFin] > [HoraInicio]");
-                t.HasCheckConstraint("CK_Reservas_Personas", "[Personas] > 0");
+                t.HasCheckConstraint("CK_Reservas_Personas", "[Personas] > 0 AND [Personas] <= 100");
             });
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Fecha).HasColumnType("date").IsRequired();
@@ -436,6 +460,90 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.CreadoPorUsuarioId)
                 .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("FK_Reservas_Usuarios");
+        });
+
+        modelBuilder.Entity<ReservaMesa>(entity =>
+        {
+            entity.ToTable("ReservaMesas");
+            entity.HasKey(x => new { x.ReservaId, x.MesaId });
+            entity.HasOne(x => x.Reserva)
+                .WithMany(x => x.ReservaMesas)
+                .HasForeignKey(x => x.ReservaId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_ReservaMesas_Reservas");
+            entity.HasOne(x => x.Mesa)
+                .WithMany(x => x.ReservaMesas)
+                .HasForeignKey(x => x.MesaId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_ReservaMesas_Mesas");
+            entity.HasIndex(x => x.MesaId)
+                .HasDatabaseName("IX_ReservaMesas_MesaId");
+        });
+
+        modelBuilder.Entity<Evento>(entity =>
+        {
+            entity.ToTable("Eventos", t =>
+            {
+                t.HasCheckConstraint("CK_Eventos_HoraFin", "[HoraFin] > [HoraInicio]");
+                t.HasCheckConstraint(
+                    "CK_Eventos_Personas",
+                    "[Personas] > 0 AND [Personas] <= 100");
+                t.HasCheckConstraint(
+                    "CK_Eventos_Estado",
+                    "[Estado] IN (N'Confirmada', N'Cancelada', N'Finalizada')");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Fecha).HasColumnType("date").IsRequired();
+            entity.Property(x => x.HoraInicio).HasColumnType("time").IsRequired();
+            entity.Property(x => x.HoraFin).HasColumnType("time").IsRequired();
+            entity.Property(x => x.Personas).IsRequired();
+            entity.Property(x => x.Estado)
+                .HasConversion<string>()
+                .HasMaxLength(30)
+                .IsRequired();
+            entity.Property(x => x.FechaCreacion)
+                .HasDefaultValueSql("SYSUTCDATETIME()")
+                .ValueGeneratedOnAdd()
+                .IsRequired();
+            entity.HasIndex(x => x.Fecha)
+                .HasDatabaseName("IX_Eventos_Fecha");
+            entity.HasIndex(x => new { x.AmbienteId, x.Fecha })
+                .HasDatabaseName("IX_Eventos_AmbienteId_Fecha");
+            entity.HasIndex(x => x.ClienteId)
+                .HasDatabaseName("IX_Eventos_ClienteId");
+            entity.HasOne(x => x.Cliente)
+                .WithMany()
+                .HasForeignKey(x => x.ClienteId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_Eventos_Clientes");
+            entity.HasOne(x => x.Ambiente)
+                .WithMany(x => x.Eventos)
+                .HasForeignKey(x => x.AmbienteId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_Eventos_Ambientes");
+            entity.HasOne(x => x.CreadoPorUsuario)
+                .WithMany()
+                .HasForeignKey(x => x.CreadoPorUsuarioId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_Eventos_Usuarios");
+        });
+
+        modelBuilder.Entity<EventoMesa>(entity =>
+        {
+            entity.ToTable("EventoMesas");
+            entity.HasKey(x => new { x.EventoId, x.MesaId });
+            entity.HasOne(x => x.Evento)
+                .WithMany(x => x.EventoMesas)
+                .HasForeignKey(x => x.EventoId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_EventoMesas_Eventos");
+            entity.HasOne(x => x.Mesa)
+                .WithMany(x => x.EventoMesas)
+                .HasForeignKey(x => x.MesaId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_EventoMesas_Mesas");
+            entity.HasIndex(x => x.MesaId)
+                .HasDatabaseName("IX_EventoMesas_MesaId");
         });
 
         modelBuilder.Entity<StockItem>(entity =>

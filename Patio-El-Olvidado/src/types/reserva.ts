@@ -3,9 +3,17 @@ export interface Mesa {
   numero: number
   capacidad: number
   ubicacion: string | null
+  ambienteId: number
+  ambienteNombre: string
 }
 
 export type EstadoReserva = 'Confirmada' | 'Cancelada' | 'Finalizada'
+
+export interface MesaEnReserva {
+  id: number
+  numero: number
+  capacidad: number
+}
 
 export interface Reserva {
   id: number
@@ -13,6 +21,9 @@ export interface Reserva {
   clienteNombre: string
   mesaId: number
   mesaNumero: number
+  mesas: MesaEnReserva[]
+  capacidadTotal: number
+  ambienteId: number
   fecha: string
   horaInicio: string
   horaFin: string
@@ -23,7 +34,7 @@ export interface Reserva {
 }
 
 export interface ReservaPayload {
-  mesaId: number
+  ambienteId: number
   fecha: string
   horaInicio: string
   horaFin: string
@@ -31,7 +42,28 @@ export interface ReservaPayload {
   clienteId?: number | null
 }
 
+export interface AsignacionMesas {
+  mesas: MesaEnReserva[]
+  capacidadTotal: number
+}
+
+export interface AsignacionReservaQuery {
+  ambienteId: number
+  personas: number
+  fecha: string
+  horaInicio: string
+  horaFin: string
+  reservaId?: number
+}
+
 export type ReservaUpdatePayload = ReservaPayload
+
+export interface MesaPayload {
+  numero: number
+  capacidad: number
+  ubicacion?: string | null
+  ambienteId: number
+}
 
 export interface ReservaFilter {
   fecha?: string

@@ -19,8 +19,10 @@ public static class DependencyInjection
         services.AddScoped<IPuestoService, PuestoService>();
         services.AddScoped<IReportesService, ReportesService>();
         services.AddScoped<IMesaService, MesaService>();
+        services.AddScoped<IAmbienteService, AmbienteService>();
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<IReservaService, ReservaService>();
+        services.AddScoped<IEventoService, EventoService>();
         services.AddScoped<IUsuarioService, UsuarioService>();
         services.AddScoped<IUsuarioResumenService, UsuarioResumenService>();
         services.AddScoped<IInventarioService, InventarioService>();

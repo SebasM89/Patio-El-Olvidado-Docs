@@ -40,7 +40,7 @@ CU07 Gestionar caja
 - Día sin cobrados: totales visibles y «No hay productos cobrados en esta fecha.» PDF y CSV exportan solo totales.
 CU08 Reservar mesa
 - Actor: Admin, Empleado y Cliente.
-- Alta: mesa y personas por separado; personas no supera la capacidad. No se reserva una mesa con otra Confirmada superpuesta (RN-06). Contacto de extremos no es solape. Alta con horaFin ya cumplido: 400.
+- Alta: personas y ambiente; las mesas del ambiente se asignan solas. Personas 1..100 y no mayor que el tope del ambiente. No se reserva si no hay combinación libre (RN-06). Contacto de extremos no es solape. Alta con horaFin ya cumplido: 400. Admin puede agregar y editar mesas; Empleado y Cliente no las eligen en la reserva.
 - Edición `PUT /api/reservas/{id}`: solo Confirmada. Staff edita cualquiera; Cliente solo la propia y no cambia `clienteId` a otro (403). Cancelada o Finalizada: 409. Se excluye la propia reserva del solape. Mismo horario propio: 200.
 - Al listar o consultar, una Confirmada vencida (ahoraLocal >= Fecha+HoraFin, hora de Buenos Aires) pasa a Finalizada; el GET puede persistir ese cambio. Cancelada vencida no se toca. Staff puede finalizar a mano una Confirmada vigente.
 - Staff en `/reservas`: agenda del día. Fecha ancla (default hoy). Conserva Ver agenda. Filtros en tiempo real: Fecha, Mesa, Cliente (Todos + activos, etiqueta Nombre · teléfono), Hora desde y Hora hasta (`type=time`, TIME civil BA, sin convertir a UTC). Inclusión por solape; contacto de extremos no entra. Sin fecha o Hora hasta ≤ Hora desde: sin GET, aviso y tabla vacía. Limpiar filtros: Fecha=hoy, Mesa=Todas, Cliente=Todos, horas vacías, un reload. `GET /api/reservas?fecha=&mesaId=&clienteId=&horaDesde=&horaHasta=`. Tras alta o edición, la agenda toma la fecha del formulario.
@@ -89,3 +89,10 @@ CU18 Gestionar usuarios
 - Extensión: toda fila del listado principal abre Ficha (CU06 si hay personal). Empleado sin ficha: error. Fichas sin cuenta se gestionan en la misma pantalla, visibles solo si hay filas; su Ficha no crea cuenta.
 - Extensión: proveedores en el mismo listado, filtrables por rol Proveedor. Alta desde Nuevo usuario con categoría Proveedor; no hay botón Nuevo proveedor. Consulta, edición y baja lógica desde la Ficha (`PUT /api/proveedores/{id}`). La Ficha consulta `GET /api/proveedores/{id}/ficha` (solo Admin) y lista los productos asociados por nombre (habitual o entradas de ese proveedor), sin repetir datos de Inventario. `/proveedores` redirige a `/usuarios?seccion=proveedores`. `GET /api/proveedores` y GET by id son solo Admin.
 - Extensión: cuentas Cliente en el mismo listado. Columnas Nombre, Email, Rol, Estado, Visitas y Acciones; sin Último acceso. Historial en Acciones si hay `clienteId`. `/clientes` redirige a `/usuarios?seccion=clientes`.
+CU19 Gestionar eventos
+- Actor: Admin y Empleado. El Cliente no opera: 403 en `/api/eventos`, `/eventos` redirige a `/dashboard`, sin card.
+- Alta: personas, después ambiente, cliente, fecha y horario. Las mesas del ambiente se asignan solas. Personas 1..100 y no mayor que el tope del ambiente. Las mesas de un ambiente no suman más de 100. No se ocupa el ambiente entero. El evento no crea reserva.
+- No se confirma si alguna mesa tiene otra reserva o evento Confirmado superpuesto (RN-06). Contacto de extremos no es solape. Alta con horaFin ya cumplido: 400.
+- Edición `PUT /api/eventos/{id}` solo Confirmada. Cancelada o Finalizada: 409. Se excluye el propio evento del solape.
+- Al listar o consultar, un Confirmado vencido pasa a Finalizada (hora de Buenos Aires). Staff puede cancelar o finalizar a mano.
+- Staff en `/eventos`: agenda del día (Fecha default hoy) y filtro Ambiente.

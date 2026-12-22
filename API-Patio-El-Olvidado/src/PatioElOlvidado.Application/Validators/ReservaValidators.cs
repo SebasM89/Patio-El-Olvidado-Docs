@@ -8,11 +8,11 @@ public class CreateReservaRequestValidator : AbstractValidator<CreateReservaRequ
 {
     public CreateReservaRequestValidator()
     {
-        RuleFor(x => x.MesaId).GreaterThan(0);
+        RuleFor(x => x.AmbienteId).GreaterThan(0);
         RuleFor(x => x.Fecha)
             .Must(f => f != default)
             .WithMessage("La fecha es obligatoria.");
-        RuleFor(x => x.Personas).GreaterThan(0);
+        RuleFor(x => x.Personas).GreaterThan(0).LessThanOrEqualTo(100);
         RuleFor(x => x.HoraFin)
             .Must((req, fin) => fin > req.HoraInicio)
             .WithMessage("La hora de fin debe ser posterior a la hora de inicio.");
@@ -26,11 +26,11 @@ public class UpdateReservaRequestValidator : AbstractValidator<UpdateReservaRequ
 {
     public UpdateReservaRequestValidator()
     {
-        RuleFor(x => x.MesaId).GreaterThan(0);
+        RuleFor(x => x.AmbienteId).GreaterThan(0);
         RuleFor(x => x.Fecha)
             .Must(f => f != default)
             .WithMessage("La fecha es obligatoria.");
-        RuleFor(x => x.Personas).GreaterThan(0);
+        RuleFor(x => x.Personas).GreaterThan(0).LessThanOrEqualTo(100);
         RuleFor(x => x.HoraFin)
             .Must((req, fin) => fin > req.HoraInicio)
             .WithMessage("La hora de fin debe ser posterior a la hora de inicio.");

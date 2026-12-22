@@ -1,9 +1,26 @@
 import api from './api'
-import type { Mesa, Reserva, ReservaFilter, ReservaPayload, ReservaUpdatePayload } from '../types/reserva'
+import type {
+  AsignacionMesas,
+  AsignacionReservaQuery,
+  Mesa,
+  MesaPayload,
+  Reserva,
+  ReservaFilter,
+  ReservaPayload,
+  ReservaUpdatePayload,
+} from '../types/reserva'
 
 export const mesaService = {
-  list() {
-    return api.get<Mesa[]>('/api/mesas')
+  list(ambienteId?: number) {
+    return api.get<Mesa[]>('/api/mesas', {
+      params: ambienteId ? { ambienteId } : undefined,
+    })
+  },
+  create(payload: MesaPayload) {
+    return api.post<Mesa>('/api/mesas', payload)
+  },
+  update(id: number, payload: MesaPayload) {
+    return api.put<Mesa>(`/api/mesas/${id}`, payload)
   },
 }
 
@@ -13,6 +30,9 @@ export const reservaService = {
   },
   getById(id: number) {
     return api.get<Reserva>(`/api/reservas/${id}`)
+  },
+  asignacion(query: AsignacionReservaQuery) {
+    return api.get<AsignacionMesas>('/api/reservas/asignacion', { params: query })
   },
   create(payload: ReservaPayload) {
     return api.post<Reserva>('/api/reservas', payload)

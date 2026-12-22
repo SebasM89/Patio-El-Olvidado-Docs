@@ -106,6 +106,11 @@ const gruposAdmin = computed(() => [
         desc: 'Agenda del día, alta, cancelación y cierre',
       },
       {
+        to: '/eventos',
+        titulo: 'Eventos',
+        desc: 'Personas y ambiente; las mesas se asignan solas',
+      },
+      {
         to: '/menu',
         titulo: 'Gestión de menú',
         desc: 'Ver catálogo y administrar productos',
@@ -173,6 +178,11 @@ const gruposEmpleado = computed(() => [
         desc: 'Agenda del día, alta, cancelación y cierre',
       },
       {
+        to: '/eventos',
+        titulo: 'Eventos',
+        desc: 'Personas y ambiente; las mesas se asignan solas',
+      },
+      {
         to: '/menu',
         titulo: 'Gestión de menú',
         desc: 'Ver catálogo',
@@ -212,7 +222,7 @@ const gruposCliente = computed(() => [
       {
         to: '/reservas',
         titulo: 'Reservas',
-        desc: 'Reservar una mesa y cancelar tus turnos',
+        desc: 'Reservar por personas y ambiente, y cancelar tus turnos',
       },
     ],
   },

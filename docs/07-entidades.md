@@ -139,10 +139,10 @@
 ## Reserva
 - id
 - clienteId (FK Clientes ON DELETE NO ACTION)
-- mesaId (FK Mesas ON DELETE NO ACTION)
+- mesaId (FK Mesas ON DELETE NO ACTION). Mesa de menor número del grupo. El conjunto completo está en ReservaMesas.
 - fecha (DATE, día civil, no UTC)
 - horaInicio / horaFin (TIME; horaFin > horaInicio)
-- personas (> 0)
+- personas (1..100; no mayor que el tope del ambiente de las mesas asignadas)
 - estado (Confirmada | Cancelada | Finalizada)
 - creadoPorUsuarioId (FK Usuarios ON DELETE NO ACTION)
 - fechaCreacion (DATETIME2, default SYSUTCDATETIME())
@@ -237,13 +237,49 @@
 - índice IX_ClientePromociones_PromocionId (PromocionId)
 - Sin ROWVERSION, sin semilla. La consulta del cliente la inserta o actualiza al cumplir el múltiplo. No se borra entre múltiplos. No escribe Pedidos ni Clientes.Visitas.
 
+## Ambiente (tabla Ambientes)
+- id INT IDENTITY PK
+- nombre NVARCHAR(100) NOT NULL, único (UX_Ambientes_Nombre)
+- capacidadMaxima INT NOT NULL. CHECK CK_Ambientes_CapacidadMaxima (CapacidadMaxima = 100)
+- Sin Activo, sin ABM y sin ROWVERSION
+- Semilla: Ambiente 1 y Ambiente 2, CapacidadMaxima 100. Insertar si no existen por Nombre.
+
 ## Mesa
 - id
-- numero (único)
+- numero (único, mayor a cero)
 - capacidad (> 0)
-- ubicacion (opcional)
-- Sin Activo y sin CRUD. Catálogo semilla: números 1–4, capacidades 2, 4, 4, 6. Semilla sin cambios.
-- Pedidos.MesaId referencia Mesas(Id) ON DELETE NO ACTION.
+- ubicacion (opcional, máx. 100)
+- ambienteId INT NOT NULL, FK Ambientes ON DELETE NO ACTION (FK_Mesas_Ambientes). Índice IX_Mesas_AmbienteId. Ubicacion no cambia.
+- Sin Activo y sin baja. Admin da de alta (`POST /api/mesas`) y edita (`PUT /api/mesas/{id}`). Empleado y Cliente solo consultan. Bajar la capacidad se rechaza si una reserva Confirmada que usa esa mesa quedaría con más personas que la nueva suma.
+- Catálogo semilla: números 1–4, capacidades 2, 4, 4, 6, AmbienteId = Ambiente 1. Semilla sin cambios si ya hay mesas.
+- Backfill: mesas existentes (incluidas 1–4 y cualquier extra) quedan en Ambiente 1. Después AmbienteId NOT NULL. Si la suma de capacidades de Ambiente 1 supera 100, no se borran mesas.
+- Pedidos.MesaId referencia Mesas(Id) ON DELETE NO ACTION. Un pedido sigue en una sola mesa.
+
+## ReservaMesa (tabla ReservaMesas)
+- reservaId INT NOT NULL, FK Reservas ON DELETE CASCADE
+- mesaId INT NOT NULL, FK Mesas ON DELETE NO ACTION
+- PK (ReservaId, MesaId). Una fila por mesa junta. Sin cantidad ni ROWVERSION.
+- índice IX_ReservaMesas_MesaId (MesaId)
+- Al crear la tabla, cada reserva existente copia su MesaId. Reservas.MesaId sigue siendo la de menor número.
+
+## Evento (tabla Eventos)
+- id INT IDENTITY PK
+- clienteId INT NOT NULL, FK Clientes ON DELETE NO ACTION (FK_Eventos_Clientes)
+- ambienteId INT NOT NULL, FK Ambientes ON DELETE NO ACTION (FK_Eventos_Ambientes)
+- fecha DATE NOT NULL (día civil, no UTC)
+- horaInicio TIME NOT NULL, horaFin TIME NOT NULL. CHECK CK_Eventos_HoraFin (HoraFin > HoraInicio)
+- personas INT NOT NULL. CHECK CK_Eventos_Personas (Personas > 0 AND Personas <= 100)
+- estado NVARCHAR(30) NOT NULL. CHECK CK_Eventos_Estado (Confirmada | Cancelada | Finalizada). Mismos literales que EstadoReserva.
+- creadoPorUsuarioId INT NOT NULL, FK Usuarios ON DELETE NO ACTION (FK_Eventos_Usuarios)
+- fechaCreacion DATETIME2 NOT NULL, default SYSUTCDATETIME()
+- índices IX_Eventos_Fecha (Fecha), IX_Eventos_AmbienteId_Fecha (AmbienteId, Fecha), IX_Eventos_ClienteId (ClienteId)
+- Sin ReservaId. Sin DELETE físico.
+
+## EventoMesa (tabla EventoMesas)
+- eventoId INT NOT NULL, FK Eventos ON DELETE CASCADE (FK_EventoMesas_Eventos)
+- mesaId INT NOT NULL, FK Mesas ON DELETE NO ACTION (FK_EventoMesas_Mesas)
+- PK (EventoId, MesaId). Una fila por mesa del evento. Sin cantidad ni ROWVERSION.
+- índice IX_EventoMesas_MesaId (MesaId)
 
 ## Notificacion (tabla Notificaciones)
 - id INT IDENTITY PK

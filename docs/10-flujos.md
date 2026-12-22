@@ -51,14 +51,26 @@ Abrir `/menu`
 → Empleado y Cliente: siempre solo activos
 
 Flujo Reservas
-Alta: mesa y personas por separado
-→ Validación (capacidad, horaFin no cumplido, RN-06 sin solape de Confirmada)
+Alta: Personas que vienen → Ambiente → mesas asignadas en solo lectura → Fecha → Horario
+→ Validación (tope del ambiente, horaFin no cumplido, RN-06; 409 si no hay combinación libre)
 → Confirmación
 → Edición de Confirmada (PUT; auto-exclusión de solape; 409 si la mesa está ocupada)
 → Barrido: Confirmada con ahoraLocal >= Fecha+HoraFin (Buenos Aires) pasa a Finalizada; GET puede persistir
 → Cancelar o (staff) finalizar a mano una Confirmada vigente
 → Staff: agenda del día (Fecha default hoy). Filtros en tiempo real de Fecha, Mesa, Cliente y Hora desde/hasta (TIME civil BA, solape sin contacto de extremos). Ver agenda recarga con los filtros vigentes. Limpiar filtros: hoy, Todas, Todos, horas vacías. Sin fecha o horas invertidas: aviso y tabla vacía, sin GET. Tras alta/edición, la agenda toma la fecha del formulario.
 → Cliente: sin barra staff; solo las propias
+→ Alta o edición también 409 si alguna mesa está en un evento Confirmado superpuesto
+
+Flujo Eventos
+Staff abre `/eventos` (Fecha default hoy, filtro Ambiente)
+→ Alta: Personas que vienen → Ambiente → mesas asignadas en solo lectura → Cliente → Fecha → Hora inicio → Hora fin
+→ Hint: vienen N, tope del ambiente 100. Si el ambiente no tiene mesas, se avisa.
+→ Validación (tope 100, horaFin no cumplido, RN-06; 409 si no hay combinación libre)
+→ Confirmación (no crea fila en Reservas; no ocupa el ambiente entero)
+→ Edición de Confirmada (PUT; auto-exclusión de solape; 409 si la mesa está ocupada)
+→ Barrido: Confirmada con ahoraLocal >= Fecha+HoraFin (Buenos Aires) pasa a Finalizada
+→ Cancelar o finalizar a mano una Confirmada vigente
+→ Cliente: sin ruta ni card; `/api/eventos` responde 403
 
 Flujo Inventario
 Alta de ítem (cantidad inicial obligatoria, stock mínimo no mayor que esa cantidad, proveedor obligatorio con opción Otro, precio de compra unitario obligatorio)

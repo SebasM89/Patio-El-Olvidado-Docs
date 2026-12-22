@@ -2,7 +2,7 @@ namespace PatioElOlvidado.Application.DTOs.Reservas;
 
 public class UpdateReservaRequest
 {
-    public int MesaId { get; set; }
+    public int AmbienteId { get; set; }
     public DateOnly Fecha { get; set; }
     public TimeOnly HoraInicio { get; set; }
     public TimeOnly HoraFin { get; set; }

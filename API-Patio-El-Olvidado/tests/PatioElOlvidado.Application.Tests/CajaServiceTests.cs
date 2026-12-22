@@ -389,7 +389,7 @@ public class CajaServiceTests
 
     private static async Task<Mesa> AddMesaAsync(AppDbContext db, int numero)
     {
-        var mesa = new Mesa { Numero = numero, Capacidad = 4 };
+        var mesa = new Mesa { Numero = numero, Capacidad = 4, AmbienteId = 1 };
         db.Mesas.Add(mesa);
         await db.SaveChangesAsync();
         return mesa;

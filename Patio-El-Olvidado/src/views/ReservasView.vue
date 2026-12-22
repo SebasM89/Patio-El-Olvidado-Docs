@@ -2,9 +2,11 @@
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { clienteService } from '../services/clienteService'
+import { ambienteService } from '../services/eventoService'
 import { mesaService, reservaService } from '../services/reservaService'
 import type { Cliente } from '../types/cliente'
-import type { Mesa, Reserva } from '../types/reserva'
+import type { Ambiente } from '../types/evento'
+import type { AsignacionMesas, Mesa, Reserva } from '../types/reserva'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
 import Dialog from 'primevue/dialog'
@@ -16,9 +18,11 @@ import InputNumber from 'primevue/inputnumber'
 
 const auth = useAuthStore()
 const isStaff = computed(() => auth.rol === 'Admin' || auth.rol === 'Empleado')
+const isAdmin = computed(() => auth.rol === 'Admin')
 const isCliente = computed(() => auth.rol === 'Cliente')
 
 const mesas = ref<Mesa[]>([])
+const ambientes = ref<Ambiente[]>([])
 const clientes = ref<Cliente[]>([])
 const reservas = ref<Reserva[]>([])
 const loading = ref(false)
@@ -39,7 +43,7 @@ const filters = reactive({
 })
 
 const form = reactive({
-  mesaId: null as number | null,
+  ambienteId: null as number | null,
   fecha: todayIso(),
   horaInicio: '20:00',
   horaFin: '21:30',
@@ -47,9 +51,25 @@ const form = reactive({
   clienteId: null as number | null,
 })
 
+const asignacion = ref<AsignacionMesas | null>(null)
+const previewError = ref<string | null>(null)
+
+const mesaDialogVisible = ref(false)
+const mesaEditId = ref<number | null>(null)
+const mesaError = ref<string | null>(null)
+const mesaForm = reactive({
+  numero: null as number | null,
+  capacidad: null as number | null,
+  ubicacion: '',
+  ambienteId: null as number | null,
+})
+
 const mesaOptions = computed(() =>
   mesas.value.map((m) => ({
-    label: `Mesa ${m.numero} · ${m.capacidad} pers.${m.ubicacion ? ` · ${m.ubicacion}` : ''}`,
+    label: `Mesa ${m.numero} · ${m.capacidad} pers.${m.ambienteNombre ? ` · ${m.ambienteNombre}` : ''}${m.ubicacion ? ` · ${m.ubicacion}` : ''}`,
+    numero: m.numero,
+    capacidad: m.capacidad,
+    ubicacion: m.ubicacion,
     value: m.id,
   })),
 )
@@ -71,9 +91,17 @@ const filtroClienteOptions = computed(() => [
   ...clienteOptions.value,
 ])
 
-const mesaSeleccionada = computed(
-  () => mesas.value.find((m) => m.id === form.mesaId) ?? null,
+const ambienteOptions = computed(() =>
+  ambientes.value.map((a) => ({
+    label: a.nombre,
+    value: a.id,
+  })),
 )
+
+const ambienteElegido = computed(() => ambientes.value.find((a) => a.id === form.ambienteId) ?? null)
+const topeAmbiente = computed(() => ambienteElegido.value?.capacidadMaxima ?? 100)
+const mesasAsignadas = computed(() => asignacion.value?.mesas ?? [])
+const capacidadAsignada = computed(() => asignacion.value?.capacidadTotal ?? 0)
 
 function todayIso() {
   const d = new Date()
@@ -119,6 +147,38 @@ function apiMessage(e: unknown, fallback: string) {
 async function loadMesas() {
   const { data } = await mesaService.list()
   mesas.value = data
+}
+
+async function loadAmbientes() {
+  const { data } = await ambienteService.list()
+  ambientes.value = data
+}
+
+let previewSeq = 0
+
+async function previsualizarAsignacion() {
+  const seq = ++previewSeq
+  asignacion.value = null
+  previewError.value = null
+  if (!dialogVisible.value || !form.ambienteId || !form.personas || !form.fecha || !form.horaInicio || !form.horaFin) {
+    return
+  }
+  if (form.horaFin <= form.horaInicio) return
+  try {
+    const { data } = await reservaService.asignacion({
+      ambienteId: form.ambienteId,
+      personas: form.personas,
+      fecha: form.fecha,
+      horaInicio: toApiTime(form.horaInicio),
+      horaFin: toApiTime(form.horaFin),
+      reservaId: editingId.value ?? undefined,
+    })
+    if (seq !== previewSeq) return
+    asignacion.value = data
+  } catch (e: unknown) {
+    if (seq !== previewSeq) return
+    previewError.value = apiMessage(e, 'No se pudieron asignar mesas para esas personas.')
+  }
 }
 
 async function loadClientes() {
@@ -198,10 +258,65 @@ function fechaIso(value: string) {
   return value.slice(0, 10)
 }
 
+function etiquetaMesas(reserva: Reserva) {
+  const lista = reserva.mesas?.length ? reserva.mesas : [{ numero: reserva.mesaNumero }]
+  return lista.map((mesa) => mesa.numero).join(', ')
+}
+
+function openMesa(mesa?: Mesa) {
+  mesaError.value = null
+  mesaEditId.value = mesa?.id ?? null
+  mesaForm.numero = mesa?.numero ?? null
+  mesaForm.capacidad = mesa?.capacidad ?? null
+  mesaForm.ubicacion = mesa?.ubicacion ?? ''
+  mesaForm.ambienteId = mesa?.ambienteId ?? ambientes.value[0]?.id ?? null
+  mesaDialogVisible.value = true
+}
+
+async function saveMesa() {
+  mesaError.value = null
+  if (!mesaForm.numero || mesaForm.numero <= 0) {
+    mesaError.value = 'El número de mesa debe ser mayor a cero.'
+    return
+  }
+  if (!mesaForm.capacidad || mesaForm.capacidad <= 0) {
+    mesaError.value = 'La capacidad debe ser mayor a cero.'
+    return
+  }
+  if (!mesaForm.ambienteId) {
+    mesaError.value = 'Elegí el ambiente.'
+    return
+  }
+  const payload = {
+    numero: mesaForm.numero,
+    capacidad: mesaForm.capacidad,
+    ubicacion: mesaForm.ubicacion.trim() || null,
+    ambienteId: mesaForm.ambienteId,
+  }
+  try {
+    if (mesaEditId.value) await mesaService.update(mesaEditId.value, payload)
+    else await mesaService.create(payload)
+    mesaDialogVisible.value = false
+    success.value = mesaEditId.value ? 'Mesa actualizada.' : 'Mesa agregada.'
+    await loadMesas()
+  } catch (e: unknown) {
+    mesaError.value = apiMessage(e, 'No se pudo guardar la mesa.')
+  }
+}
+
+function closeDialog() {
+  dialogVisible.value = false
+  error.value = null
+  previewError.value = null
+  asignacion.value = null
+}
+
 function openCreate() {
   error.value = null
+  previewError.value = null
+  asignacion.value = null
   editingId.value = null
-  form.mesaId = mesas.value[0]?.id ?? null
+  form.ambienteId = ambientes.value[0]?.id ?? null
   form.fecha = isStaff.value ? filters.fecha || todayIso() : todayIso()
   form.horaInicio = '20:00'
   form.horaFin = '21:30'
@@ -212,8 +327,10 @@ function openCreate() {
 
 function openEdit(reserva: Reserva) {
   error.value = null
+  previewError.value = null
+  asignacion.value = null
   editingId.value = reserva.id
-  form.mesaId = reserva.mesaId
+  form.ambienteId = reserva.ambienteId || ambientes.value[0]?.id || null
   form.fecha = fechaIso(reserva.fecha)
   form.horaInicio = horaCorta(reserva.horaInicio)
   form.horaFin = horaCorta(reserva.horaFin)
@@ -223,14 +340,18 @@ function openEdit(reserva: Reserva) {
 }
 
 function validarFormulario(): string | null {
-  if (!form.mesaId) return 'Elegí una mesa.'
+  if (!form.personas || form.personas <= 0) return 'Indicá la cantidad de personas.'
+  if (form.personas > 100) return 'La cantidad de personas no puede superar 100.'
+  if (!form.ambienteId) return 'Elegí el ambiente.'
+  if (form.personas > topeAmbiente.value) {
+    return `El ${ambienteElegido.value?.nombre ?? 'ambiente'} admite hasta ${topeAmbiente.value} personas.`
+  }
   if (!form.fecha) return 'La fecha es obligatoria.'
   if (!form.horaInicio || !form.horaFin) return 'Completá el horario.'
   if (form.horaFin <= form.horaInicio) return 'La hora de fin debe ser posterior a la de inicio.'
-  if (!form.personas || form.personas <= 0) return 'Indicá la cantidad de personas.'
-  const mesa = mesaSeleccionada.value
-  if (mesa && form.personas > mesa.capacidad) {
-    return `La mesa ${mesa.numero} admite hasta ${mesa.capacidad} personas.`
+  if (previewError.value) return previewError.value
+  if (!asignacion.value || asignacion.value.mesas.length === 0) {
+    return 'No hay mesas asignadas para esas personas.'
   }
   if (isStaff.value && !form.clienteId) return 'Elegí un cliente activo.'
   return null
@@ -245,7 +366,7 @@ async function save() {
     return
   }
   const payload = {
-    mesaId: form.mesaId as number,
+    ambienteId: form.ambienteId!,
     fecha: form.fecha,
     horaInicio: toApiTime(form.horaInicio),
     horaFin: toApiTime(form.horaFin),
@@ -260,7 +381,7 @@ async function save() {
       await reservaService.create(payload)
       success.value = 'Reserva confirmada.'
     }
-    dialogVisible.value = false
+    closeDialog()
     editingId.value = null
     if (isStaff.value) {
       skipFilterWatch = true
@@ -302,11 +423,32 @@ watch(
   },
 )
 
+watch(
+  () =>
+    [
+      dialogVisible.value,
+      form.ambienteId,
+      form.personas,
+      form.fecha,
+      form.horaInicio,
+      form.horaFin,
+      editingId.value,
+    ] as const,
+  () => {
+    void previsualizarAsignacion()
+  },
+)
+
 onMounted(async () => {
   try {
     await loadMesas()
   } catch (e: unknown) {
     error.value = apiMessage(e, 'No se pudo cargar el catálogo de mesas.')
+  }
+  try {
+    await loadAmbientes()
+  } catch (e: unknown) {
+    error.value = apiMessage(e, 'No se pudo cargar el catálogo de ambientes.')
   }
   await loadClientes()
   await load()
@@ -321,18 +463,19 @@ onMounted(async () => {
         <p>
           {{
             isCliente
-              ? 'Elegí mesa, día, horario y personas. Solo ves, editás y cancelás las tuyas.'
-              : 'Agenda del día. Mesa y personas van por separado. Una reserva confirmada no se superpone en la misma mesa.'
+              ? 'Indicá personas, ambiente, día y horario. Las mesas se asignan solas. Solo ves, editás y cancelás las tuyas.'
+              : 'Agenda del día. Indicá personas y ambiente: las mesas se asignan solas, sin pasar el tope del ambiente.'
           }}
         </p>
       </div>
       <div class="header-actions">
         <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>
+        <Button v-if="isAdmin" label="Nueva mesa" icon="pi pi-table" severity="secondary" @click="openMesa()" />
         <Button label="Nueva reserva" icon="pi pi-plus" @click="openCreate" />
       </div>
     </header>
 
-    <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
+    <Message v-if="error && !dialogVisible" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
     <Message v-if="avisoCatalogo" severity="warn" :closable="true" @close="avisoCatalogo = null">{{
       avisoCatalogo
     }}</Message>
@@ -391,7 +534,9 @@ onMounted(async () => {
     </section>
 
     <DataTable :value="reservas" :loading="loading" striped-rows class="menu-table" data-key="id">
-      <Column field="mesaNumero" header="Mesa" style="width: 5rem" />
+      <Column header="Mesas" style="width: 8rem">
+        <template #body="{ data }">{{ etiquetaMesas(data) }}</template>
+      </Column>
       <Column v-if="isStaff" field="clienteNombre" header="Cliente" />
       <Column header="Fecha">
         <template #body="{ data }">{{ fechaLabel(data.fecha) }}</template>
@@ -445,7 +590,8 @@ onMounted(async () => {
       v-model:visible="dialogVisible"
       :header="dialogHeader"
       modal
-      :style="{ width: 'min(480px, 95vw)' }"
+      :style="{ width: 'min(520px, 95vw)' }"
+      @hide="closeDialog"
     >
       <form class="product-form" @submit.prevent="save">
         <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
@@ -462,16 +608,41 @@ onMounted(async () => {
           filter
         />
 
-        <label for="mesaReserva">Mesa</label>
+        <label for="personasReserva">Personas que vienen</label>
+        <InputNumber
+          id="personasReserva"
+          v-model="form.personas"
+          :min="1"
+          :max="100"
+          show-buttons
+        />
+
+        <label for="ambienteReserva">Ambiente</label>
         <Select
-          id="mesaReserva"
-          v-model="form.mesaId"
-          :options="mesaOptions"
+          id="ambienteReserva"
+          v-model="form.ambienteId"
+          :options="ambienteOptions"
           option-label="label"
           option-value="value"
-          placeholder="Mesa"
+          placeholder="Elegí el ambiente."
           class="w-full"
         />
+
+        <p v-if="previewError" class="hint">{{ previewError }}</p>
+        <ul v-if="mesasAsignadas.length" class="mesa-resumen">
+          <li v-for="mesa in mesasAsignadas" :key="mesa.id">
+            <span>Mesa {{ mesa.numero }}</span>
+            <span>entran {{ mesa.capacidad }}</span>
+          </li>
+          <li class="mesa-resumen-total">
+            <span>{{ mesasAsignadas.length === 1 ? 'Entra' : 'Juntas entran' }}</span>
+            <strong>{{ capacidadAsignada }}</strong>
+          </li>
+        </ul>
+        <p class="hint">
+          Vienen {{ form.personas || 0 }}. Tope del ambiente: {{ topeAmbiente }}.
+          <template v-if="mesasAsignadas.length"> Las mesas asignadas entran {{ capacidadAsignada }}.</template>
+        </p>
 
         <label for="fechaReserva">Fecha</label>
         <input id="fechaReserva" v-model="form.fecha" type="date" class="caja-fecha-input" required />
@@ -482,22 +653,87 @@ onMounted(async () => {
         <label for="finReserva">Hora de fin</label>
         <input id="finReserva" v-model="form.horaFin" type="time" class="caja-fecha-input" required />
 
-        <label for="personasReserva">Personas</label>
-        <InputNumber
-          id="personasReserva"
-          v-model="form.personas"
-          :min="1"
-          show-buttons
-        />
-        <p v-if="mesaSeleccionada" class="hint">
-          Capacidad de la mesa {{ mesaSeleccionada.numero }}: {{ mesaSeleccionada.capacidad }} personas.
-        </p>
-
         <div class="form-actions">
-          <Button type="button" label="Cerrar" severity="secondary" text @click="dialogVisible = false" />
+          <Button type="button" label="Cerrar" severity="secondary" text @click="closeDialog" />
           <Button type="submit" :label="editingId ? 'Guardar' : 'Confirmar'" />
+        </div>
+      </form>
+    </Dialog>
+
+    <Dialog
+      v-model:visible="mesaDialogVisible"
+      :header="mesaEditId ? 'Editar mesa' : 'Nueva mesa'"
+      modal
+      :style="{ width: 'min(420px, 95vw)' }"
+    >
+      <form class="product-form" @submit.prevent="saveMesa">
+        <Message v-if="mesaError" severity="error" :closable="true" @close="mesaError = null">{{
+          mesaError
+        }}</Message>
+        <label for="numeroMesa">Número</label>
+        <InputNumber id="numeroMesa" v-model="mesaForm.numero" :min="1" show-buttons />
+        <label for="capacidadMesa">Capacidad</label>
+        <InputNumber id="capacidadMesa" v-model="mesaForm.capacidad" :min="1" show-buttons />
+        <label for="ubicacionMesa">Ubicación</label>
+        <input id="ubicacionMesa" v-model="mesaForm.ubicacion" maxlength="100" class="caja-fecha-input" />
+        <label for="ambienteMesa">Ambiente</label>
+        <Select
+          id="ambienteMesa"
+          v-model="mesaForm.ambienteId"
+          :options="ambienteOptions"
+          option-label="label"
+          option-value="value"
+          placeholder="Elegí el ambiente."
+          class="w-full"
+        />
+        <p v-if="isAdmin && mesas.length" class="hint">
+          Para corregir una mesa, elegila:
+          <button
+            v-for="mesa in mesas"
+            :key="mesa.id"
+            type="button"
+            class="back-link"
+            @click="openMesa(mesa)"
+          >
+            {{ mesa.numero }}{{ mesa.ambienteNombre ? ` · ${mesa.ambienteNombre}` : '' }}
+          </button>
+        </p>
+        <div class="form-actions">
+          <Button type="button" label="Cerrar" severity="secondary" text @click="mesaDialogVisible = false" />
+          <Button type="submit" :label="mesaEditId ? 'Guardar' : 'Agregar'" />
         </div>
       </form>
     </Dialog>
   </div>
 </template>
+
+<style scoped>
+.mesa-opcion,
+.mesa-resumen li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+}
+
+.mesa-resumen {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #d6d3d1;
+  border-radius: 8px;
+  background: #fff;
+  color: #1c1917;
+}
+
+.mesa-resumen li + li {
+  margin-top: 0.35rem;
+}
+
+.mesa-resumen-total {
+  margin-top: 0.45rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid #e7e5e4;
+  font-weight: 600;
+}
+</style>

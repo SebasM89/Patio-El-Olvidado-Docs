@@ -659,6 +659,45 @@ public static class DbSeeder
                         CHECK ([HorasTrabajadas] >= 0);
                 """);
 
+            // Ambientes: catálogo fijo. Semilla por Nombre. Sin Activo, sin ABM, sin ROWVERSION.
+            await db.Database.ExecuteSqlRawAsync("""
+                IF OBJECT_ID(N'dbo.Ambientes', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE [Ambientes] (
+                        [Id] INT NOT NULL IDENTITY(1,1),
+                        [Nombre] NVARCHAR(100) NOT NULL,
+                        [CapacidadMaxima] INT NOT NULL,
+                        CONSTRAINT [PK_Ambientes] PRIMARY KEY ([Id]),
+                        CONSTRAINT [CK_Ambientes_CapacidadMaxima] CHECK ([CapacidadMaxima] = 100)
+                    );
+                    CREATE UNIQUE INDEX [UX_Ambientes_Nombre] ON [Ambientes]([Nombre]);
+                END
+
+                IF OBJECT_ID(N'dbo.Ambientes', N'U') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.indexes
+                        WHERE name = N'UX_Ambientes_Nombre'
+                          AND object_id = OBJECT_ID(N'dbo.Ambientes'))
+                    CREATE UNIQUE INDEX [UX_Ambientes_Nombre] ON [Ambientes]([Nombre]);
+
+                IF OBJECT_ID(N'dbo.Ambientes', N'U') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.check_constraints
+                        WHERE name = N'CK_Ambientes_CapacidadMaxima'
+                          AND parent_object_id = OBJECT_ID(N'dbo.Ambientes'))
+                    ALTER TABLE [Ambientes] ADD CONSTRAINT [CK_Ambientes_CapacidadMaxima]
+                        CHECK ([CapacidadMaxima] = 100);
+
+                IF OBJECT_ID(N'dbo.Ambientes', N'U') IS NOT NULL
+                BEGIN
+                    INSERT INTO [Ambientes] ([Nombre], [CapacidadMaxima])
+                    SELECT v.[Nombre], 100
+                    FROM (VALUES (N'Ambiente 1'), (N'Ambiente 2')) AS v([Nombre])
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM [Ambientes] a WHERE a.[Nombre] = v.[Nombre]);
+                END
+                """);
+
             // Mesas / Reservas canónicas (CU08). No mapear Reservaciones legado.
             await db.Database.ExecuteSqlRawAsync("""
                 IF OBJECT_ID(N'dbo.Mesas', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Mesas', N'Id') IS NULL
@@ -677,10 +716,13 @@ public static class DbSeeder
                         [Numero] INT NOT NULL,
                         [Capacidad] INT NOT NULL,
                         [Ubicacion] NVARCHAR(100) NULL,
+                        [AmbienteId] INT NOT NULL,
                         CONSTRAINT [PK_Mesas] PRIMARY KEY ([Id]),
-                        CONSTRAINT [CK_Mesas_Capacidad] CHECK ([Capacidad] > 0)
+                        CONSTRAINT [CK_Mesas_Capacidad] CHECK ([Capacidad] > 0),
+                        CONSTRAINT [FK_Mesas_Ambientes] FOREIGN KEY ([AmbienteId]) REFERENCES [Ambientes]([Id]) ON DELETE NO ACTION
                     );
                     CREATE UNIQUE INDEX [IX_Mesas_Numero] ON [Mesas]([Numero]);
+                    CREATE INDEX [IX_Mesas_AmbienteId] ON [Mesas]([AmbienteId]);
                 END
 
                 IF OBJECT_ID(N'dbo.Reservas', N'U') IS NULL
@@ -701,10 +743,127 @@ public static class DbSeeder
                         CONSTRAINT [FK_Reservas_Mesas] FOREIGN KEY ([MesaId]) REFERENCES [Mesas]([Id]) ON DELETE NO ACTION,
                         CONSTRAINT [FK_Reservas_Usuarios] FOREIGN KEY ([CreadoPorUsuarioId]) REFERENCES [Usuarios]([Id]) ON DELETE NO ACTION,
                         CONSTRAINT [CK_Reservas_HoraFin] CHECK ([HoraFin] > [HoraInicio]),
-                        CONSTRAINT [CK_Reservas_Personas] CHECK ([Personas] > 0)
+                        CONSTRAINT [CK_Reservas_Personas] CHECK ([Personas] > 0 AND [Personas] <= 100)
                     );
                     CREATE INDEX [IX_Reservas_MesaId_Fecha] ON [Reservas]([MesaId], [Fecha]);
                     CREATE INDEX [IX_Reservas_ClienteId] ON [Reservas]([ClienteId]);
+                END
+
+                IF OBJECT_ID(N'dbo.ReservaMesas', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE [ReservaMesas] (
+                        [ReservaId] INT NOT NULL,
+                        [MesaId] INT NOT NULL,
+                        CONSTRAINT [PK_ReservaMesas] PRIMARY KEY ([ReservaId], [MesaId]),
+                        CONSTRAINT [FK_ReservaMesas_Reservas] FOREIGN KEY ([ReservaId]) REFERENCES [Reservas]([Id]) ON DELETE CASCADE,
+                        CONSTRAINT [FK_ReservaMesas_Mesas] FOREIGN KEY ([MesaId]) REFERENCES [Mesas]([Id]) ON DELETE NO ACTION
+                    );
+                    CREATE INDEX [IX_ReservaMesas_MesaId] ON [ReservaMesas]([MesaId]);
+                END
+
+                INSERT INTO [ReservaMesas] ([ReservaId], [MesaId])
+                SELECT r.[Id], r.[MesaId]
+                FROM [Reservas] r
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM [ReservaMesas] rm
+                    WHERE rm.[ReservaId] = r.[Id] AND rm.[MesaId] = r.[MesaId]);
+                """);
+
+            // Mesas.AmbienteId. Orden: columna → backfill Ambiente 1 → NOT NULL → FK → índice.
+            // No borra mesas aunque la suma de capacidades de Ambiente 1 supere 100.
+            await db.Database.ExecuteSqlRawAsync("""
+                IF OBJECT_ID(N'dbo.Mesas', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Mesas', N'AmbienteId') IS NULL
+                    ALTER TABLE [dbo].[Mesas] ADD [AmbienteId] INT NULL;
+
+                IF OBJECT_ID(N'dbo.Mesas', N'U') IS NOT NULL
+                   AND OBJECT_ID(N'dbo.Ambientes', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Mesas', N'AmbienteId') IS NOT NULL
+                    EXEC(N'
+                        UPDATE m
+                        SET m.[AmbienteId] = a.[Id]
+                        FROM [dbo].[Mesas] m
+                        INNER JOIN [dbo].[Ambientes] a ON a.[Nombre] = N''Ambiente 1''
+                        WHERE m.[AmbienteId] IS NULL;
+                    ');
+
+                IF OBJECT_ID(N'dbo.Mesas', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Mesas', N'AmbienteId') IS NOT NULL
+                    EXEC(N'
+                        IF EXISTS (
+                            SELECT 1 FROM sys.columns
+                            WHERE object_id = OBJECT_ID(N''dbo.Mesas'')
+                              AND name = N''AmbienteId''
+                              AND is_nullable = 1)
+                           AND NOT EXISTS (
+                                SELECT 1 FROM [dbo].[Mesas] WHERE [AmbienteId] IS NULL)
+                            ALTER TABLE [dbo].[Mesas] ALTER COLUMN [AmbienteId] INT NOT NULL;
+                    ');
+
+                IF OBJECT_ID(N'dbo.Mesas', N'U') IS NOT NULL
+                   AND OBJECT_ID(N'dbo.Ambientes', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Mesas', N'AmbienteId') IS NOT NULL
+                   AND OBJECT_ID(N'dbo.FK_Mesas_Ambientes', N'F') IS NULL
+                    EXEC(N'
+                        ALTER TABLE [dbo].[Mesas] WITH CHECK
+                        ADD CONSTRAINT [FK_Mesas_Ambientes]
+                            FOREIGN KEY ([AmbienteId]) REFERENCES [dbo].[Ambientes]([Id]) ON DELETE NO ACTION;
+                    ');
+
+                IF OBJECT_ID(N'dbo.Mesas', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Mesas', N'AmbienteId') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.indexes
+                        WHERE name = N'IX_Mesas_AmbienteId'
+                          AND object_id = OBJECT_ID(N'dbo.Mesas'))
+                    EXEC(N'
+                        CREATE INDEX [IX_Mesas_AmbienteId] ON [dbo].[Mesas]([AmbienteId]);
+                    ');
+                """);
+
+            // Eventos / EventoMesas. Sin ReservaId. Sin DELETE físico de Eventos.
+            await db.Database.ExecuteSqlRawAsync("""
+                IF OBJECT_ID(N'dbo.Eventos', N'U') IS NULL
+                   AND OBJECT_ID(N'dbo.Clientes', N'U') IS NOT NULL
+                   AND OBJECT_ID(N'dbo.Ambientes', N'U') IS NOT NULL
+                   AND OBJECT_ID(N'dbo.Usuarios', N'U') IS NOT NULL
+                BEGIN
+                    CREATE TABLE [Eventos] (
+                        [Id] INT NOT NULL IDENTITY(1,1),
+                        [ClienteId] INT NOT NULL,
+                        [AmbienteId] INT NOT NULL,
+                        [Fecha] DATE NOT NULL,
+                        [HoraInicio] TIME NOT NULL,
+                        [HoraFin] TIME NOT NULL,
+                        [Personas] INT NOT NULL,
+                        [Estado] NVARCHAR(30) NOT NULL,
+                        [CreadoPorUsuarioId] INT NOT NULL,
+                        [FechaCreacion] DATETIME2 NOT NULL CONSTRAINT [DF_Eventos_FechaCreacion] DEFAULT (SYSUTCDATETIME()),
+                        CONSTRAINT [PK_Eventos] PRIMARY KEY ([Id]),
+                        CONSTRAINT [FK_Eventos_Clientes] FOREIGN KEY ([ClienteId]) REFERENCES [Clientes]([Id]) ON DELETE NO ACTION,
+                        CONSTRAINT [FK_Eventos_Ambientes] FOREIGN KEY ([AmbienteId]) REFERENCES [Ambientes]([Id]) ON DELETE NO ACTION,
+                        CONSTRAINT [FK_Eventos_Usuarios] FOREIGN KEY ([CreadoPorUsuarioId]) REFERENCES [Usuarios]([Id]) ON DELETE NO ACTION,
+                        CONSTRAINT [CK_Eventos_HoraFin] CHECK ([HoraFin] > [HoraInicio]),
+                        CONSTRAINT [CK_Eventos_Personas] CHECK ([Personas] > 0 AND [Personas] <= 100),
+                        CONSTRAINT [CK_Eventos_Estado] CHECK ([Estado] IN (N'Confirmada', N'Cancelada', N'Finalizada'))
+                    );
+                    CREATE INDEX [IX_Eventos_Fecha] ON [Eventos]([Fecha]);
+                    CREATE INDEX [IX_Eventos_AmbienteId_Fecha] ON [Eventos]([AmbienteId], [Fecha]);
+                    CREATE INDEX [IX_Eventos_ClienteId] ON [Eventos]([ClienteId]);
+                END
+
+                IF OBJECT_ID(N'dbo.EventoMesas', N'U') IS NULL
+                   AND OBJECT_ID(N'dbo.Eventos', N'U') IS NOT NULL
+                   AND OBJECT_ID(N'dbo.Mesas', N'U') IS NOT NULL
+                BEGIN
+                    CREATE TABLE [EventoMesas] (
+                        [EventoId] INT NOT NULL,
+                        [MesaId] INT NOT NULL,
+                        CONSTRAINT [PK_EventoMesas] PRIMARY KEY ([EventoId], [MesaId]),
+                        CONSTRAINT [FK_EventoMesas_Eventos] FOREIGN KEY ([EventoId]) REFERENCES [Eventos]([Id]) ON DELETE CASCADE,
+                        CONSTRAINT [FK_EventoMesas_Mesas] FOREIGN KEY ([MesaId]) REFERENCES [Mesas]([Id]) ON DELETE NO ACTION
+                    );
+                    CREATE INDEX [IX_EventoMesas_MesaId] ON [EventoMesas]([MesaId]);
                 END
                 """);
 
@@ -1190,15 +1349,48 @@ public static class DbSeeder
                 """);
         }
 
+        var ambientesCatalogo = new[] { "Ambiente 1", "Ambiente 2" };
+        var ambientesExistentes = await db.Ambientes.Select(a => a.Nombre).ToListAsync();
+        var ambientesFaltantes = ambientesCatalogo
+            .Where(nombre => !ambientesExistentes.Contains(nombre, StringComparer.OrdinalIgnoreCase))
+            .Select(nombre => new Ambiente { Nombre = nombre, CapacidadMaxima = 100 })
+            .ToList();
+        if (ambientesFaltantes.Count > 0)
+        {
+            db.Ambientes.AddRange(ambientesFaltantes);
+            await db.SaveChangesAsync();
+            logger.LogInformation("Ambientes seed aplicados (Ambiente 1 y Ambiente 2, CapacidadMaxima 100)");
+        }
+
+        var ambiente1 = await db.Ambientes.FirstAsync(a => a.Nombre == "Ambiente 1");
+        var mesasSinAmbiente = await db.Mesas.Where(m => m.AmbienteId == 0).ToListAsync();
+        if (mesasSinAmbiente.Count > 0)
+        {
+            foreach (var mesa in mesasSinAmbiente)
+                mesa.AmbienteId = ambiente1.Id;
+            await db.SaveChangesAsync();
+        }
+
+        var sumaCapacidadAmbiente1 = await db.Mesas
+            .Where(m => m.AmbienteId == ambiente1.Id)
+            .SumAsync(m => (int?)m.Capacidad) ?? 0;
+        if (sumaCapacidadAmbiente1 > ambiente1.CapacidadMaxima)
+        {
+            logger.LogWarning(
+                "Ambiente 1: suma de capacidades de mesas {Suma} supera CapacidadMaxima {Max}. No se borran mesas.",
+                sumaCapacidadAmbiente1,
+                ambiente1.CapacidadMaxima);
+        }
+
         if (!await db.Mesas.AnyAsync())
         {
             db.Mesas.AddRange(
-                new Mesa { Numero = 1, Capacidad = 2 },
-                new Mesa { Numero = 2, Capacidad = 4 },
-                new Mesa { Numero = 3, Capacidad = 4 },
-                new Mesa { Numero = 4, Capacidad = 6 });
+                new Mesa { Numero = 1, Capacidad = 2, AmbienteId = ambiente1.Id },
+                new Mesa { Numero = 2, Capacidad = 4, AmbienteId = ambiente1.Id },
+                new Mesa { Numero = 3, Capacidad = 4, AmbienteId = ambiente1.Id },
+                new Mesa { Numero = 4, Capacidad = 6, AmbienteId = ambiente1.Id });
             await db.SaveChangesAsync();
-            logger.LogInformation("Mesas seed aplicadas (numeros 1-4, capacidades 2, 4, 4, 6)");
+            logger.LogInformation("Mesas seed aplicadas (numeros 1-4, capacidades 2, 4, 4, 6, Ambiente 1)");
         }
 
         var puestosCatalogo = new[]

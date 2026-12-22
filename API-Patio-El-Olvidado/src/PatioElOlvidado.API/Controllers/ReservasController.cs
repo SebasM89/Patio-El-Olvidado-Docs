@@ -2,6 +2,7 @@ using System.Security.Claims;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using PatioElOlvidado.Application.DTOs.Eventos;
 using PatioElOlvidado.Application.DTOs.Reservas;
 using PatioElOlvidado.Application.Interfaces;
 using PatioElOlvidado.Domain.Enums;
@@ -55,6 +56,30 @@ public class ReservasController : ControllerBase
             },
             usuarioId,
             rol,
+            cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpGet("asignacion")]
+    [ProducesResponseType(typeof(AsignacionMesasDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AsignacionMesasDto>> Asignacion(
+        [FromQuery] int ambienteId,
+        [FromQuery] int personas,
+        [FromQuery] DateOnly fecha,
+        [FromQuery] TimeOnly horaInicio,
+        [FromQuery] TimeOnly horaFin,
+        [FromQuery] int? reservaId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _reservaService.PrevisualizarAsignacionAsync(
+            ambienteId,
+            personas,
+            fecha,
+            horaInicio,
+            horaFin,
+            reservaId,
             cancellationToken);
         return Ok(result);
     }

@@ -28,7 +28,7 @@ public class PagoServiceTests
             Activo = true
         };
         db.Productos.Add(producto);
-        var mesa = new Mesa { Numero = 1, Capacidad = 2, Ubicacion = "Ventana" };
+        var mesa = new Mesa { Numero = 1, Capacidad = 2, Ubicacion = "Ventana", AmbienteId = 1 };
         db.Mesas.Add(mesa);
         await db.SaveChangesAsync();
 
@@ -160,7 +160,7 @@ public class PagoServiceTests
             Activo = true
         };
         db.Productos.Add(producto);
-        var mesa = new Mesa { Numero = 1, Capacidad = 2, Ubicacion = "Ventana" };
+        var mesa = new Mesa { Numero = 1, Capacidad = 2, Ubicacion = "Ventana", AmbienteId = 1 };
         db.Mesas.Add(mesa);
         await db.SaveChangesAsync();
 
@@ -260,7 +260,7 @@ public class PagoServiceTests
         };
         db.Productos.Add(producto);
         db.Clientes.Add(cliente);
-        var mesa = new Mesa { Numero = 1, Capacidad = 2, Ubicacion = "Ventana" };
+        var mesa = new Mesa { Numero = 1, Capacidad = 2, Ubicacion = "Ventana", AmbienteId = 1 };
         db.Mesas.Add(mesa);
         await db.SaveChangesAsync();
 

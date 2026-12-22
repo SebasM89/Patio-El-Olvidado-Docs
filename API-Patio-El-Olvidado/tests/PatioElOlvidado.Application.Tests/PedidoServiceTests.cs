@@ -32,7 +32,7 @@ public class PedidoServiceTests
             Categoria = "Otros",
             Activo = false
         };
-        var mesa = new Mesa { Numero = 1, Capacidad = 2, Ubicacion = "Ventana" };
+        var mesa = new Mesa { Numero = 1, Capacidad = 2, Ubicacion = "Ventana", AmbienteId = 1 };
         db.Productos.AddRange(activo, inactivo);
         db.Mesas.Add(mesa);
         db.SaveChanges();

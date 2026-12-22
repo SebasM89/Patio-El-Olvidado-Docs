@@ -43,7 +43,7 @@ public class ClienteServiceTests
             Activo = true
         };
         db.Productos.Add(producto);
-        db.Mesas.Add(new Mesa { Numero = 1, Capacidad = 2, Ubicacion = "Ventana" });
+        db.Mesas.Add(new Mesa { Numero = 1, Capacidad = 2, Ubicacion = "Ventana", AmbienteId = 1 });
         db.SaveChanges();
 
         var service = new ClienteService(

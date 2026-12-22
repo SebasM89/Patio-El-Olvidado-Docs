@@ -162,8 +162,8 @@ No hay pantalla `/clientes`. Admin gestiona cuentas Cliente en `/usuarios` (visi
 
 ### Datos de entrada
 
-- [ ] RES-01 Reserva: `MesaId` FK, `Fecha` FECHA requerida, `HoraInicio` y `HoraFin` HORA, `Personas` ENTERO+ y `ClienteId` FK según rol.
-- [ ] RES-02 Probar personas por debajo, en y por encima de la capacidad real de la mesa; comprobar el catálogo de mesas y una mesa inexistente.
+- [ ] RES-01 Reserva: `AmbienteId` en el alta, `Fecha` FECHA requerida, `HoraInicio` y `HoraFin` HORA, `Personas` 1..100 y `ClienteId` FK según rol. Las mesas se asignan solas.
+- [ ] RES-02 Probar personas por debajo, en y por encima de la capacidad libre del ambiente; ambiente sin mesas; personas > 100.
 - [ ] RES-03 Probar para staff cliente activo, inactivo, inexistente y omitido; para Cliente, propio, ajeno y omitido con cuenta vinculada y sin vincular.
 - [ ] RES-04 Cambiar estado ENUM `Cancelada`/`Finalizada`, tanto en reserva confirmada como en reserva finalizada o cancelada.
 - [ ] RES-05 Filtro de staff por fecha obligatoria y mesa opcional; valor de mesa inválido; listado de Cliente con reservas propias y ajenas. En `/reservas` staff no hay botón Filtrar; se conserva Ver agenda (recarga la fecha visible con los demás filtros; no resetea). Default al entrar: hoy. Sin fecha: no hay GET, «Elegí la fecha de la agenda.», tabla vacía. Al cambiar Fecha, Mesa, Cliente, Hora desde o Hora hasta se aplica en tiempo real. Cliente Select con filtro: Todos + `GET /api/clientes?activo=true`, etiqueta Nombre · teléfono. `clienteId` omitido = todos; `<= 0` o inexistente → 400; existente sin reservas → 200 vacío; no exigir activo. Horas `type=time` opcionales, vacías al inicio, TIME civil BA (no UTC). Inclusión por solape; contacto de extremos no entra. Ambas vacías: día completo. Solo desde D: HoraFin > D. Solo hasta H: HoraInicio < H. Ambas: HoraInicio < H y D < HoraFin. Hora hasta ≤ Hora desde: UI sin GET y aviso «Hora hasta debe ser posterior a Hora desde.»; API 400. Formato de hora inválido → 400. Una sola hora es válida. Limpiar filtros: Fecha=hoy, Mesa=Todas, Cliente=Todos, horas vacías, quita avisos y recarga una vez. Tras alta/edición staff, la agenda toma la fecha del formulario. Si falla el catálogo de clientes: Select en Todos, aviso, agenda usable. Rol Cliente: sin barra staff; ignora `clienteId` y horas.
@@ -176,7 +176,7 @@ No hay pantalla `/clientes`. Admin gestiona cuentas Cliente en `/usuarios` (visi
 - [ ] RES-09 Crear simultáneamente dos reservas incompatibles; comprobar si se evita el solapamiento en la base. Registrar defecto reproducible si ambas se confirman.
 - [ ] RES-10 Cliente consulta y cancela solo la reserva propia; staff finaliza o cancela una confirmada; repetir acciones y comprobar rechazo sobre estado terminal.
 - [ ] RES-11 Probar acceso a reserva ajena por ID y la consistencia del listado y la pantalla después de cambiar el estado.
-- [ ] RES-12 Alta y edición: Mesa y Personas van por separado. Personas no supera la capacidad. Si cambia la mesa, se revalida y no se pisa personas con la capacidad.
+- [ ] RES-12 Alta y edición: Personas y Ambiente. No hay selector de mesas. Las mesas asignadas se muestran en solo lectura.
 - [ ] RES-13 Editar una Confirmada (`PUT /api/reservas/{id}`): staff cualquier Confirmada; Cliente solo la propia. Cliente no cambia `clienteId` a otro (403). Cancelada o Finalizada: 409. Botón Editar solo en Confirmada. Recargar agenda tras guardar. Staff: la fecha de la agenda pasa a la fecha del formulario y se recarga con los demás filtros vigentes.
 - [ ] RES-14 Edición con solape de otra Confirmada: 409. Mismo horario propio: 200 (auto-exclusión). Contacto de extremos: permitido.
 - [ ] RES-15 Al llegar horaFin en America/Argentina/Buenos_Aires, Confirmada pasa a Finalizada sola. GET de listado o detalle puede persistir ese cambio. Cancelada vencida queda Cancelada. Antes de horaFin sigue Confirmada.

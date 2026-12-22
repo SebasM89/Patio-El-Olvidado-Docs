@@ -25,7 +25,7 @@ builder.Services.AddSwaggerGen(options =>
     {
         Title = "Patio El Olvidado API",
         Version = "v1",
-        Description = "API del sistema integral — Auth + Menú (RF-02) + Pedidos (RF-03) + Reservas (CU08) + Inventario (RF-08, proveedor habitual) + Proveedores (RN-11, solo Admin) + Notificaciones (RF-09) + Historia (RF-11)"
+        Description = "API del sistema integral — Auth + Menú (RF-02) + Pedidos (RF-03) + Reservas (CU08) + Eventos (CU19) + Inventario (RF-08, proveedor habitual) + Proveedores (RN-11, solo Admin) + Notificaciones (RF-09) + Historia (RF-11)"
     });
 
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme

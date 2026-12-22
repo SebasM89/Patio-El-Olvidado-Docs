@@ -14,7 +14,7 @@ RN-05
 La quinta visita genera un descuento automático.
 
 RN-06
-Una reserva no puede superponerse con otra. Mesa y personas son campos separados; personas no puede superar la capacidad de la mesa. Si cambia la mesa, se revalida y no se pisa personas con la capacidad. Ocupada o ya reservada significa otra reserva Confirmada de la misma mesa y fecha con horario superpuesto. Cancelada y Finalizada no ocupan. El contacto de extremos no es solape. Alta y edición responden 409. La edición excluye la propia reserva del chequeo. Una Confirmada pasa a Finalizada cuando ahoraLocal >= Fecha+HoraFin en America/Argentina/Buenos_Aires (en Windows, Argentina Standard Time si IANA no resuelve). Cancelada no se toca. No se crea ni edita con horaFin ya cumplido. Staff puede finalizar a mano una Confirmada vigente.
+Una reserva no puede superponerse con otra reserva ni con un evento. Se indica personas y un ambiente (tope 100). Las mesas de ese ambiente se asignan solas: el conjunto libre cuya capacidad cubre a las personas, con el menor sobrante y, a igual sobrante, menos mesas. Personas no supera 100 ni el tope del ambiente. Si no hay combinación libre, alta y edición responden 409. Ocupada o ya reservada significa otra reserva Confirmada o un evento Confirmado de la misma fecha y horario superpuesto que incluya alguna de esas mesas. Cancelada y Finalizada no ocupan. El contacto de extremos no es solape. La edición excluye el propio registro del chequeo. Una Confirmada pasa a Finalizada cuando ahoraLocal >= Fecha+HoraFin en America/Argentina/Buenos_Aires (en Windows, Argentina Standard Time si IANA no resuelve). Cancelada no se toca. No se crea ni edita con horaFin ya cumplido. Staff puede finalizar a mano una Confirmada vigente. No se ocupa el ambiente entero: solo las mesas asignadas.
 
 RN-07
 Los empleados solo pueden registrar sus propias horas.
@@ -54,3 +54,6 @@ El precio de compra es de Inventario, unitario en la unidad del ítem y distinto
 
 RN-19
 Un pedido Local se asocia a una mesa del catálogo (`GET /api/mesas`, números 1–4). Un pedido ParaLlevar no tiene mesa. El legado Local puede tener `MesaId` null; no hay backfill. Alta y edición Local sin `mesaId` o `mesaId` ≤ 0 → 400. `mesaId` inexistente → 400. ParaLlevar persiste `MesaId` null aunque el body traiga mesa. Local→ParaLlevar limpia la mesa; ParaLlevar→Local exige mesa. Edición solo en EnPreparacion (RN-04). Varios pedidos Local pueden compartir la misma mesa: no se ocupa ni se bloquea. No cruza RN-06.
+
+RN-20
+Un evento lo gestionan Admin y Empleado. Se indica personas y un ambiente (Ambiente 1 o 2, tope 100). Las mesas de ese ambiente se asignan solas según las personas, igual que en reservas. Personas no supera 100 ni el tope del ambiente. Las mesas de un ambiente no suman más de 100. Las mesas asignadas no pueden estar en otra reserva o evento Confirmado superpuesto (RN-06). Cancelada y Finalizada no ocupan. El Cliente no opera eventos. Las reservas (CU08) se conservan.

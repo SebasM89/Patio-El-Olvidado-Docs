@@ -1,3 +1,4 @@
+using PatioElOlvidado.Application.DTOs.Eventos;
 using PatioElOlvidado.Application.DTOs.Reservas;
 
 namespace PatioElOlvidado.Application.Interfaces;
@@ -14,6 +15,15 @@ public interface IReservaService
         ReservaFilterQuery filter,
         int usuarioId,
         string rol,
+        CancellationToken cancellationToken = default);
+
+    Task<AsignacionMesasDto> PrevisualizarAsignacionAsync(
+        int ambienteId,
+        int personas,
+        DateOnly fecha,
+        TimeOnly horaInicio,
+        TimeOnly horaFin,
+        int? excluirReservaId,
         CancellationToken cancellationToken = default);
 
     Task<ReservaDto> CreateAsync(

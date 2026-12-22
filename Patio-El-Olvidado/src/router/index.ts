@@ -69,6 +69,15 @@ const router = createRouter({
       },
     },
     {
+      path: '/eventos',
+      name: 'eventos',
+      component: () => import('../views/EventosView.vue'),
+      meta: {
+        requiresAuth: true,
+        roles: ['Admin', 'Empleado'],
+      },
+    },
+    {
       path: '/caja',
       name: 'caja',
       component: () => import('../views/CajaView.vue'),

@@ -1,4 +1,5 @@
 using PatioElOlvidado.Application.Common;
+using PatioElOlvidado.Application.DTOs.Eventos;
 using PatioElOlvidado.Application.DTOs.Reservas;
 using PatioElOlvidado.Application.Interfaces;
 using PatioElOlvidado.Domain.Constants;
@@ -10,20 +11,26 @@ namespace PatioElOlvidado.Application.Services;
 public class ReservaService : IReservaService
 {
     private readonly IReservaRepository _reservas;
+    private readonly IEventoRepository _eventos;
     private readonly IMesaRepository _mesas;
+    private readonly IAmbienteRepository _ambientes;
     private readonly IClienteRepository _clientes;
     private readonly IUnitOfWork _unitOfWork;
     private readonly TimeProvider _clock;
 
     public ReservaService(
         IReservaRepository reservas,
+        IEventoRepository eventos,
         IMesaRepository mesas,
+        IAmbienteRepository ambientes,
         IClienteRepository clientes,
         IUnitOfWork unitOfWork,
         TimeProvider clock)
     {
         _reservas = reservas;
+        _eventos = eventos;
         _mesas = mesas;
+        _ambientes = ambientes;
         _clientes = clientes;
         _unitOfWork = unitOfWork;
         _clock = clock;
@@ -100,17 +107,26 @@ public class ReservaService : IReservaService
         RechazarSiHoraFinCumplida(request.Fecha, request.HoraFin);
 
         var cliente = await ResolveClienteAltaAsync(request, creadoPorUsuarioId, rol, cancellationToken);
-        var mesa = await ResolverMesaAsync(request.MesaId, request.Personas, cancellationToken);
+        var ambiente = await ResolverAmbienteAsync(request.AmbienteId, request.Personas, cancellationToken);
 
         return await _unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
             await FinalizarVencidasAsync(ct);
-            await EnsureSinSolapeAsync(mesa, request.Fecha, request.HoraInicio, request.HoraFin, excluirId: null, ct);
+            var mesas = await AsignarMesasAsync(
+                ambiente,
+                request.Personas,
+                request.Fecha,
+                request.HoraInicio,
+                request.HoraFin,
+                excluirReservaId: null,
+                ct);
+            await EnsureSinSolapeAsync(mesas, request.Fecha, request.HoraInicio, request.HoraFin, excluirId: null, ct);
 
+            var ancla = MesaAncla(mesas);
             var reserva = new Reserva
             {
                 ClienteId = cliente.Id,
-                MesaId = mesa.Id,
+                MesaId = ancla.Id,
                 Fecha = request.Fecha,
                 HoraInicio = request.HoraInicio,
                 HoraFin = request.HoraFin,
@@ -119,8 +135,9 @@ public class ReservaService : IReservaService
                 CreadoPorUsuarioId = creadoPorUsuarioId,
                 FechaCreacion = DateTime.UtcNow,
                 Cliente = cliente,
-                Mesa = mesa
+                Mesa = ancla
             };
+            AsignarMesas(reserva, mesas);
 
             await _reservas.AddAsync(reserva, ct);
             await _unitOfWork.SaveChangesAsync(ct);
@@ -150,7 +167,7 @@ public class ReservaService : IReservaService
                 StatusCodes.Status409Conflict);
 
         var cliente = await ResolveClienteEdicionAsync(reserva, request, usuarioId, rol, cancellationToken);
-        var mesa = await ResolverMesaAsync(request.MesaId, request.Personas, cancellationToken);
+        var ambiente = await ResolverAmbienteAsync(request.AmbienteId, request.Personas, cancellationToken);
 
         return await _unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
@@ -164,22 +181,33 @@ public class ReservaService : IReservaService
                     "Solo se puede editar una reserva confirmada.",
                     StatusCodes.Status409Conflict);
 
+            var mesas = await AsignarMesasAsync(
+                ambiente,
+                request.Personas,
+                request.Fecha,
+                request.HoraInicio,
+                request.HoraFin,
+                excluirReservaId: actual.Id,
+                ct);
+
             await EnsureSinSolapeAsync(
-                mesa,
+                mesas,
                 request.Fecha,
                 request.HoraInicio,
                 request.HoraFin,
                 excluirId: actual.Id,
                 ct);
 
+            var ancla = MesaAncla(mesas);
             actual.ClienteId = cliente.Id;
-            actual.MesaId = mesa.Id;
+            actual.MesaId = ancla.Id;
             actual.Fecha = request.Fecha;
             actual.HoraInicio = request.HoraInicio;
             actual.HoraFin = request.HoraFin;
             actual.Personas = request.Personas;
             actual.Cliente = cliente;
-            actual.Mesa = mesa;
+            actual.Mesa = ancla;
+            AsignarMesas(actual, mesas);
 
             await _reservas.UpdateAsync(actual, ct);
             await _unitOfWork.SaveChangesAsync(ct);
@@ -242,6 +270,17 @@ public class ReservaService : IReservaService
             cambio = true;
         }
 
+        var eventos = await _eventos.ListConfirmadasAsync(cancellationToken);
+        foreach (var evento in eventos)
+        {
+            if (!ReservaRules.YaCumplioHoraFin(evento.Fecha, evento.HoraFin, ahoraLocal))
+                continue;
+
+            evento.Estado = EstadoReserva.Finalizada;
+            await _eventos.UpdateAsync(evento, cancellationToken);
+            cambio = true;
+        }
+
         if (cambio)
             await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
@@ -301,6 +340,11 @@ public class ReservaService : IReservaService
             throw new AppException(
                 "La cantidad de personas debe ser mayor a cero.",
                 StatusCodes.Status400BadRequest);
+
+        if (personas > 100)
+            throw new AppException(
+                "La cantidad de personas no puede superar 100.",
+                StatusCodes.Status400BadRequest);
     }
 
     private void RechazarSiHoraFinCumplida(DateOnly fecha, TimeOnly horaFin)
@@ -312,41 +356,163 @@ public class ReservaService : IReservaService
                 StatusCodes.Status400BadRequest);
     }
 
-    private async Task<Mesa> ResolverMesaAsync(int mesaId, int personas, CancellationToken cancellationToken)
+    public async Task<AsignacionMesasDto> PrevisualizarAsignacionAsync(
+        int ambienteId,
+        int personas,
+        DateOnly fecha,
+        TimeOnly horaInicio,
+        TimeOnly horaFin,
+        int? excluirReservaId,
+        CancellationToken cancellationToken = default)
     {
-        var mesa = await _mesas.GetByIdAsync(mesaId, cancellationToken)
-            ?? throw new AppException("Mesa no encontrada.", StatusCodes.Status404NotFound);
+        await FinalizarVencidasAsync(cancellationToken);
+        ValidarFranjaYPersonas(horaInicio, horaFin, personas);
+        var ambiente = await ResolverAmbienteAsync(ambienteId, personas, cancellationToken);
+        var mesas = await AsignarMesasAsync(
+            ambiente,
+            personas,
+            fecha,
+            horaInicio,
+            horaFin,
+            excluirReservaId,
+            cancellationToken);
+        return new AsignacionMesasDto
+        {
+            Mesas = mesas
+                .OrderBy(m => m.Numero)
+                .Select(m => new MesaEnEventoDto
+                {
+                    Id = m.Id,
+                    Numero = m.Numero,
+                    Capacidad = m.Capacidad
+                })
+                .ToList(),
+            CapacidadTotal = mesas.Sum(m => m.Capacidad)
+        };
+    }
 
-        if (personas > mesa.Capacidad)
+    private async Task<Ambiente> ResolverAmbienteAsync(
+        int ambienteId,
+        int personas,
+        CancellationToken cancellationToken)
+    {
+        if (ambienteId <= 0)
+            throw new AppException("El ambiente es obligatorio.", StatusCodes.Status400BadRequest);
+
+        var ambiente = await _ambientes.GetByIdAsync(ambienteId, cancellationToken)
+            ?? throw new AppException("Ambiente no encontrado.", StatusCodes.Status400BadRequest);
+
+        if (personas > ambiente.CapacidadMaxima)
             throw new AppException(
-                $"La mesa {mesa.Numero} admite hasta {mesa.Capacidad} personas.",
+                $"El {ambiente.Nombre} admite hasta {ambiente.CapacidadMaxima} personas.",
                 StatusCodes.Status400BadRequest);
 
-        return mesa;
+        return ambiente;
+    }
+
+    private async Task<IReadOnlyList<Mesa>> AsignarMesasAsync(
+        Ambiente ambiente,
+        int personas,
+        DateOnly fecha,
+        TimeOnly horaInicio,
+        TimeOnly horaFin,
+        int? excluirReservaId,
+        CancellationToken cancellationToken)
+    {
+        var delAmbiente = await _mesas.ListAsync(ambiente.Id, cancellationToken);
+        if (delAmbiente.Count == 0)
+            throw new AppException("Este ambiente no tiene mesas.", StatusCodes.Status400BadRequest);
+
+        var libres = new List<Mesa>();
+        foreach (var mesa in delAmbiente)
+        {
+            if (await MesaLibreAsync(mesa.Id, fecha, horaInicio, horaFin, excluirReservaId, cancellationToken))
+                libres.Add(mesa);
+        }
+
+        var elegidas = MesaAsignacion.Elegir(libres, personas);
+        if (elegidas is null)
+            throw new AppException(
+                $"No hay mesas libres en {ambiente.Nombre} para {personas} personas en ese horario.",
+                StatusCodes.Status409Conflict);
+
+        return elegidas;
+    }
+
+    private async Task<bool> MesaLibreAsync(
+        int mesaId,
+        DateOnly fecha,
+        TimeOnly horaInicio,
+        TimeOnly horaFin,
+        int? excluirReservaId,
+        CancellationToken cancellationToken)
+    {
+        var reservas = await _reservas.ListByMesaYFechaAsync(mesaId, fecha, cancellationToken);
+        if (reservas.Any(r =>
+                r.Estado == EstadoReserva.Confirmada
+                && (!excluirReservaId.HasValue || r.Id != excluirReservaId.Value)
+                && ReservaRules.IntervalosSeSolapan(r.HoraInicio, r.HoraFin, horaInicio, horaFin)))
+            return false;
+
+        var eventos = await _eventos.ListByMesaYFechaAsync(mesaId, fecha, cancellationToken);
+        return !eventos.Any(e =>
+            e.Estado == EstadoReserva.Confirmada
+            && ReservaRules.IntervalosSeSolapan(e.HoraInicio, e.HoraFin, horaInicio, horaFin));
+    }
+
+    private static Mesa MesaAncla(IReadOnlyList<Mesa> mesas)
+        => mesas.OrderBy(m => m.Numero).ThenBy(m => m.Id).First();
+
+    private static void AsignarMesas(Reserva reserva, IReadOnlyList<Mesa> mesas)
+    {
+        var deseadas = mesas.Select(m => m.Id).ToHashSet();
+        foreach (var vieja in reserva.ReservaMesas.Where(rm => !deseadas.Contains(rm.MesaId)).ToList())
+            reserva.ReservaMesas.Remove(vieja);
+
+        var ya = reserva.ReservaMesas.Select(rm => rm.MesaId).ToHashSet();
+        foreach (var mesa in mesas.Where(m => !ya.Contains(m.Id)))
+            reserva.ReservaMesas.Add(new ReservaMesa { MesaId = mesa.Id, Mesa = mesa });
     }
 
     private async Task EnsureSinSolapeAsync(
-        Mesa mesa,
+        IReadOnlyList<Mesa> mesas,
         DateOnly fecha,
         TimeOnly horaInicio,
         TimeOnly horaFin,
         int? excluirId,
         CancellationToken cancellationToken)
     {
-        var existentes = await _reservas.ListByMesaYFechaAsync(mesa.Id, fecha, cancellationToken);
-        var solapa = existentes.Any(r =>
-            r.Estado == EstadoReserva.Confirmada
-            && (!excluirId.HasValue || r.Id != excluirId.Value)
-            && ReservaRules.IntervalosSeSolapan(
-                r.HoraInicio,
-                r.HoraFin,
-                horaInicio,
-                horaFin));
+        foreach (var mesa in mesas)
+        {
+            var existentes = await _reservas.ListByMesaYFechaAsync(mesa.Id, fecha, cancellationToken);
+            var solapa = existentes.Any(r =>
+                r.Estado == EstadoReserva.Confirmada
+                && (!excluirId.HasValue || r.Id != excluirId.Value)
+                && ReservaRules.IntervalosSeSolapan(
+                    r.HoraInicio,
+                    r.HoraFin,
+                    horaInicio,
+                    horaFin));
 
-        if (solapa)
-            throw new AppException(
-                $"La mesa {mesa.Numero} ya tiene una reserva confirmada que se superpone en ese horario.",
-                StatusCodes.Status409Conflict);
+            if (solapa)
+                throw new AppException(
+                    $"La mesa {mesa.Numero} ya tiene una reserva confirmada que se superpone en ese horario.",
+                    StatusCodes.Status409Conflict);
+
+            var eventos = await _eventos.ListByMesaYFechaAsync(mesa.Id, fecha, cancellationToken);
+            var eventoSolapa = eventos.Any(e =>
+                e.Estado == EstadoReserva.Confirmada
+                && ReservaRules.IntervalosSeSolapan(
+                    e.HoraInicio,
+                    e.HoraFin,
+                    horaInicio,
+                    horaFin));
+
+            if (eventoSolapa)
+                throw new AppException(
+                    $"La mesa {mesa.Numero} ya tiene un evento confirmado que se superpone en ese horario.",
+                    StatusCodes.Status409Conflict);
+        }
     }
 
     private async Task<Cliente> ResolveClienteAltaAsync(
@@ -441,21 +607,53 @@ public class ReservaService : IReservaService
             throw new AppException("No podés acceder a una reserva ajena.", StatusCodes.Status403Forbidden);
     }
 
-    private static ReservaDto Map(Reserva reserva) => new()
+    private static ReservaDto Map(Reserva reserva)
     {
-        Id = reserva.Id,
-        ClienteId = reserva.ClienteId,
-        ClienteNombre = reserva.Cliente?.Nombre ?? string.Empty,
-        MesaId = reserva.MesaId,
-        MesaNumero = reserva.Mesa?.Numero ?? 0,
-        Fecha = reserva.Fecha,
-        HoraInicio = reserva.HoraInicio,
-        HoraFin = reserva.HoraFin,
-        Personas = reserva.Personas,
-        Estado = reserva.Estado.ToString(),
-        CreadoPorUsuarioId = reserva.CreadoPorUsuarioId,
-        FechaCreacion = reserva.FechaCreacion
-    };
+        var mesas = reserva.ReservaMesas
+            .Select(rm => rm.Mesa)
+            .Where(m => m is not null)
+            .OrderBy(m => m!.Numero)
+            .ThenBy(m => m!.Id)
+            .Select(m => new MesaEnReservaDto
+            {
+                Id = m!.Id,
+                Numero = m.Numero,
+                Capacidad = m.Capacidad
+            })
+            .ToList();
+
+        if (mesas.Count == 0 && reserva.Mesa is not null)
+        {
+            mesas.Add(new MesaEnReservaDto
+            {
+                Id = reserva.Mesa.Id,
+                Numero = reserva.Mesa.Numero,
+                Capacidad = reserva.Mesa.Capacidad
+            });
+        }
+
+        var ancla = mesas.FirstOrDefault();
+        return new ReservaDto
+        {
+            Id = reserva.Id,
+            ClienteId = reserva.ClienteId,
+            ClienteNombre = reserva.Cliente?.Nombre ?? string.Empty,
+            MesaId = ancla?.Id ?? reserva.MesaId,
+            MesaNumero = ancla?.Numero ?? reserva.Mesa?.Numero ?? 0,
+            Mesas = mesas,
+            CapacidadTotal = mesas.Sum(m => m.Capacidad),
+            AmbienteId = reserva.ReservaMesas.Select(rm => rm.Mesa?.AmbienteId).FirstOrDefault(id => id is > 0)
+                ?? reserva.Mesa?.AmbienteId
+                ?? 0,
+            Fecha = reserva.Fecha,
+            HoraInicio = reserva.HoraInicio,
+            HoraFin = reserva.HoraFin,
+            Personas = reserva.Personas,
+            Estado = reserva.Estado.ToString(),
+            CreadoPorUsuarioId = reserva.CreadoPorUsuarioId,
+            FechaCreacion = reserva.FechaCreacion
+        };
+    }
 
     private static bool IsCliente(string rol)
         => string.Equals(rol, RolesSistema.Cliente, StringComparison.Ordinal);
