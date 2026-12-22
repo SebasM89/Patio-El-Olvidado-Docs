@@ -13,7 +13,9 @@ const router = useRouter()
 const items = ref<Promocion[]>([])
 const firmaVista = ref('')
 
-const visibles = computed(() => items.value)
+const visibles = computed(() =>
+  items.value.filter((item) => item.yaReclamada !== true && item.YaReclamada !== true),
+)
 const propias = computed(() => visibles.value.filter((item) => item.alcance !== 'General'))
 const visible = computed(() => auth.rol === 'Cliente' && visibles.value.length > 0)
 const firmaActual = computed(() =>

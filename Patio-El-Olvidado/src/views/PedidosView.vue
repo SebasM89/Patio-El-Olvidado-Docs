@@ -964,13 +964,10 @@ onMounted(async () => {
         <template #body="{ data }">
           <div v-if="etiquetaPersonasPedido(data)" class="pedido-mesa">{{ etiquetaPersonasPedido(data) }}</div>
           <ul class="lineas-mini">
-            <li v-for="d in data.detalles" :key="d.id">
+            <li v-for="d in data.detalles" :key="d.id || `${d.productoId}-${d.cantidad}`">
               {{ d.cantidad }}× {{ d.productoNombre || `#${d.productoId}` }}
             </li>
           </ul>
-          <div v-if="isStaff && data.promocionNombre" class="pedido-mesa">
-            Promo: {{ data.promocionNombre }}
-          </div>
         </template>
       </Column>
       <Column header="Acciones" style="width: 16rem">

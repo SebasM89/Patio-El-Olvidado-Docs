@@ -39,6 +39,7 @@ public class PedidoService : IPedidoService
         CancellationToken cancellationToken = default)
     {
         await CancelarVencidosAsync(cancellationToken);
+        await CompletarPedidosPromocionSinDetallesAsync(cancellationToken);
 
         var pedido = await _pedidos.GetByIdWithDetallesAsync(id, cancellationToken);
         if (pedido is null)
@@ -57,6 +58,7 @@ public class PedidoService : IPedidoService
         CancellationToken cancellationToken = default)
     {
         await CancelarVencidosAsync(cancellationToken);
+        await CompletarPedidosPromocionSinDetallesAsync(cancellationToken);
 
         var query = new PedidoFilterQuery
         {
@@ -127,20 +129,31 @@ public class PedidoService : IPedidoService
         var cliente = await ResolveClienteActivoAsync(clienteId, cancellationToken);
         var promocion = await ResolvePromocionSeleccionadaAsync(
             request.PromocionId, clienteId, rol, cancellationToken);
-        var tieneLineas = request.Detalles.Count > 0;
+        var tieneLineas = (request.Detalles?.Count ?? 0) > 0;
         if (IsCliente(rol) && promocion is not null && tieneLineas)
             throw new AppException(
                 "La promoción reclamada debe confirmarse en un pedido aparte, sin productos del menú.",
+                StatusCodes.Status400BadRequest);
+        if (IsCliente(rol) && promocion is not null
+            && await _promociones.ClienteYaReclamoPromocionAsync(
+                creadoPorUsuarioId, promocion.Id, cancellationToken))
+            throw new AppException(
+                "Ya reclamaste esta promoción.",
                 StatusCodes.Status400BadRequest);
         if (!tieneLineas && promocion is null)
             throw new AppException(
                 "El pedido debe tener al menos una línea o una promoción.",
                 StatusCodes.Status400BadRequest);
         var personas = ResolvePersonas(tipo, request.Personas);
+        var pedidoApartadoCliente = IsCliente(rol) && promocion is not null && !tieneLineas;
         var lineas = tieneLineas
-            ? await BuildDetallesAsync(request.Detalles, cancellationToken)
-            : [];
-        var (subtotal, total) = CalcularTotales(lineas, cliente?.Visitas);
+            ? await BuildDetallesAsync(request.Detalles ?? [], cancellationToken)
+            : pedidoApartadoCliente
+                ? BuildDetallesFromPromocion(promocion!)
+                : [];
+        var (subtotal, total) = pedidoApartadoCliente
+            ? PromocionPedidoRules.CalcularTotalesPedidoApartado(promocion!)
+            : CalcularTotales(lineas, cliente?.Visitas);
 
         var pedido = new Pedido
         {
@@ -174,6 +187,7 @@ public class PedidoService : IPedidoService
         CancellationToken cancellationToken = default)
     {
         await CancelarVencidosAsync(cancellationToken);
+        await CompletarPedidosPromocionSinDetallesAsync(cancellationToken);
 
         var pedido = await _pedidos.GetByIdWithDetallesAsync(id, cancellationToken)
             ?? throw new AppException("Pedido no encontrado.", StatusCodes.Status404NotFound);
@@ -228,6 +242,7 @@ public class PedidoService : IPedidoService
         CancellationToken cancellationToken = default)
     {
         await CancelarVencidosAsync(cancellationToken);
+        await CompletarPedidosPromocionSinDetallesAsync(cancellationToken);
 
         var pedido = await _pedidos.GetByIdWithDetallesAsync(id, cancellationToken)
             ?? throw new AppException("Pedido no encontrado.", StatusCodes.Status404NotFound);
@@ -255,6 +270,56 @@ public class PedidoService : IPedidoService
             pedido.Estado = PedidoEstado.Cancelado;
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Pedidos de promoción aparte persistidos sin DetallePedidos: graba los productos
+    /// incluidos (1 u., precio de lista) y, si sigue EnPreparacion, recalcula RN-13 (50 %).
+    /// </summary>
+    private async Task CompletarPedidosPromocionSinDetallesAsync(CancellationToken cancellationToken)
+    {
+        var pendientes = await _pedidos.ListPromocionSinDetallesAsync(cancellationToken);
+        if (pendientes.Count == 0)
+            return;
+
+        var cambio = false;
+        foreach (var pedido in pendientes)
+        {
+            var promocion = pedido.Promocion;
+            if (promocion is null && pedido.PromocionId.HasValue)
+            {
+                promocion = await _promociones.GetByIdAsync(pedido.PromocionId.Value, cancellationToken);
+                pedido.Promocion = promocion;
+            }
+
+            if (promocion is null)
+                continue;
+
+            var lineas = BuildDetallesFromPromocion(promocion);
+            if (lineas.Count == 0)
+                continue;
+
+            foreach (var linea in lineas)
+            {
+                linea.Producto = promocion.Productos
+                    .First(item => item.ProductoId == linea.ProductoId)
+                    .Producto!;
+                pedido.Detalles.Add(linea);
+            }
+
+            // Solo EnPreparacion: no reescribe totales de pedidos ya cobrados o cancelados.
+            if (pedido.Estado == PedidoEstado.EnPreparacion)
+            {
+                var (subtotal, total) = PromocionPedidoRules.CalcularTotalesPedidoApartado(promocion);
+                pedido.Subtotal = subtotal;
+                pedido.Total = total;
+            }
+
+            cambio = true;
+        }
+
+        if (cambio)
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
     /// <summary>
@@ -348,7 +413,7 @@ public class PedidoService : IPedidoService
     /// <summary>
     /// Promoción vigente en el pedido: general, o de la ficha si sus pedidos Cobrado
     /// son múltiplo positivo de ComprasCada. Staff la elige en el alta/edición; el Cliente
-    /// solo puede enviarla tras reclamarla en /promociones (próximo pedido). No cambia subtotal ni total.
+    /// solo puede enviarla tras reclamarla en /promociones (pedido aparte: ver PromocionPedidoRules).
     /// </summary>
     private async Task<Promocion?> ResolvePromocionSeleccionadaAsync(
         int? promocionId,
@@ -447,6 +512,21 @@ public class PedidoService : IPedidoService
 
         return lineas;
     }
+
+    /// <summary>
+    /// RN-13 pedido aparte: el cliente no envía líneas de menú; se persisten ítems incluidos (1 u., precio lista).
+    /// </summary>
+    private static List<DetallePedido> BuildDetallesFromPromocion(Promocion promocion)
+        => promocion.Productos
+            .Where(item => item.Producto?.Activo == true)
+            .OrderBy(item => item.ProductoId)
+            .Select(item => new DetallePedido
+            {
+                ProductoId = item.ProductoId,
+                Cantidad = 1,
+                PrecioUnitario = item.Producto!.Precio
+            })
+            .ToList();
 
     /// <summary>RN-05: si Visitas % 5 == 4 → Total = Subtotal × (1 − 10%).</summary>
     private static (decimal Subtotal, decimal Total) CalcularTotales(
@@ -557,7 +637,15 @@ public class PedidoService : IPedidoService
             PromocionId = pedido.PromocionId,
             PromocionNombre = pedido.Promocion?.Nombre,
             PromocionAlcance = pedido.Promocion?.Alcance,
-            Detalles = pedido.Detalles
+            Detalles = MapDetalles(pedido)
+        };
+    }
+
+    private static List<DetallePedidoDto> MapDetalles(Pedido pedido)
+    {
+        if (pedido.Detalles.Count > 0)
+        {
+            return pedido.Detalles
                 .OrderBy(d => d.Id)
                 .Select(d => new DetallePedidoDto
                 {
@@ -568,8 +656,25 @@ public class PedidoService : IPedidoService
                     PrecioUnitario = d.PrecioUnitario,
                     Subtotal = d.Cantidad * d.PrecioUnitario
                 })
-                .ToList()
-        };
+                .ToList();
+        }
+
+        if (pedido.Promocion?.Productos is null)
+            return [];
+
+        return pedido.Promocion.Productos
+            .Where(item => item.Producto?.Activo == true)
+            .OrderBy(item => item.ProductoId)
+            .Select(item => new DetallePedidoDto
+            {
+                Id = 0,
+                ProductoId = item.ProductoId,
+                ProductoNombre = item.Producto!.Nombre,
+                Cantidad = 1,
+                PrecioUnitario = item.Producto.Precio,
+                Subtotal = item.Producto.Precio
+            })
+            .ToList();
     }
 
     private static class StatusCodes

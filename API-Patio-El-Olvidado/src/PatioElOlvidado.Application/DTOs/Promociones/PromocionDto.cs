@@ -17,4 +17,6 @@ public class PromocionDto
     public int? ComprasCompletadas { get; set; }
     /// <summary>Múltiplo en el que quedó activa para el cliente. Null en el catálogo de Admin.</summary>
     public int? ComprasAlActivar { get; set; }
+    /// <summary>True si el Cliente ya confirmó un pedido con esta promoción. False en el catálogo de Admin.</summary>
+    public bool YaReclamada { get; set; }
 }

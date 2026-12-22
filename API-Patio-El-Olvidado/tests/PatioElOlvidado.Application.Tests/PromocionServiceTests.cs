@@ -311,6 +311,100 @@ public class PromocionServiceTests
         Assert.Null(vista.ComprasAlActivar);
         Assert.DoesNotContain(lista, p => p.Id == delCliente.Id);
         Assert.Empty(db.ClientePromociones);
+        Assert.False(vista.YaReclamada);
+    }
+
+    [Fact]
+    public async Task Cliente_TrasPedidoConPromocion_MarcaYaReclamada()
+    {
+        var (service, db) = CreateSut();
+        var hoy = Hoy();
+        var general = await service.CreateAsync(
+            Request("Cortesía", "Para todos", hoy, hoy, alcance: PromocionAlcance.General),
+            RolesSistema.Admin);
+
+        await SeedComprasAsync(db, usuarioId: 11, cobradasLocal: 0);
+        var cliente = await db.Clientes.SingleAsync(c => c.UsuarioId == 11);
+        db.Pedidos.Add(new Pedido
+        {
+            Tipo = PedidoTipo.ParaLlevar,
+            Estado = PedidoEstado.EnPreparacion,
+            Subtotal = 500m,
+            Total = 250m,
+            ClienteId = cliente.Id,
+            PromocionId = general.Id,
+            CreadoPorUsuarioId = 11,
+            FechaCreacion = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        var lista = await service.ListAsync(new PromocionFilterQuery(), RolesSistema.Cliente, usuarioId: 11);
+        var vista = Assert.Single(lista);
+        Assert.Equal(general.Id, vista.Id);
+        Assert.True(vista.YaReclamada);
+
+        var detalle = await service.GetByIdAsync(general.Id, RolesSistema.Cliente, usuarioId: 11);
+        Assert.NotNull(detalle);
+        Assert.True(detalle.YaReclamada);
+    }
+
+    [Fact]
+    public async Task Cliente_PedidoCanceladoConPromocion_SigueYaReclamada()
+    {
+        var (service, db) = CreateSut();
+        var hoy = Hoy();
+        var general = await service.CreateAsync(
+            Request("Cortesía", "Para todos", hoy, hoy, alcance: PromocionAlcance.General),
+            RolesSistema.Admin);
+
+        await SeedComprasAsync(db, usuarioId: 11, cobradasLocal: 0);
+        var cliente = await db.Clientes.SingleAsync(c => c.UsuarioId == 11);
+        db.Pedidos.Add(new Pedido
+        {
+            Tipo = PedidoTipo.ParaLlevar,
+            Estado = PedidoEstado.Cancelado,
+            Subtotal = 500m,
+            Total = 250m,
+            ClienteId = cliente.Id,
+            PromocionId = general.Id,
+            CreadoPorUsuarioId = 11,
+            FechaCreacion = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        var lista = await service.ListAsync(new PromocionFilterQuery(), RolesSistema.Cliente, usuarioId: 11);
+        Assert.True(Assert.Single(lista).YaReclamada);
+        Assert.True((await service.GetByIdAsync(general.Id, RolesSistema.Cliente, usuarioId: 11))!.YaReclamada);
+    }
+
+    [Fact]
+    public async Task Cliente_StaffAnotoPromocionEnPedidoDeMenu_NoMarcaYaReclamada()
+    {
+        var (service, db) = CreateSut();
+        var hoy = Hoy();
+        var general = await service.CreateAsync(
+            Request("Cortesía", "Para todos", hoy, hoy, alcance: PromocionAlcance.General),
+            RolesSistema.Admin);
+
+        await SeedComprasAsync(db, usuarioId: 11, cobradasLocal: 0);
+        var cliente = await db.Clientes.SingleAsync(c => c.UsuarioId == 11);
+        db.Pedidos.Add(new Pedido
+        {
+            Tipo = PedidoTipo.Local,
+            Estado = PedidoEstado.EnPreparacion,
+            Subtotal = 500m,
+            Total = 500m,
+            ClienteId = cliente.Id,
+            PromocionId = general.Id,
+            Personas = 2,
+            CreadoPorUsuarioId = 7,
+            FechaCreacion = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        var lista = await service.ListAsync(new PromocionFilterQuery(), RolesSistema.Cliente, usuarioId: 11);
+        Assert.False(Assert.Single(lista).YaReclamada);
+        Assert.False((await service.GetByIdAsync(general.Id, RolesSistema.Cliente, usuarioId: 11))!.YaReclamada);
     }
 
     [Fact]

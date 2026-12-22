@@ -19,6 +19,12 @@ import Dialog from 'primevue/dialog'
 import InputNumber from 'primevue/inputnumber'
 import Message from 'primevue/message'
 import type { PedidoTipo } from '../types/pedido'
+import { apiMessage, listApiValidationMessages } from '../utils/apiValidation'
+import {
+  subtotalProductosPromo,
+  totalPedidoApartadoPromo,
+  DESCUENTO_PEDIDO_APARTADO,
+} from '../utils/promocionPedido'
 import TablaListado from '../components/TablaListado.vue'
 import LeyendaAcciones from '../components/LeyendaAcciones.vue'
 import Column from 'primevue/column'
@@ -38,7 +44,7 @@ const promoCarritoAvisoVisible = ref(false)
 const promoPendiente = ref<Promocion | null>(null)
 const promoCheckoutVisible = ref(false)
 const promoCheckoutBusy = ref(false)
-const promoCheckoutError = ref<string | null>(null)
+const promoCheckoutErrors = ref<string[]>([])
 const promoCheckout = reactive({
   tipo: 'Local' as PedidoTipo,
   personas: 2,
@@ -177,22 +183,40 @@ function estaReclamada(item: Promocion) {
   return promoReclamadaId() === item.id
 }
 
-function pedidoError(e: unknown, fallback: string) {
-  return (
-    (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? fallback
-  )
+function yaReclamadaConfirmada(item: Promocion) {
+  return item.yaReclamada === true || item.YaReclamada === true
 }
 
+function formatMoney(n: number) {
+  return n.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })
+}
+
+const promoCheckoutDetalle = computed(() => {
+  const id = carrito.promocionReclamada?.id
+  if (!id) return null
+  return itemsCliente.value.find((item) => item.id === id) ?? null
+})
+
+const promoCheckoutSubtotal = computed(() =>
+  subtotalProductosPromo(promoCheckoutDetalle.value?.productos),
+)
+
+const promoCheckoutTotal = computed(() => totalPedidoApartadoPromo(promoCheckoutSubtotal.value))
+
+const promoCheckoutDescuentoPct = computed(() => Math.round(DESCUENTO_PEDIDO_APARTADO * 100))
+
 function abrirCheckoutPromo(item: Promocion) {
+  if (yaReclamadaConfirmada(item)) return
   carrito.reclamarPromocion({ id: item.id, nombre: item.nombre })
   promoCheckout.tipo = carrito.tipo
   promoCheckout.personas = carrito.personas
-  promoCheckoutError.value = null
+  promoCheckoutErrors.value = []
   promoCheckoutVisible.value = true
 }
 
 function reclamarPromocion(item: Promocion) {
   if (!isCliente.value) return
+  if (yaReclamadaConfirmada(item)) return
   if (!carrito.vacio) {
     promoPendiente.value = item
     promoCarritoAvisoVisible.value = true
@@ -217,12 +241,12 @@ function cancelarReclamoConCarrito() {
 function buildPromoPedidoPayload() {
   const promo = carrito.promocionReclamada
   if (!promo) {
-    promoCheckoutError.value = 'No hay promoción reclamada.'
+    promoCheckoutErrors.value = ['No hay promoción reclamada.']
     return null
   }
   if (promoCheckout.tipo === 'Local') {
     if (promoCheckout.personas < 1 || promoCheckout.personas > 100) {
-      promoCheckoutError.value = 'Personas debe estar entre 1 y 100.'
+      promoCheckoutErrors.value = ['Personas debe estar entre 1 y 100.']
       return null
     }
     return {
@@ -244,14 +268,23 @@ async function confirmarPedidoPromo() {
   const payload = buildPromoPedidoPayload()
   if (!payload) return
   promoCheckoutBusy.value = true
-  promoCheckoutError.value = null
+  promoCheckoutErrors.value = []
   try {
     await pedidoService.create(payload)
     carrito.quitarPromocionReclamada()
     promoCheckoutVisible.value = false
+    await load(true)
     await router.push({ path: '/pedidos', query: { aviso: 'confirmado' } })
   } catch (e: unknown) {
-    promoCheckoutError.value = pedidoError(e, 'No se pudo confirmar el pedido de promoción.')
+    promoCheckoutErrors.value = listApiValidationMessages(
+      e,
+      'No se pudo confirmar el pedido de promoción.',
+    )
+    if (promoCheckoutErrors.value.some((msg) => msg.includes('Ya reclamaste'))) {
+      carrito.quitarPromocionReclamada()
+      promoCheckoutVisible.value = false
+      await load(true)
+    }
   } finally {
     promoCheckoutBusy.value = false
   }
@@ -261,13 +294,6 @@ function quitarReclamo(item: Promocion) {
   if (promoReclamadaId() !== item.id) return
   carrito.quitarPromocionReclamada()
   success.value = 'Se quitó la promoción reclamada.'
-}
-
-function apiMessage(e: unknown, fallback: string) {
-  const data = (e as { response?: { data?: { message?: string; errors?: { errorMessage?: string }[] } } })
-    ?.response?.data
-  const first = data?.errors?.find((x) => x.errorMessage)?.errorMessage
-  return first ?? data?.message ?? fallback
 }
 
 async function loadComidas() {
@@ -305,6 +331,15 @@ async function load(silent = false) {
     )
     if (seq !== loadSeq) return
     items.value = data
+    const pendienteId = carrito.promocionReclamada?.id
+    if (
+      isCliente.value &&
+      pendienteId != null &&
+      data.some((item) => item.id === pendienteId && item.yaReclamada)
+    ) {
+      carrito.quitarPromocionReclamada()
+      promoCheckoutVisible.value = false
+    }
   } catch (e: unknown) {
     if (seq !== loadSeq) return
     if (!silent) error.value = apiMessage(e, 'No se pudieron cargar las promociones.')
@@ -539,15 +574,15 @@ onUnmounted(() => {
     <EncabezadoPagina titulo="Promociones">
       <template #descripcion>
         <p v-if="isAdmin && esTodas">
-          Promociones activas e inactivas. Cada promoción se activa para el cliente al cumplir múltiplos de compras cobradas. No modifica el total.
+          Promociones activas e inactivas. Cada promoción se activa para el cliente al cumplir múltiplos de compras cobradas. El pedido aparte del cliente aplica descuento RN-13.
         </p>
         <p v-else-if="isAdmin">
-          Cada promoción se activa para el cliente al cumplir múltiplos de compras cobradas. No modifica el total.
+          Cada promoción se activa para el cliente al cumplir múltiplos de compras cobradas. El pedido aparte aplica descuento sobre productos incluidos.
           En esta pestaña se listan solo las activas.
         </p>
         <p v-else>
           Promociones de la casa y las que se activan por tus pedidos comprados, en el salón o para llevar.
-          Reclamá una para confirmar un pedido aparte (solo cortesía anotada; no mezcla con el carrito de menú).
+          Reclamá una para confirmar un pedido aparte con descuento sobre los productos incluidos; no mezcla con el carrito de menú.
         </p>
       </template>
       <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
@@ -678,7 +713,7 @@ onUnmounted(() => {
       <p v-else-if="items.length === 0" class="promo-estado">
         No tenés promociones activas. Se activan cuando tus pedidos comprados, en el salón o para llevar,
         llegan justo a un múltiplo (por ejemplo 5, 10 o 15 si la promoción es cada 5). Un pedido en
-        preparación, listo, entregado o cancelado no cuenta. No cambian el total.
+        preparación, listo, entregado o cancelado no cuenta. En un pedido aparte aplican descuento sobre los productos incluidos.
       </p>
       <ul v-else class="promo-list">
         <li
@@ -716,7 +751,16 @@ onUnmounted(() => {
             <span>Vigente del {{ formatFecha(item.vigenteDesde) }} al {{ formatFecha(item.vigenteHasta) }}</span>
           </footer>
           <div v-if="isCliente" class="promo-card-actions">
-            <template v-if="estaReclamada(item)">
+            <Button
+              v-if="yaReclamadaConfirmada(item)"
+              type="button"
+              label="Ya reclamada"
+              icon="pi pi-check"
+              severity="secondary"
+              disabled
+              class="promo-btn-ya-reclamada"
+            />
+            <template v-else-if="estaReclamada(item)">
               <Button
                 type="button"
                 label="Confirmar pedido de promoción"
@@ -872,12 +916,26 @@ onUnmounted(() => {
       :style="{ width: 'min(480px, 95vw)' }"
     >
       <div v-if="carrito.promocionReclamada" class="promo-checkout">
-        <Message v-if="promoCheckoutError" severity="error" :closable="true" @close="promoCheckoutError = null">
-          {{ promoCheckoutError }}
+        <Message
+          v-if="promoCheckoutErrors.length"
+          severity="error"
+          :closable="true"
+          @close="promoCheckoutErrors = []"
+        >
+          {{ promoCheckoutErrors[0] }}
         </Message>
+        <ul v-if="promoCheckoutErrors.length > 1" class="promo-checkout-errores" role="alert">
+          <li v-for="msg in promoCheckoutErrors" :key="msg">{{ msg }}</li>
+        </ul>
         <p class="promo-checkout-nombre">{{ carrito.promocionReclamada.nombre }}</p>
         <p class="hint">
-          Pedido solo con la cortesía anotada. Total $0: no se cobra en línea; el local registra el beneficio.
+          Pedido aparte: solo esta promoción, sin productos del menú. El total se calcula con
+          {{ promoCheckoutDescuentoPct }} % de descuento sobre el precio de lista de lo que incluye;
+          podés pagarlo desde la app cuando el pedido esté listo.
+        </p>
+        <p v-if="promoCheckoutSubtotal > 0" class="promo-checkout-importe">
+          Subtotal {{ formatMoney(promoCheckoutSubtotal) }} · Total estimado
+          <strong>{{ formatMoney(promoCheckoutTotal) }}</strong>
         </p>
         <label for="tipoPromo">Tipo</label>
         <Select
@@ -1099,10 +1157,36 @@ onUnmounted(() => {
   padding-top: 0.15rem;
 }
 
+.promo-card-actions :deep(.promo-btn-ya-reclamada),
+.promo-card-actions :deep(.promo-btn-ya-reclamada:disabled),
+.promo-card-actions :deep(.promo-btn-ya-reclamada.p-disabled),
+.promo-card-actions :deep(.p-button.promo-btn-ya-reclamada),
+.promo-card-actions :deep(.p-button.promo-btn-ya-reclamada:disabled) {
+  background: #d9d0bf !important;
+  border-color: #a99b72 !important;
+  color: #4a4034 !important;
+  font-weight: 800;
+  opacity: 1 !important;
+  cursor: not-allowed !important;
+}
+
+.promo-card-actions :deep(.promo-btn-ya-reclamada .p-button-label),
+.promo-card-actions :deep(.promo-btn-ya-reclamada .p-button-icon),
+.promo-card-actions :deep(.promo-btn-ya-reclamada:disabled .p-button-label),
+.promo-card-actions :deep(.promo-btn-ya-reclamada:disabled .p-button-icon) {
+  color: #4a4034 !important;
+}
+
 .promo-checkout {
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
+}
+
+.promo-checkout-importe {
+  margin: 0;
+  font-weight: 700;
+  color: #1c2820;
 }
 
 .promo-checkout-nombre {
@@ -1110,6 +1194,15 @@ onUnmounted(() => {
   font-size: 1.05rem;
   font-weight: 800;
   color: #27382d;
+}
+
+.promo-checkout-errores {
+  margin: 0;
+  padding-left: 1.15rem;
+  color: #9a1f1f;
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.4;
 }
 
 .promo-card-actions :deep(.promo-btn-reclamar) {

@@ -6,14 +6,26 @@ import type {
   UpdatePromocionPayload,
 } from '../types/promocion'
 
+function leerYaReclamada(item: Promocion): boolean {
+  return item.yaReclamada === true || item.YaReclamada === true
+}
+
+function normalizarPromocion(item: Promocion): Promocion {
+  return { ...item, yaReclamada: leerYaReclamada(item) }
+}
+
 export const promocionService = {
-  list(filter: PromocionFilter = {}) {
-    return api.get<Promocion[]>('/api/promociones', {
+  async list(filter: PromocionFilter = {}) {
+    const response = await api.get<Promocion[]>('/api/promociones', {
       params: { ...filter, _: Date.now() },
     })
+    response.data = (response.data ?? []).map(normalizarPromocion)
+    return response
   },
-  getById(id: number) {
-    return api.get<Promocion>(`/api/promociones/${id}`)
+  async getById(id: number) {
+    const response = await api.get<Promocion>(`/api/promociones/${id}`)
+    if (response.data) response.data = normalizarPromocion(response.data)
+    return response
   },
   create(payload: CreatePromocionPayload) {
     return api.post<Promocion>('/api/promociones', payload)

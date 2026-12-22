@@ -15,8 +15,35 @@ type ApiErrorItem = {
   ErrorMessage?: string
 }
 
+function readApiErrorItems(e: unknown): ApiErrorItem[] {
+  return (
+    (e as { response?: { data?: { errors?: ApiErrorItem[] } } })?.response?.data?.errors ?? []
+  )
+}
+
+/** Mensajes concretos de FluentValidation (`errors[]`) o `message` si no es el banner genérico. */
+export function listApiValidationMessages(e: unknown, fallback = ''): string[] {
+  const data = (e as { response?: { data?: { errors?: ApiErrorItem[]; message?: string } } })
+    ?.response?.data
+  const mensajes = readApiErrorItems(e)
+    .map((item) => item.errorMessage ?? item.ErrorMessage)
+    .filter((item): item is string => Boolean(item?.trim()))
+  const unicos = [...new Set(mensajes.map((m) => m.trim()))]
+  if (unicos.length) return unicos
+
+  const msg = data?.message?.trim()
+  if (msg && msg !== 'Validación fallida.') return [msg]
+  return fallback ? [fallback] : []
+}
+
 export function apiMessage(e: unknown, fallback: string): string {
-  return (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? fallback
+  return listApiValidationMessages(e, fallback)[0] ?? fallback
+}
+
+export function firstApiErrorMessage(e: unknown, fallback: string): string {
+  const list = listApiValidationMessages(e, fallback)
+  const especifico = list.find((m) => m !== 'Validación fallida.')
+  return especifico ?? fallback
 }
 
 function inferCampoFromMessage(message: string): PerfilCampo | null {

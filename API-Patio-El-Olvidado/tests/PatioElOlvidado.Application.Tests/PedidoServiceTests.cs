@@ -1379,7 +1379,7 @@ public class PedidoServiceTests
     }
 
     [Fact]
-    public async Task Create_Cliente_ReclamaPromocionGeneral_SinCambiarTotal()
+    public async Task Create_Cliente_ReclamaPromocionGeneral_CobraConDescuentoPedidoApartado()
     {
         var (service, db, activo, _, _) = CreateSut();
         var ficha = await AddClienteAsync(db, "Ana", "11", visitas: 0);
@@ -1394,10 +1394,172 @@ public class PedidoServiceTests
             Detalles = []
         }, creadoPorUsuarioId: 20, rol: RolesSistema.Cliente);
 
-        Assert.Equal(0m, created.Total);
-        Assert.Empty(created.Detalles);
+        Assert.Equal(1000m, created.Subtotal);
+        Assert.Equal(500m, created.Total);
+        Assert.Equal(500m, created.DescuentoMonto);
+        Assert.Single(created.Detalles);
+        Assert.Equal(activo.Id, created.Detalles[0].ProductoId);
+        Assert.Equal(1, created.Detalles[0].Cantidad);
+        Assert.Equal(1000m, created.Detalles[0].PrecioUnitario);
         Assert.Equal(general.Id, created.PromocionId);
         Assert.Equal(ficha.Id, created.ClienteId);
+    }
+
+    [Fact]
+    public async Task Create_Cliente_NoReclamaLaMismaPromocionDosVeces()
+    {
+        var (service, db, activo, _, _) = CreateSut();
+        var ficha = await AddClienteAsync(db, "Ana", "11", visitas: 0);
+        ficha.UsuarioId = 20;
+        await db.SaveChangesAsync();
+        var general = AddPromo(db, "Cortesía", PromocionAlcance.General, 1, activo.Id);
+
+        var primero = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.ParaLlevar,
+            PromocionId = general.Id,
+            Detalles = []
+        }, creadoPorUsuarioId: 20, rol: RolesSistema.Cliente);
+
+        Assert.Equal(general.Id, primero.PromocionId);
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            service.CreateAsync(new CreatePedidoRequest
+            {
+                Tipo = PedidoTipo.ParaLlevar,
+                PromocionId = general.Id,
+                Detalles = []
+            }, creadoPorUsuarioId: 20, rol: RolesSistema.Cliente));
+
+        Assert.Equal(400, ex.StatusCode);
+        Assert.Equal("Ya reclamaste esta promoción.", ex.Message);
+        Assert.Equal(1, await db.Pedidos.CountAsync(p => p.PromocionId == general.Id));
+    }
+
+    [Fact]
+    public async Task Create_Cliente_PromocionCancelada_SigueSinPoderReclamarDeNuevo()
+    {
+        var (service, db, activo, _, _) = CreateSut();
+        var ficha = await AddClienteAsync(db, "Ana", "11", visitas: 0);
+        ficha.UsuarioId = 20;
+        await db.SaveChangesAsync();
+        var general = AddPromo(db, "Cortesía", PromocionAlcance.General, 1, activo.Id);
+
+        var primero = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.ParaLlevar,
+            PromocionId = general.Id,
+            Detalles = []
+        }, creadoPorUsuarioId: 20, rol: RolesSistema.Cliente);
+
+        await service.CambiarEstadoAsync(
+            primero.Id,
+            new CambiarEstadoPedidoRequest { Estado = PedidoEstado.Cancelado },
+            usuarioId: 20,
+            rol: RolesSistema.Cliente);
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            service.CreateAsync(new CreatePedidoRequest
+            {
+                Tipo = PedidoTipo.ParaLlevar,
+                PromocionId = general.Id,
+                Detalles = []
+            }, creadoPorUsuarioId: 20, rol: RolesSistema.Cliente));
+
+        Assert.Equal(400, ex.StatusCode);
+        Assert.Equal("Ya reclamaste esta promoción.", ex.Message);
+    }
+
+    [Fact]
+    public async Task Create_Cliente_PuedeReclamarAunqueStaffAnotoLaMismaPromocion()
+    {
+        var (service, db, activo, _, _) = CreateSut();
+        var ficha = await AddClienteAsync(db, "Ana", "11", visitas: 0);
+        ficha.UsuarioId = 20;
+        await db.SaveChangesAsync();
+        var general = AddPromo(db, "Cortesía", PromocionAlcance.General, 1, activo.Id);
+
+        await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.Local,
+            Personas = 2,
+            ClienteId = ficha.Id,
+            PromocionId = general.Id,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 7, rol: RolesSistema.Empleado);
+
+        var reclamo = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.ParaLlevar,
+            PromocionId = general.Id,
+            Detalles = []
+        }, creadoPorUsuarioId: 20, rol: RolesSistema.Cliente);
+
+        Assert.Equal(general.Id, reclamo.PromocionId);
+        Assert.Equal(20, reclamo.CreadoPorUsuarioId);
+    }
+
+    [Fact]
+    public async Task List_PedidoPromoSinDetalles_CompletaProductosYDescuentoCincuenta()
+    {
+        var (service, db, activo, _, _) = CreateSut();
+        var ficha = await AddClienteAsync(db, "Ana", "11", visitas: 0);
+        ficha.UsuarioId = 20;
+        await db.SaveChangesAsync();
+        var general = AddPromo(db, "Cortesía", PromocionAlcance.General, 1, activo.Id);
+
+        db.Pedidos.Add(new Pedido
+        {
+            Tipo = PedidoTipo.Local,
+            Estado = PedidoEstado.EnPreparacion,
+            Subtotal = 1000m,
+            Total = 0m,
+            ClienteId = ficha.Id,
+            PromocionId = general.Id,
+            Personas = 1,
+            CreadoPorUsuarioId = 20,
+            FechaCreacion = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        var list = await service.ListAsync(new PedidoFilterQuery(), 20, RolesSistema.Cliente);
+        var row = Assert.Single(list);
+        var detalle = Assert.Single(row.Detalles);
+        Assert.Equal(activo.Id, detalle.ProductoId);
+        Assert.Equal("Empanada", detalle.ProductoNombre);
+        Assert.Equal(1, detalle.Cantidad);
+        Assert.Equal(1000m, row.Subtotal);
+        Assert.Equal(500m, row.Total);
+        Assert.Equal(500m, row.DescuentoMonto);
+        Assert.Equal(1, await db.DetallePedidos.CountAsync(d => d.PedidoId == row.Id));
+    }
+
+    [Fact]
+    public async Task GetById_PedidoPromoSinDetalles_CompletaProductosIncluidos()
+    {
+        var (service, db, activo, _, _) = CreateSut();
+        var general = AddPromo(db, "Cortesía", PromocionAlcance.General, 1, activo.Id);
+        var pedido = new Pedido
+        {
+            Tipo = PedidoTipo.Local,
+            Estado = PedidoEstado.EnPreparacion,
+            Subtotal = 1000m,
+            Total = 500m,
+            PromocionId = general.Id,
+            Personas = 1,
+            CreadoPorUsuarioId = 7,
+            FechaCreacion = DateTime.UtcNow
+        };
+        db.Pedidos.Add(pedido);
+        await db.SaveChangesAsync();
+
+        var loaded = await service.GetByIdAsync(pedido.Id, 7, RolesSistema.Admin);
+        Assert.NotNull(loaded);
+        var detalle = Assert.Single(loaded.Detalles);
+        Assert.Equal(activo.Id, detalle.ProductoId);
+        Assert.Equal("Empanada", detalle.ProductoNombre);
+        Assert.Equal(500m, loaded.Total);
+        Assert.Equal(500m, loaded.DescuentoMonto);
     }
 
     [Fact]

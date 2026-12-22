@@ -26,6 +26,11 @@ public interface IPedidoRepository
     Task<IReadOnlyList<Pedido>> ListVencidosParaCancelarAsync(
         DateTime limiteUtc,
         CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Pedidos con PromocionId y sin DetallePedidos. Incluye promoción y productos.
+    /// </summary>
+    Task<IReadOnlyList<Pedido>> ListPromocionSinDetallesAsync(
+        CancellationToken cancellationToken = default);
     Task AddAsync(Pedido pedido, CancellationToken cancellationToken = default);
     Task UpdateAsync(Pedido pedido, CancellationToken cancellationToken = default);
     void RemoveDetalles(IEnumerable<DetallePedido> detalles);

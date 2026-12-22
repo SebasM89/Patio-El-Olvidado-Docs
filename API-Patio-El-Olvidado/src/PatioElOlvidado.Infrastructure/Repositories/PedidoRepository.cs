@@ -20,6 +20,8 @@ public class PedidoRepository : IPedidoRepository
             .Include(p => p.Pagos)
             .Include(p => p.Mesa)
             .Include(p => p.Promocion)
+            .ThenInclude(pr => pr!.Productos)
+            .ThenInclude(pp => pp.Producto)
             .AsSplitQuery()
             .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
 
@@ -34,6 +36,8 @@ public class PedidoRepository : IPedidoRepository
             .Include(p => p.Pagos)
             .Include(p => p.Mesa)
             .Include(p => p.Promocion)
+            .ThenInclude(pr => pr!.Productos)
+            .ThenInclude(pp => pp.Producto)
             .AsSplitQuery()
             .AsQueryable();
 
@@ -130,6 +134,20 @@ public class PedidoRepository : IPedidoRepository
             .Where(p =>
                 (p.Estado == PedidoEstado.EnPreparacion || p.Estado == PedidoEstado.Listo)
                 && p.FechaCreacion <= limiteUtc)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Pedido>> ListPromocionSinDetallesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return await _db.Pedidos
+            .Include(p => p.Detalles)
+            .ThenInclude(d => d.Producto)
+            .Include(p => p.Promocion)
+            .ThenInclude(pr => pr!.Productos)
+            .ThenInclude(pp => pp.Producto)
+            .AsSplitQuery()
+            .Where(p => p.PromocionId != null && !p.Detalles.Any())
             .ToListAsync(cancellationToken);
     }
 

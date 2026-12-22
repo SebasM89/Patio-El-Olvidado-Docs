@@ -48,8 +48,16 @@ public class PromocionService : IPromocionService
                 .ToList();
             if (clienteId.HasValue)
                 await MaterializarAsync(clienteId.Value, porCliente, compras, cancellationToken);
+            var reclamadas = usuarioId.HasValue
+                ? (await _promociones.ListPromocionIdsReclamadasPorUsuarioAsync(
+                    usuarioId.Value, cancellationToken)).ToHashSet()
+                : [];
             return activas
-                .Select(p => Map(p, compras, p.Alcance == PromocionAlcance.General ? null : compras))
+                .Select(p => Map(
+                    p,
+                    compras,
+                    p.Alcance == PromocionAlcance.General ? null : compras,
+                    reclamadas.Contains(p.Id)))
                 .ToList();
         }
 
@@ -86,10 +94,15 @@ public class PromocionService : IPromocionService
         if (clienteId.HasValue && promocion.Alcance != PromocionAlcance.General)
             await MaterializarAsync(clienteId.Value, [promocion], compras, cancellationToken);
 
+        var yaReclamada = usuarioId.HasValue
+            && await _promociones.ClienteYaReclamoPromocionAsync(
+                usuarioId.Value, promocion.Id, cancellationToken);
+
         return Map(
             promocion,
             compras,
-            promocion.Alcance == PromocionAlcance.General ? null : compras);
+            promocion.Alcance == PromocionAlcance.General ? null : compras,
+            yaReclamada);
     }
 
     public async Task<PromocionDto> CreateAsync(
@@ -415,7 +428,11 @@ public class PromocionService : IPromocionService
                 StatusCodes.Status400BadRequest);
     }
 
-    private static PromocionDto Map(Promocion promocion, int? comprasCompletadas = null, int? comprasAlActivar = null) => new()
+    private static PromocionDto Map(
+        Promocion promocion,
+        int? comprasCompletadas = null,
+        int? comprasAlActivar = null,
+        bool yaReclamada = false) => new()
     {
         Id = promocion.Id,
         Nombre = promocion.Nombre,
@@ -428,14 +445,16 @@ public class PromocionService : IPromocionService
             .Select(item => new PromocionProductoDto
             {
                 ProductoId = item.ProductoId,
-                Nombre = item.Producto?.Nombre ?? string.Empty
+                Nombre = item.Producto?.Nombre ?? string.Empty,
+                Precio = item.Producto?.Precio ?? 0m
             })
             .ToList(),
         VigenteDesde = promocion.VigenteDesde,
         VigenteHasta = promocion.VigenteHasta,
         Activo = promocion.Activo,
         ComprasCompletadas = comprasCompletadas,
-        ComprasAlActivar = comprasAlActivar
+        ComprasAlActivar = comprasAlActivar,
+        YaReclamada = yaReclamada
     };
 
     private static class StatusCodes

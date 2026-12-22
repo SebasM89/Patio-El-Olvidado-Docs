@@ -1,6 +1,7 @@
 export interface PromocionProducto {
   productoId: number
   nombre: string
+  precio: number
 }
 
 export interface Promocion {
@@ -16,6 +17,9 @@ export interface Promocion {
   activo: boolean
   comprasCompletadas?: number | null
   comprasAlActivar?: number | null
+  yaReclamada?: boolean
+  /** Por si el JSON llega en PascalCase. */
+  YaReclamada?: boolean
 }
 
 export interface PromocionFilter {

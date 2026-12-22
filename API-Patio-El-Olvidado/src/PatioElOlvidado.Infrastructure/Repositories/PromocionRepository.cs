@@ -25,6 +25,23 @@ public class PromocionRepository : IPromocionRepository
                  && (p.Tipo == PedidoTipo.Local || p.Tipo == PedidoTipo.ParaLlevar),
             cancellationToken);
 
+    public Task<bool> ClienteYaReclamoPromocionAsync(
+        int usuarioId,
+        int promocionId,
+        CancellationToken cancellationToken = default)
+        => _db.Pedidos.AnyAsync(
+            p => p.PromocionId == promocionId && p.CreadoPorUsuarioId == usuarioId,
+            cancellationToken);
+
+    public async Task<IReadOnlyList<int>> ListPromocionIdsReclamadasPorUsuarioAsync(
+        int usuarioId,
+        CancellationToken cancellationToken = default)
+        => await _db.Pedidos
+            .Where(p => p.PromocionId != null && p.CreadoPorUsuarioId == usuarioId)
+            .Select(p => p.PromocionId!.Value)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
     public Task<ClientePromocion?> GetVinculoAsync(
         int clienteId,
         int promocionId,

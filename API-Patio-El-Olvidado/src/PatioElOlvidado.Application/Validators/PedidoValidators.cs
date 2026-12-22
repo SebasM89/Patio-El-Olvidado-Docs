@@ -28,9 +28,16 @@ public class CreatePedidoRequestValidator : AbstractValidator<CreatePedidoReques
             .GreaterThan(0)
             .When(x => x.PromocionId.HasValue);
         RuleFor(x => x)
-            .Must(x => x.Detalles.Count > 0 || x.PromocionId.HasValue)
+            .Must(x => (x.Detalles?.Count ?? 0) > 0 || x.PromocionId is > 0)
             .WithMessage("El pedido debe tener al menos una línea o una promoción.");
-        RuleForEach(x => x.Detalles).SetValidator(new DetallePedidoLineRequestValidator());
+        RuleFor(x => x.Personas)
+            .NotNull()
+            .InclusiveBetween(1, 100)
+            .When(x => string.Equals(x.Tipo?.Trim(), PedidoTipo.Local, StringComparison.Ordinal))
+            .WithMessage("El pedido Local requiere la cantidad de personas.");
+        When(
+            x => x.Detalles is { Count: > 0 },
+            () => RuleForEach(x => x.Detalles).SetValidator(new DetallePedidoLineRequestValidator()));
     }
 }
 

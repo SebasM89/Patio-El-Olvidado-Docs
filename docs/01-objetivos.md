@@ -24,7 +24,7 @@ Digitalizar y automatizar las operaciones del restaurante Patio El Olvidado medi
 ### Clientes y fidelización
 - Fichas en `/clientes` (Empleado) y cuentas Cliente en `/usuarios` (Admin)
 - Historial de consumo y visitas; descuento automático en la quinta visita (RN-05, CU10)
-- Promociones de cortesía por compras cobradas, sin modificar el total (RN-13)
+- Promociones por compras cobradas: pedido aparte con descuento sobre productos incluidos; cada promoción se reclama una sola vez por cliente (RN-13)
 
 ### Personal
 - Fichas de empleado vinculadas a Usuarios (sin pantalla «Empleados» aparte)

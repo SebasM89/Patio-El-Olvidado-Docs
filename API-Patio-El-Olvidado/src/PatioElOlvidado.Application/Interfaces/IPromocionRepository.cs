@@ -16,6 +16,23 @@ public interface IPromocionRepository
     /// </summary>
     Task<int> CountComprasCompletadasAsync(int clienteId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// RN-13: el cliente ya confirmó un pedido con esa promoción.
+    /// Cuenta cualquier estado, incluido Cancelado. Usa Pedidos.PromocionId
+    /// y CreadoPorUsuarioId (el reclamo lo crea el propio Cliente).
+    /// </summary>
+    Task<bool> ClienteYaReclamoPromocionAsync(
+        int usuarioId,
+        int promocionId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Ids de promociones que el usuario Cliente ya reclamó (pedido propio con PromocionId).
+    /// </summary>
+    Task<IReadOnlyList<int>> ListPromocionIdsReclamadasPorUsuarioAsync(
+        int usuarioId,
+        CancellationToken cancellationToken = default);
+
     Task<ClientePromocion?> GetVinculoAsync(
         int clienteId,
         int promocionId,
