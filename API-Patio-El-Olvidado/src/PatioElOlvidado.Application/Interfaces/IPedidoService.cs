@@ -1,4 +1,5 @@
 using PatioElOlvidado.Application.DTOs.Pedidos;
+using PatioElOlvidado.Domain.Enums;
 
 namespace PatioElOlvidado.Application.Interfaces;
 
@@ -16,9 +17,15 @@ public interface IPedidoService
         string rol,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<PromocionDisponibleDto>> ListPromocionesDisponiblesAsync(
+        int? clienteId,
+        string rol,
+        CancellationToken cancellationToken = default);
+
     Task<PedidoDto> CreateAsync(
         CreatePedidoRequest request,
         int creadoPorUsuarioId,
+        string rol = RolesSistema.Admin,
         CancellationToken cancellationToken = default);
 
     Task<PedidoDto> UpdateAsync(

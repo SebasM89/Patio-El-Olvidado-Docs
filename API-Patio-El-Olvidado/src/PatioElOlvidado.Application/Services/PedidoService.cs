@@ -13,6 +13,7 @@ public class PedidoService : IPedidoService
     private readonly IProductoRepository _productos;
     private readonly IClienteRepository _clientes;
     private readonly IMesaRepository _mesas;
+    private readonly IPromocionRepository _promociones;
     private readonly IUnitOfWork _unitOfWork;
 
     public PedidoService(
@@ -20,12 +21,14 @@ public class PedidoService : IPedidoService
         IProductoRepository productos,
         IClienteRepository clientes,
         IMesaRepository mesas,
+        IPromocionRepository promociones,
         IUnitOfWork unitOfWork)
     {
         _pedidos = pedidos;
         _productos = productos;
         _clientes = clientes;
         _mesas = mesas;
+        _promociones = promociones;
         _unitOfWork = unitOfWork;
     }
 
@@ -79,13 +82,44 @@ public class PedidoService : IPedidoService
         return items.Select(Map).ToList();
     }
 
+    public async Task<IReadOnlyList<PromocionDisponibleDto>> ListPromocionesDisponiblesAsync(
+        int? clienteId,
+        string rol,
+        CancellationToken cancellationToken = default)
+    {
+        if (IsCliente(rol))
+            throw new AppException(
+                "El cliente no asigna promociones al pedido.",
+                StatusCodes.Status403Forbidden);
+
+        await ResolveClienteActivoAsync(clienteId, cancellationToken);
+        var compras = clienteId.HasValue
+            ? await _promociones.CountComprasCompletadasAsync(clienteId.Value, cancellationToken)
+            : 0;
+        var vigentes = await _promociones.ListAsync(null, true, true, cancellationToken);
+        return vigentes
+            .Where(p => EsSeleccionable(p, compras))
+            .Select(p => new PromocionDisponibleDto
+            {
+                Id = p.Id,
+                Nombre = p.Nombre,
+                Tipo = p.Tipo,
+                Alcance = p.Alcance,
+                ComprasCada = p.ComprasCada
+            })
+            .ToList();
+    }
+
     public async Task<PedidoDto> CreateAsync(
         CreatePedidoRequest request,
         int creadoPorUsuarioId,
+        string rol = RolesSistema.Admin,
         CancellationToken cancellationToken = default)
     {
         var tipo = request.Tipo.Trim();
         var cliente = await ResolveClienteActivoAsync(request.ClienteId, cancellationToken);
+        var promocion = await ResolvePromocionSeleccionadaAsync(
+            request.PromocionId, request.ClienteId, rol, cancellationToken);
         var mesaId = await ResolveMesaIdAsync(tipo, request.MesaId, cancellationToken);
         var lineas = await BuildDetallesAsync(request.Detalles, cancellationToken);
         var (subtotal, total) = CalcularTotales(lineas, cliente?.Visitas);
@@ -97,6 +131,7 @@ public class PedidoService : IPedidoService
             Subtotal = subtotal,
             Total = total,
             ClienteId = request.ClienteId,
+            PromocionId = promocion?.Id,
             MesaId = mesaId,
             VisitaContabilizada = false,
             CreadoPorUsuarioId = creadoPorUsuarioId,
@@ -137,6 +172,8 @@ public class PedidoService : IPedidoService
 
         var tipo = request.Tipo.Trim();
         var cliente = await ResolveClienteActivoAsync(request.ClienteId, cancellationToken);
+        var promocion = await ResolvePromocionSeleccionadaAsync(
+            request.PromocionId, request.ClienteId, rol, cancellationToken);
         var mesaId = await ResolveMesaIdAsync(tipo, request.MesaId, cancellationToken);
         var nuevasLineas = await BuildDetallesAsync(request.Detalles, cancellationToken);
         var (subtotal, total) = CalcularTotales(nuevasLineas, cliente?.Visitas);
@@ -146,6 +183,7 @@ public class PedidoService : IPedidoService
 
         pedido.Tipo = tipo;
         pedido.ClienteId = request.ClienteId;
+        pedido.PromocionId = promocion?.Id;
         pedido.MesaId = mesaId;
         pedido.Subtotal = subtotal;
         pedido.Total = total;
@@ -250,6 +288,59 @@ public class PedidoService : IPedidoService
                 StatusCodes.Status400BadRequest);
 
         return cliente;
+    }
+
+    /// <summary>
+    /// Staff elige una promoción vigente: general, o de la ficha si sus pedidos Cobrado
+    /// son múltiplo positivo de ComprasCada. No cambia subtotal ni total.
+    /// </summary>
+    private async Task<Promocion?> ResolvePromocionSeleccionadaAsync(
+        int? promocionId,
+        int? clienteId,
+        string rol,
+        CancellationToken cancellationToken)
+    {
+        if (!promocionId.HasValue)
+            return null;
+
+        if (IsCliente(rol))
+            throw new AppException(
+                "El cliente no asigna promociones al pedido.",
+                StatusCodes.Status403Forbidden);
+
+        var promocion = await _promociones.GetByIdAsync(promocionId.Value, cancellationToken)
+            ?? throw new AppException(
+                "Esa promoción no está disponible.",
+                StatusCodes.Status400BadRequest);
+
+        var compras = clienteId.HasValue
+            ? await _promociones.CountComprasCompletadasAsync(clienteId.Value, cancellationToken)
+            : 0;
+
+        if (!EsSeleccionable(promocion, compras))
+            throw new AppException(
+                "Esa promoción no está disponible para este cliente.",
+                StatusCodes.Status400BadRequest);
+
+        return promocion;
+    }
+
+    private static bool EsSeleccionable(Promocion promocion, int compras)
+    {
+        if (!promocion.Activo)
+            return false;
+
+        var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
+        if (promocion.VigenteDesde > hoy || promocion.VigenteHasta < hoy)
+            return false;
+
+        if (promocion.Alcance == PromocionAlcance.General)
+            return true;
+
+        if (promocion.Alcance != PromocionAlcance.Cliente || promocion.ComprasCada < 1)
+            return false;
+
+        return compras >= promocion.ComprasCada && compras % promocion.ComprasCada == 0;
     }
 
     /// <summary>
@@ -395,6 +486,9 @@ public class PedidoService : IPedidoService
             CreadoPorUsuarioId = pedido.CreadoPorUsuarioId,
             MesaId = pedido.MesaId,
             MesaNumero = pedido.Mesa?.Numero,
+            PromocionId = pedido.PromocionId,
+            PromocionNombre = pedido.Promocion?.Nombre,
+            PromocionAlcance = pedido.Promocion?.Alcance,
             Detalles = pedido.Detalles
                 .OrderBy(d => d.Id)
                 .Select(d => new DetallePedidoDto

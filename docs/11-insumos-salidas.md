@@ -8,7 +8,8 @@ Entradas
 - Empleados (edición de ficha existente desde Usuarios; puestoId de catálogo)
 - Puestos (catálogo de solo lectura)
 - Reservas (alta/edición: mesaId, fecha, horaInicio, horaFin, personas, clienteId; agenda staff: fecha, mesaId, clienteId, horaDesde, horaHasta en TIME civil BA; Limpiar filtros)
-- Promociones (alta/edición: nombre, descripcion, tipo Comida|Bebida|Picada|Comida y bebida, comprasCada entero mayor o igual a 1, vigenteDesde, vigenteHasta; activo en edición)
+- Promociones (alta/edición: nombre, descripcion, tipo Comida|Bebida|Picada|Comida y bebida, alcance Cliente|General, comprasCada entero mayor o igual a 1, vigenteDesde, vigenteHasta; activo en edición)
+- Pedido del personal: promocionId opcional, vigente y disponible para el cliente o general
 
 Salidas
 - Menú (listado filtrable en tiempo real; Categoría y Etiqueta en Select con valores de productos cargados; Limpiar filtro)

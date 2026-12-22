@@ -21,5 +21,8 @@ public class PedidoDto
     public int? MesaId { get; set; }
     /// <summary>Número de catálogo. Null si no hay mesa.</summary>
     public int? MesaNumero { get; set; }
+    public int? PromocionId { get; set; }
+    public string? PromocionNombre { get; set; }
+    public string? PromocionAlcance { get; set; }
     public List<DetallePedidoDto> Detalles { get; set; } = new();
 }

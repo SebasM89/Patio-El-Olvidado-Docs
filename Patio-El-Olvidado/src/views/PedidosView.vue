@@ -6,7 +6,7 @@ import { productoService } from '../services/productoService'
 import { pagoService } from '../services/pagoService'
 import { clienteService } from '../services/clienteService'
 import { mesaService } from '../services/reservaService'
-import type { Pedido, PedidoOrden, PedidoPayload, PedidoTipo } from '../types/pedido'
+import type { Pedido, PedidoOrden, PedidoPayload, PedidoTipo, PromocionDisponible } from '../types/pedido'
 import type { Producto } from '../types/producto'
 import type { Pago, PagoMetodo } from '../types/pago'
 import type { Cliente } from '../types/cliente'
@@ -60,13 +60,17 @@ const form = reactive<{
   tipo: PedidoTipo
   clienteId: number | null
   mesaId: number | null
+  promocionId: number | null
   lineas: { productoId: number | null; cantidad: number }[]
 }>({
   tipo: 'Local',
   clienteId: null,
   mesaId: null,
+  promocionId: null,
   lineas: [{ productoId: null, cantidad: 1 }],
 })
+const promocionesDisponibles = ref<PromocionDisponible[]>([])
+const promoAviso = ref<string | null>(null)
 
 const cobroVisible = ref(false)
 const cobroPedido = ref<Pedido | null>(null)
@@ -165,6 +169,17 @@ const mesaOptions = computed(() =>
 )
 
 const muestraCampoMesa = computed(() => form.tipo === 'Local')
+
+const promocionOptions = computed(() => [
+  { label: 'Sin promoción', value: null as number | null },
+  ...promocionesDisponibles.value.map((p) => ({
+    label:
+      p.alcance === 'General'
+        ? `${p.nombre} · General · ${p.tipo}`
+        : `${p.nombre} · cada ${p.comprasCada} · ${p.tipo}`,
+    value: p.id as number | null,
+  })),
+])
 
 /** Pedidos donde la acción de staff se puede ejecutar ahora. AND con el listado ya filtrado por API. */
 const pedidosVisibles = computed(() => {
@@ -413,11 +428,31 @@ async function limpiarFiltros() {
   await load()
 }
 
+async function loadPromocionesDisponibles() {
+  if (!isStaff.value || !dialogVisible.value) return
+  promoAviso.value = null
+  try {
+    const { data } = await pedidoService.promocionesDisponibles(form.clienteId)
+    promocionesDisponibles.value = data
+    if (form.promocionId != null && !data.some((p) => p.id === form.promocionId)) {
+      form.promocionId = null
+      promoAviso.value = 'La promoción elegida ya no está disponible para este cliente.'
+    }
+  } catch (e: unknown) {
+    promocionesDisponibles.value = []
+    promoAviso.value =
+      (e as { response?: { data?: { message?: string } } })?.response?.data?.message ??
+      'No se pudieron cargar las promociones.'
+  }
+}
+
 function openCreate() {
   editingId.value = null
   form.tipo = 'Local'
   form.clienteId = null
   form.mesaId = null
+  form.promocionId = null
+  promoAviso.value = null
   form.lineas = [{ productoId: null, cantidad: 1 }]
   dialogVisible.value = true
 }
@@ -428,6 +463,8 @@ function openEdit(p: Pedido) {
   form.tipo = (p.tipo as PedidoTipo) || 'Local'
   form.clienteId = p.clienteId
   form.mesaId = p.tipo === 'Local' ? p.mesaId : null
+  form.promocionId = p.promocionId
+  promoAviso.value = null
   form.lineas = p.detalles.map((d) => ({
     productoId: d.productoId,
     cantidad: d.cantidad,
@@ -457,9 +494,20 @@ function buildPayload(): PedidoPayload | null {
       error.value = 'Elegí una mesa para el pedido Local.'
       return null
     }
-    return { tipo: form.tipo, clienteId: form.clienteId, mesaId: form.mesaId, detalles }
+    return {
+      tipo: form.tipo,
+      clienteId: form.clienteId,
+      mesaId: form.mesaId,
+      promocionId: isStaff.value ? form.promocionId : null,
+      detalles,
+    }
   }
-  return { tipo: form.tipo, clienteId: form.clienteId, detalles }
+  return {
+    tipo: form.tipo,
+    clienteId: form.clienteId,
+    promocionId: isStaff.value ? form.promocionId : null,
+    detalles,
+  }
 }
 
 async function save() {
@@ -675,6 +723,17 @@ watch(
   },
 )
 
+watch(dialogVisible, (open) => {
+  if (open) void loadPromocionesDisponibles()
+})
+
+watch(
+  () => form.clienteId,
+  () => {
+    if (dialogVisible.value) void loadPromocionesDisponibles()
+  },
+)
+
 onMounted(async () => {
   try {
     await loadProductos()
@@ -853,6 +912,9 @@ onMounted(async () => {
               {{ d.cantidad }}× {{ d.productoNombre || `#${d.productoId}` }}
             </li>
           </ul>
+          <div v-if="isStaff && data.promocionNombre" class="pedido-mesa">
+            Promo: {{ data.promocionNombre }}
+          </div>
         </template>
       </Column>
       <Column header="Acciones" style="width: 16rem">
@@ -963,6 +1025,23 @@ onMounted(async () => {
           <p v-if="formDescuentoPreview > 0" class="descuento-preview">
             Descuento 10% estimado −{{ money(formDescuentoPreview) }} → total
             {{ money(formTotalPreview) }}
+          </p>
+
+          <label for="promocionPedido">Promoción</label>
+          <Select
+            id="promocionPedido"
+            v-model="form.promocionId"
+            :options="promocionOptions"
+            option-label="label"
+            option-value="value"
+            class="w-full"
+            filter
+            placeholder="Sin promoción"
+          />
+          <p v-if="promoAviso" class="descuento-preview">{{ promoAviso }}</p>
+          <p class="hint">
+            Generales para cualquier pedido. Las demás, solo si este cliente ya las tiene disponibles.
+            No modifica el total.
           </p>
         </template>
 

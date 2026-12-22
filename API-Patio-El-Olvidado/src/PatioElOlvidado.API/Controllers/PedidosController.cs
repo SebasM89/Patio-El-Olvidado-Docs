@@ -58,6 +58,22 @@ public class PedidosController : ControllerBase
         return Ok(result);
     }
 
+    /// <summary>
+    /// Promociones vigentes que el personal puede asignar: generales, o las del cliente si ya las tiene disponibles.
+    /// </summary>
+    [HttpGet("promociones-disponibles")]
+    [Authorize(Roles = $"{RolesSistema.Admin},{RolesSistema.Empleado}")]
+    [ProducesResponseType(typeof(IReadOnlyList<PromocionDisponibleDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<PromocionDisponibleDto>>> PromocionesDisponibles(
+        [FromQuery] int? clienteId,
+        CancellationToken cancellationToken)
+    {
+        var (_, rol) = GetActor();
+        var result = await _pedidoService.ListPromocionesDisponiblesAsync(clienteId, rol, cancellationToken);
+        return Ok(result);
+    }
+
     [HttpGet("{id:int}")]
     [ProducesResponseType(typeof(PedidoDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -78,8 +94,8 @@ public class PedidosController : ControllerBase
         CancellationToken cancellationToken)
     {
         await _createValidator.ValidateAndThrowAsync(request, cancellationToken);
-        var (usuarioId, _) = GetActor();
-        var created = await _pedidoService.CreateAsync(request, usuarioId, cancellationToken);
+        var (usuarioId, rol) = GetActor();
+        var created = await _pedidoService.CreateAsync(request, usuarioId, rol, cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
 

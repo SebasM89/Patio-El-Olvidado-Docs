@@ -37,6 +37,7 @@ public class PagoServiceTests
             new ProductoRepository(db),
             new ClienteRepository(db),
             new MesaRepository(db),
+            new PromocionRepository(db),
             new UnitOfWork(db));
 
         var created = await pedidoService.CreateAsync(new CreatePedidoRequest
@@ -168,6 +169,7 @@ public class PagoServiceTests
             new ProductoRepository(db),
             new ClienteRepository(db),
             new MesaRepository(db),
+            new PromocionRepository(db),
             new UnitOfWork(db));
         var created = await pedidoService.CreateAsync(new CreatePedidoRequest
         {
@@ -267,6 +269,7 @@ public class PagoServiceTests
             new ProductoRepository(db),
             new ClienteRepository(db),
             new MesaRepository(db),
+            new PromocionRepository(db),
             new UnitOfWork(db));
         var pagos = new PagoService(
             new PagoRepository(db),

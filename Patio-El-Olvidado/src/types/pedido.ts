@@ -25,6 +25,9 @@ export interface Pedido {
   creadoPorUsuarioId: number
   mesaId: number | null
   mesaNumero: number | null
+  promocionId: number | null
+  promocionNombre: string | null
+  promocionAlcance: string | null
   detalles: DetallePedido[]
 }
 
@@ -45,10 +48,19 @@ export interface DetallePedidoLinePayload {
   cantidad: number
 }
 
+export interface PromocionDisponible {
+  id: number
+  nombre: string
+  tipo: string
+  alcance: 'Cliente' | 'General' | string
+  comprasCada: number
+}
+
 export interface PedidoPayload {
   tipo: PedidoTipo
   clienteId?: number | null
   mesaId?: number | null
+  promocionId?: number | null
   detalles: DetallePedidoLinePayload[]
 }
 

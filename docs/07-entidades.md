@@ -114,6 +114,7 @@
 - creadoPorUsuarioId
 - fechaCreacion
 - mesaId INT NULL, FK Mesas ON DELETE NO ACTION (FK_Pedidos_Mesas). Local legado puede tener MesaId null; ParaLlevar nunca lleva mesa. CHECK CK_Pedidos_MesaPorTipo: (Tipo = N'ParaLlevar' AND MesaId IS NULL) OR (Tipo = N'Local'). Índice filtrado IX_Pedidos_MesaId WHERE MesaId IS NOT NULL. Sin UNIQUE de mesa. Sin backfill.
+- promocionId INT NULL, FK Promociones ON DELETE NO ACTION (FK_Pedidos_Promociones). Índice filtrado IX_Pedidos_PromocionId WHERE PromocionId IS NOT NULL. Opcional. No cambia subtotal ni total.
 
 ## DetallePedido
 - id
@@ -202,7 +203,8 @@
 - nombre NVARCHAR(100) NOT NULL
 - descripcion NVARCHAR(500) NOT NULL
 - tipo NVARCHAR(20) NOT NULL. CHECK CK_Promociones_Tipo (Comida | Bebida | Picada | Comida y bebida). Catálogo propio: Producto.Categoria es texto libre y no incluye Picada, Comida y bebida ni una categoría Comida.
-- comprasCada INT NOT NULL. CHECK CK_Promociones_ComprasCada (ComprasCada >= 1). Cada cuántas compras cobradas del cliente se activa.
+- alcance NVARCHAR(20) NOT NULL DEFAULT Cliente. CHECK CK_Promociones_Alcance (Cliente | General). Cliente usa el múltiplo de compras. General aplica a cualquier pedido, con o sin cliente, y no usa el múltiplo. Filas previas quedan Cliente.
+- comprasCada INT NOT NULL. CHECK CK_Promociones_ComprasCada (ComprasCada >= 1). Con alcance Cliente, cada cuántas compras cobradas se activa. Con General se guarda y no condiciona.
 - vigenteDesde DATE NOT NULL
 - vigenteHasta DATE NOT NULL
 - activo BIT NOT NULL DEFAULT 1
@@ -210,7 +212,7 @@
 - índice IX_Promociones_Activo_Vigencia (Activo, VigenteDesde, VigenteHasta)
 - Sin unicidad de nombre, sin ROWVERSION
 - Baja lógica: Activo = 0. No hay DELETE físico en el esquema.
-- No agrega PromocionId ni columnas a Pedidos.
+- El pedido puede guardar PromocionId. No cambia subtotal, total ni visitas.
 - Filas ya existentes sin tipo quedan Tipo = Comida y ComprasCada = 5. No se borran.
 - Semilla de desarrollo (si el nombre no existe): «Cada 5 compras: comida» (Comida, 5), «Cada compra: bebida» (Bebida, 1) y «Cada 3 compras: picada» (Picada, 3). Vigencia 2026-01-01 a 2028-12-31, activas. No crea clientes ni pedidos. Con al menos un pedido Cobrado, cliente@patioelolvidado.local ve la de bebida; la de comida en 5, 10, 15… y la de picada en 3, 6, 9…
 

@@ -8,6 +8,7 @@ export interface Promocion {
   nombre: string
   descripcion: string
   tipo: string
+  alcance: 'Cliente' | 'General' | string
   comprasCada: number
   productos: PromocionProducto[]
   vigenteDesde: string
@@ -27,6 +28,7 @@ export interface CreatePromocionPayload {
   nombre: string
   descripcion: string
   tipo: string
+  alcance: 'Cliente' | 'General'
   comprasCada: number
   productoIds: number[]
   vigenteDesde: string

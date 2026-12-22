@@ -24,6 +24,9 @@ public class CreatePedidoRequestValidator : AbstractValidator<CreatePedidoReques
         RuleFor(x => x.ClienteId)
             .GreaterThan(0)
             .When(x => x.ClienteId.HasValue);
+        RuleFor(x => x.PromocionId)
+            .GreaterThan(0)
+            .When(x => x.PromocionId.HasValue);
         RuleFor(x => x.Detalles)
             .NotEmpty()
             .WithMessage("El pedido debe tener al menos una línea.");
@@ -42,6 +45,9 @@ public class UpdatePedidoRequestValidator : AbstractValidator<UpdatePedidoReques
         RuleFor(x => x.ClienteId)
             .GreaterThan(0)
             .When(x => x.ClienteId.HasValue);
+        RuleFor(x => x.PromocionId)
+            .GreaterThan(0)
+            .When(x => x.PromocionId.HasValue);
         RuleFor(x => x.Detalles)
             .NotEmpty()
             .WithMessage("El pedido debe tener al menos una línea.");

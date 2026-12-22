@@ -326,6 +326,16 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.NoAction)
                 .IsRequired(false)
                 .HasConstraintName("FK_Pedidos_Mesas");
+            entity.Property(x => x.PromocionId).IsRequired(false);
+            entity.HasIndex(x => x.PromocionId)
+                .HasFilter("[PromocionId] IS NOT NULL")
+                .HasDatabaseName("IX_Pedidos_PromocionId");
+            entity.HasOne(x => x.Promocion)
+                .WithMany()
+                .HasForeignKey(x => x.PromocionId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .IsRequired(false)
+                .HasConstraintName("FK_Pedidos_Promociones");
         });
 
         modelBuilder.Entity<DetallePedido>(entity =>
@@ -615,11 +625,15 @@ public class AppDbContext : DbContext
                 t.HasCheckConstraint(
                     "CK_Promociones_ComprasCada",
                     "[ComprasCada] >= 1");
+                t.HasCheckConstraint(
+                    "CK_Promociones_Alcance",
+                    "[Alcance] IN (N'Cliente', N'General')");
             });
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Nombre).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Descripcion).HasMaxLength(500).IsRequired();
             entity.Property(x => x.Tipo).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Alcance).HasMaxLength(20).IsRequired().HasDefaultValue(PromocionAlcance.Cliente);
             entity.Property(x => x.ComprasCada).IsRequired();
             entity.Property(x => x.VigenteDesde).HasColumnType("date").IsRequired();
             entity.Property(x => x.VigenteHasta).HasColumnType("date").IsRequired();

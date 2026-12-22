@@ -19,6 +19,7 @@ public class PedidoRepository : IPedidoRepository
             .ThenInclude(d => d.Producto)
             .Include(p => p.Pagos)
             .Include(p => p.Mesa)
+            .Include(p => p.Promocion)
             .AsSplitQuery()
             .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
 
@@ -32,6 +33,7 @@ public class PedidoRepository : IPedidoRepository
             .ThenInclude(d => d.Producto)
             .Include(p => p.Pagos)
             .Include(p => p.Mesa)
+            .Include(p => p.Promocion)
             .AsSplitQuery()
             .AsQueryable();
 
