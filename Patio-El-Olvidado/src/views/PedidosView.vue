@@ -820,7 +820,7 @@ onMounted(async () => {
       </template>
       <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
       <RouterLink v-if="isStaff" to="/caja" class="back-link">Caja del día</RouterLink>
-      <Button label="Nuevo pedido" icon="pi pi-plus" @click="onNuevoPedido" />
+      <Button class="btn-nuevo-pedido" label="Nuevo pedido" icon="pi pi-plus" @click="onNuevoPedido" />
     </EncabezadoPagina>
 
     <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
@@ -1037,6 +1037,7 @@ onMounted(async () => {
               size="small"
               severity="danger"
               text
+              class="btn-cancelar"
               @click="cambiarEstado(data, 'Cancelado')"
             />
           </div>
@@ -1140,7 +1141,13 @@ onMounted(async () => {
               @click="removeLinea(idx)"
             />
           </div>
-          <Button type="button" label="Agregar línea" icon="pi pi-plus" text @click="addLinea" />
+          <Button
+            type="button"
+            class="btn-agregar-pedido"
+            label="Agregar pedido"
+            icon="pi pi-plus"
+            @click="addLinea"
+          />
         </div>
 
         <p class="subtotal-preview"><strong>Subtotal estimado:</strong> {{ money(formSubtotal) }}</p>
@@ -1148,8 +1155,8 @@ onMounted(async () => {
           <strong>Total estimado (con descuento):</strong> {{ money(formTotalPreview) }}
         </p>
 
-        <div class="form-actions">
-          <Button type="button" label="Cancelar" severity="secondary" text @click="dialogVisible = false" />
+        <div class="form-actions pedido-form-actions">
+          <Button type="button" label="Cancelar" severity="secondary" text class="btn-cancelar" @click="dialogVisible = false" />
           <Button type="submit" label="Guardar" />
         </div>
       </form>

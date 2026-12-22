@@ -1156,7 +1156,7 @@ onUnmounted(() => {
             <h3>Pedidos recientes</h3>
             <ul class="resumen-list">
               <li v-for="p in resumen.pedidos.recientes" :key="p.id">
-                #{{ p.id }} · {{ p.tipo }} · {{ p.estado }} · {{ formatMoney(p.total) }} ·
+                {{ p.tipo }} · {{ p.estado }} · {{ formatMoney(p.total) }} ·
                 {{ formatFechaHora(p.fechaCreacion) }}
               </li>
             </ul>
@@ -1165,7 +1165,7 @@ onUnmounted(() => {
             <h3>Reservas recientes</h3>
             <ul class="resumen-list">
               <li v-for="r in resumen.reservas.recientes" :key="r.id">
-                #{{ r.id }} · {{ formatFechaCivil(r.fecha) }} {{ formatHora(r.horaInicio) }} ·
+                {{ formatFechaCivil(r.fecha) }} {{ formatHora(r.horaInicio) }} ·
                 {{ r.ambienteNombre }} · {{ r.estado }} · {{ r.personas }} pers. · {{ r.clienteNombre }}
               </li>
             </ul>
@@ -1323,7 +1323,7 @@ onUnmounted(() => {
         </Message>
 
         <div class="form-actions">
-          <Button type="button" label="Cancelar" severity="secondary" text @click="dialogVisible = false" />
+          <Button type="button" label="Cancelar" severity="secondary" text class="btn-cancelar" @click="dialogVisible = false" />
           <Button
             type="submit"
             label="Guardar"
@@ -1338,10 +1338,10 @@ onUnmounted(() => {
       v-model:visible="historialVisible"
       :header="historialNombre ? `Historial — ${historialNombre}` : 'Historial'"
       modal
-      :style="{ width: 'min(720px, 95vw)' }"
+      class="historial-dialog"
+      :style="{ width: 'min(980px, 96vw)' }"
     >
-      <TablaListado :value="historialItems" :loading="historialLoading" data-key="pedidoId" table-class="">
-        <Column field="pedidoId" header="#" style="width: 4rem" />
+      <TablaListado :value="historialItems" :loading="historialLoading" data-key="pedidoId" table-class="historial-table">
         <Column header="Fecha">
           <template #body="{ data }">
             {{ formatFechaHora(data.fechaCreacion) }}
@@ -1377,7 +1377,7 @@ onUnmounted(() => {
     >
       <p class="confirm-copy">{{ confirmMessage }}</p>
       <div class="form-actions">
-        <Button type="button" label="Cancelar" severity="secondary" text @click="cancelarCambioEstado" />
+        <Button type="button" label="Cancelar" severity="secondary" text class="btn-cancelar" @click="cancelarCambioEstado" />
         <Button
           type="button"
           :label="confirmActionLabel"

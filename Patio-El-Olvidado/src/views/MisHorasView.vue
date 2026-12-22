@@ -81,7 +81,7 @@ async function refreshPreview() {
   } catch (e: unknown) {
     error.value =
       (e as { response?: { data?: { message?: string } } })?.response?.data?.message ??
-      'No se pudo calcular el preview.'
+      'No se pudo calcular la liquidación.'
   }
 }
 
@@ -169,7 +169,7 @@ onMounted(load)
     </section>
 
     <section class="liq-box">
-      <h3>Preview liquidación</h3>
+      <h3>Liquidación</h3>
       <div class="filters">
         <div class="filter-field">
           <label for="desde">Desde</label>

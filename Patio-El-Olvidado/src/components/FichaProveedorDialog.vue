@@ -194,8 +194,8 @@ watch(
           <label for="fichaProvActivo">Activo</label>
         </div>
 
-        <div class="form-actions">
-          <Button type="button" label="Cancelar" severity="secondary" @click="cancelar" />
+        <div class="form-actions ficha-prov-actions">
+          <Button type="button" label="Cancelar" severity="secondary" class="btn-cancelar" @click="cancelar" />
           <Button type="submit" label="Guardar" :loading="saving" />
         </div>
       </form>
@@ -237,5 +237,15 @@ watch(
   margin: 0;
   color: #57534e;
   font-size: 0.9rem;
+}
+.ficha-prov-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  justify-content: stretch;
+  gap: 0.65rem;
+}
+.ficha-prov-actions :deep(.p-button) {
+  width: 100%;
+  justify-content: center;
 }
 </style>

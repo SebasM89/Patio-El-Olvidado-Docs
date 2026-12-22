@@ -324,13 +324,13 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="menu-page">
+  <div class="menu-page eventos-page">
     <EncabezadoPagina titulo="Eventos">
       <template #descripcion>
         <p>Agenda del día. Indicá personas y ambiente: el cupo es la capacidad libre del ambiente, sin pasar el tope de 100.</p>
       </template>
       <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
-      <Button label="Nuevo evento" icon="pi pi-plus" @click="openCreate" />
+      <Button class="btn-nuevo-evento" label="Nuevo evento" icon="pi pi-plus" @click="openCreate" />
     </EncabezadoPagina>
 
     <Message v-if="error && !dialogVisible" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
@@ -391,23 +391,21 @@ onMounted(async () => {
               v-if="data.estado === 'Confirmada'"
               label="Editar"
               size="small"
-              text
+              class="btn-editar"
               @click="openEdit(data)"
             />
             <Button
               v-if="data.estado === 'Confirmada'"
               label="Cancelar"
               size="small"
-              severity="danger"
-              text
+              class="btn-cancelar"
               @click="cambiarEstado(data, 'Cancelada')"
             />
             <Button
               v-if="data.estado === 'Confirmada'"
               label="Finalizar"
               size="small"
-              severity="secondary"
-              text
+              class="btn-finalizar"
               @click="cambiarEstado(data, 'Finalizada')"
             />
           </div>
@@ -476,8 +474,8 @@ onMounted(async () => {
         <label for="finEvento">Hora fin</label>
         <input id="finEvento" v-model="form.horaFin" type="time" class="caja-fecha-input" required />
 
-        <div class="form-actions">
-          <Button type="button" label="Cerrar" severity="secondary" text @click="closeDialog" />
+        <div class="form-actions product-form-actions">
+          <Button type="button" label="Cerrar" severity="secondary" text class="btn-cancelar" @click="closeDialog" />
           <Button type="submit" :label="editingId ? 'Guardar' : 'Confirmar'" />
         </div>
       </form>

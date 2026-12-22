@@ -412,7 +412,13 @@ onUnmounted(() => {
         <i class="pi pi-shopping-cart" />
         <span v-if="carrito.cantidadItems" class="carrito-badge">{{ carrito.cantidadItems }}</span>
       </button>
-      <Button v-if="isAdmin" label="Nuevo producto" icon="pi pi-plus" @click="openCreate" />
+      <Button
+        v-if="isAdmin"
+        class="btn-nuevo-producto"
+        label="Nuevo producto"
+        icon="pi pi-plus"
+        @click="openCreate"
+      />
     </EncabezadoPagina>
 
     <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
@@ -461,7 +467,7 @@ onUnmounted(() => {
       <LeyendaAcciones :items="leyendaAcciones" />
     </section>
 
-    <TablaListado :value="productos" :loading="loading" data-key="id">
+    <TablaListado :value="productos" :loading="loading" data-key="id" :rows="20">
       <Column header="Producto">
         <template #body="{ data }">
           <div class="product-cell">
@@ -575,8 +581,8 @@ onUnmounted(() => {
           <label for="activo">Activo</label>
         </div>
 
-        <div class="form-actions">
-          <Button type="button" label="Cancelar" severity="secondary" text @click="dialogVisible = false" />
+        <div class="form-actions product-form-actions">
+          <Button type="button" label="Cancelar" severity="secondary" text class="btn-cancelar" @click="dialogVisible = false" />
           <Button type="submit" label="Guardar" />
         </div>
       </form>

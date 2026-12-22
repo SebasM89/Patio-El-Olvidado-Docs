@@ -21,7 +21,7 @@ Menú (Cliente: columna Pedir, carrito en sessionStorage `patio.carrito.v1.{usua
 → Listado: columna Pedido (Local con personas → `N persona` / `N personas` + líneas; Local legado → `Sin personas` + líneas; ParaLlevar → solo líneas). Filtro en tiempo real por estado (incluye Cobrado), tipo, Producto, Desde/Hasta con hora opcional (instante civil San Francisco, Córdoba → UTC ISO con Z; Hasta inclusivo al minuto o al día), cliente y acción (staff: Entregar / Cobrar con saldo pendiente / Cancelar); sin botón Filtrar. Botón de orden junto a Limpiar (default recientes). Limpiar filtros restablece Todos (incluye Producto), vacía fechas y horas y vuelve el orden a recientes. Hora sin fecha o Hasta menor que Desde: aviso y tabla vacía, sin GET. Cliente no ve filtros, ni columna #, ni Editar; cancela y crea de nuevo; puede pagar un pedido propio pendiente. Staff: el botón Cobrar se oculta si el pedido no es cobrable. Pedido pagado por el Cliente aparece Cobrado y sin botón Cobrar. En fila Cobrado, Admin ve Pagos.
 → Cocina (Listo saldado ya es Cobrado: no se marca Entregado)
 → Pago: cobro completo → Cobrado (también desde EnPreparacion si cobra el Cliente); parcial staff no cambia el estado. Cliente paga saldo completo.
-→ Caja del día (Admin y Empleado; enlace desde Pedidos): Fecha UTC, totales RN-08, listado de solo lectura de productos vendidos y ventas cobradas (pedidos Cobrado por fecha de cobro; parcial no entra). Sin filtros de producto ni método. Día sin cobrados: «No hay productos cobrados en esta fecha.»
+→ Caja del día (Admin y Empleado; enlace desde Pedidos): Fecha UTC, totales RN-08, listado de solo lectura de productos vendidos y ventas cobradas (pedidos Cobrado por fecha de cobro; parcial no entra). En `/caja` las ventas cobradas muestran hasta 5 ítems; Ver todo abre `/caja/ventas` de a 10. Sin filtros de producto ni método. Día sin cobrados: «No hay productos cobrados en esta fecha.»
 → Anulación Admin: si el saldo vuelve a > 0.01, restaura EnPreparacion, Listo o Entregado y el pedido sale del listado de caja
 
 Flujo Empleados
@@ -79,7 +79,9 @@ Alta de ítem (cantidad inicial obligatoria, stock mínimo no mayor que esa cant
 → Alertas
 → Reposición (entrada: precio de compra obligatorio que pisa el último precio; selector sugiere el habitual activo; no actualiza el habitual)
 → Salida (sin precio de compra; no cambia el precio del ítem)
-→ Consulta: búsqueda en tiempo real, filtro de unidad, filtro de proveedor, nombre del proveedor (habitual o última entrada) y precio de compra
+→ Consulta: búsqueda en tiempo real, filtro de unidad, filtro de proveedor, nombre del proveedor (habitual o última entrada) y precio de compra. Limpiar filtros restablece Buscar, Estado, Unidad y Proveedor
+→ Baja lógica desde la fila (Desactivar con confirmación) o desde Activo en Editar ítem
+→ Reactivación desde la fila (Activar con confirmación) o desde Activo en Editar ítem
 → Consulta Empleado: nombre del proveedor y precio de compra en Inventario
 
 Flujo Promociones
@@ -103,6 +105,7 @@ Admin abre `/reportes` (fechas UTC; default 1.º del mes → hoy)
 → Limpiar filtros vacía fechas y Buscar empleado, pone Producto en Todos, no llama a la API y pide elegir rango
 → Falta fecha o Hasta < Desde: sin GET, datos vacíos y aviso
 → Ventas: totales por método, tabla diaria y ranking de productos de pedidos Cobrado por fecha de cobro; Select Producto (Todos, catálogo, filtro) recorta el ranking por productoId en el cliente
+→ Caja: tabla de días de a 15 filas por página; Nómina: tabla de liquidaciones de a 15 filas por página
 → PDF/CSV del rango completo; deshabilitados si no hay reporte o el rango es inválido
 
 Flujo Proveedores

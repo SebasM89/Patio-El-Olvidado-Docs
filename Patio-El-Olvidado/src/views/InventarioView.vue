@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { inventarioService } from '../services/inventarioService'
 import { proveedorService } from '../services/proveedorService'
@@ -39,6 +39,7 @@ const leyendaAcciones = computed(() => {
     { icon: 'pi pi-pencil', label: 'Editar' },
     { icon: 'pi pi-arrow-right-arrow-left', label: 'Registrar movimiento' },
     { icon: 'pi pi-trash', label: 'Desactivar' },
+    { icon: 'pi pi-check', label: 'Activar' },
   ]
 })
 
@@ -118,7 +119,21 @@ const historialItem = ref<StockItem | null>(null)
 const historial = ref<MovimientoStock[]>([])
 const historialLoading = ref(false)
 
+const confirmVisible = ref(false)
+const pendingEstado = ref<{ item: StockItem; activo: boolean } | null>(null)
+
 const dialogTitle = computed(() => (editingId.value ? 'Editar ítem' : 'Nuevo ítem'))
+const confirmTitle = computed(() =>
+  pendingEstado.value?.activo ? 'Activar ítem' : 'Desactivar ítem',
+)
+const confirmMessage = computed(() => {
+  if (!pendingEstado.value) return ''
+  const nombre = pendingEstado.value.item.nombre
+  return pendingEstado.value.activo
+    ? `¿Estás seguro de activar "${nombre}"?`
+    : `¿Estás seguro de desactivar "${nombre}"?`
+})
+const confirmActionLabel = computed(() => (pendingEstado.value?.activo ? 'Activar' : 'Desactivar'))
 
 const opcionesProveedorForm = computed(() => {
   const activos = catalogoProveedores.value.filter((p) => p.activo)
@@ -172,6 +187,7 @@ function apiMessage(e: unknown, fallback: string) {
 
 let loadSeq = 0
 let searchTimer: ReturnType<typeof setTimeout> | null = null
+let skipFilterWatch = false
 
 async function load() {
   const seq = ++loadSeq
@@ -313,8 +329,23 @@ async function save() {
   }
 }
 
-async function desactivar(item: StockItem) {
-  if (!isAdmin.value || !item.activo) return
+function pedirCambioEstado(item: StockItem, activo: boolean) {
+  if (!isAdmin.value) return
+  if (item.activo === activo) return
+  pendingEstado.value = { item, activo }
+  confirmVisible.value = true
+}
+
+function cancelarCambioEstado() {
+  confirmVisible.value = false
+  pendingEstado.value = null
+}
+
+async function confirmarCambioEstado() {
+  if (!isAdmin.value || !pendingEstado.value) return
+  const { item, activo } = pendingEstado.value
+  confirmVisible.value = false
+  pendingEstado.value = null
   error.value = null
   success.value = null
   try {
@@ -322,13 +353,13 @@ async function desactivar(item: StockItem) {
       nombre: item.nombre,
       descripcion: item.descripcion ?? null,
       stockMinimo: item.stockMinimo,
-      activo: false,
+      activo,
       proveedorId: item.proveedorId ?? null,
     })
-    success.value = `"${item.nombre}" quedó inactivo.`
+    success.value = activo ? `"${item.nombre}" quedó activo.` : `"${item.nombre}" quedó inactivo.`
     await load()
   } catch (e: unknown) {
-    error.value = apiMessage(e, 'No se pudo desactivar el ítem.')
+    error.value = apiMessage(e, activo ? 'No se pudo activar el ítem.' : 'No se pudo desactivar el ítem.')
   }
 }
 
@@ -412,9 +443,25 @@ async function openHistorial(item: StockItem) {
   }
 }
 
+async function limpiarFiltros() {
+  skipFilterWatch = true
+  if (searchTimer) {
+    clearTimeout(searchTimer)
+    searchTimer = null
+  }
+  filters.q = ''
+  filters.activo = 'todos'
+  filters.unidad = 'todas'
+  filters.proveedorId = 'todos'
+  await nextTick()
+  skipFilterWatch = false
+  await load()
+}
+
 watch(
   () => filters.q,
   () => {
+    if (skipFilterWatch) return
     scheduleSearch()
   },
 )
@@ -422,6 +469,7 @@ watch(
 watch(
   () => [filters.activo, filters.unidad, filters.proveedorId] as const,
   () => {
+    if (skipFilterWatch) return
     void load()
   },
 )
@@ -454,10 +502,6 @@ onUnmounted(() => {
       <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
       <Button v-if="isAdmin" label="Nuevo ítem" icon="pi pi-plus" @click="openCreate" />
     </EncabezadoPagina>
-
-    <p class="hint">
-      Cantidad actual es lo que hay ahora en stock. En Movimientos, Cantidad adquirida es lo que entró en ese registro. Stock mínimo es el umbral de alerta: si el ítem está activo y la cantidad actual es menor o igual al mínimo, queda en alerta. La cantidad actual solo cambia al registrar un movimiento. El precio de compra es el último precio unitario en la unidad del ítem. El precio de venta se carga en Menú.
-    </p>
 
     <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
     <Message v-if="success" severity="success" :closable="true" @close="success = null">{{
@@ -505,6 +549,16 @@ onUnmounted(() => {
           option-label="label"
           option-value="value"
           class="w-full"
+        />
+      </div>
+      <div class="filter-actions">
+        <Button
+          label="Limpiar filtros"
+          icon="pi pi-filter-slash"
+          severity="secondary"
+          outlined
+          :disabled="loading"
+          @click="limpiarFiltros"
         />
       </div>
       <LeyendaAcciones :items="leyendaAcciones" />
@@ -557,14 +611,22 @@ onUnmounted(() => {
               @click="openMovimiento(data)"
             />
             <Button
-              v-if="isAdmin"
+              v-if="isAdmin && data.activo"
               icon="pi pi-trash"
               text
               rounded
               severity="danger"
               aria-label="Desactivar"
-              :disabled="!data.activo"
-              @click="desactivar(data)"
+              @click="pedirCambioEstado(data, false)"
+            />
+            <Button
+              v-else-if="isAdmin"
+              icon="pi pi-check"
+              text
+              rounded
+              severity="success"
+              aria-label="Activar"
+              @click="pedirCambioEstado(data, true)"
             />
           </div>
         </template>
@@ -659,7 +721,7 @@ onUnmounted(() => {
         </div>
 
         <div class="form-actions">
-          <Button type="button" label="Cancelar" severity="secondary" text @click="dialogVisible = false" />
+          <Button type="button" label="Cancelar" severity="secondary" class="inventario-cancelar btn-cancelar" @click="dialogVisible = false" />
           <Button type="submit" label="Guardar" />
         </div>
       </form>
@@ -721,7 +783,7 @@ onUnmounted(() => {
         <InputText id="motivo" v-model="movForm.motivo" class="w-full" />
 
         <div class="form-actions">
-          <Button type="button" label="Cancelar" severity="secondary" text @click="movVisible = false" />
+          <Button type="button" label="Cancelar" severity="secondary" class="inventario-cancelar btn-cancelar" @click="movVisible = false" />
           <Button type="submit" label="Registrar" :disabled="movForm.cantidad == null" />
         </div>
       </form>
@@ -756,6 +818,26 @@ onUnmounted(() => {
         </Column>
         <template #empty>Sin movimientos.</template>
       </TablaListado>
+    </Dialog>
+
+    <Dialog
+      v-model:visible="confirmVisible"
+      :header="confirmTitle"
+      modal
+      :closable="true"
+      :style="{ width: 'min(420px, 95vw)' }"
+      @hide="cancelarCambioEstado"
+    >
+      <p class="confirm-copy">{{ confirmMessage }}</p>
+      <div class="form-actions">
+        <Button type="button" label="Cancelar" severity="secondary" class="inventario-cancelar btn-cancelar" @click="cancelarCambioEstado" />
+        <Button
+          type="button"
+          :label="confirmActionLabel"
+          :severity="pendingEstado?.activo ? 'success' : 'danger'"
+          @click="confirmarCambioEstado"
+        />
+      </div>
     </Dialog>
   </div>
 </template>

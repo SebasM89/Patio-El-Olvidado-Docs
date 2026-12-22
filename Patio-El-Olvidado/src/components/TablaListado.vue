@@ -8,15 +8,17 @@ const props = withDefaults(
     loading?: boolean
     dataKey?: string
     tableClass?: string
+    rows?: number
   }>(),
   {
     loading: false,
     tableClass: 'menu-table',
+    rows: 20,
   },
 )
 
 const first = ref(0)
-const paginar = computed(() => props.value.length > 20)
+const paginar = computed(() => props.value.length > props.rows)
 
 watch(
   () => props.value,
@@ -38,7 +40,7 @@ function onPage(event: { first: number }) {
     striped-rows
     :class="tableClass"
     :paginator="paginar"
-    :rows="20"
+    :rows="rows"
     :first="first"
     paginator-template="PrevPageLink PageLinks NextPageLink"
     @page="onPage"

@@ -170,7 +170,7 @@ onUnmounted(() => {
         <label for="emailCliente">Email</label>
         <InputText id="emailCliente" v-model="form.email" class="w-full" maxlength="150" />
         <div class="form-actions">
-          <Button type="button" label="Cancelar" severity="secondary" text @click="dialogVisible = false" />
+          <Button type="button" label="Cancelar" severity="secondary" text class="btn-cancelar" @click="dialogVisible = false" />
           <Button type="submit" label="Registrar" :loading="guardando" />
         </div>
       </form>

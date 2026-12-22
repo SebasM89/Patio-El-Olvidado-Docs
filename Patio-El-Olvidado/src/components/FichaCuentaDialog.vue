@@ -201,7 +201,7 @@ watch(
         success
       }}</Message>
 
-      <form v-if="usuario" id="fichaCuentaForm" class="product-form" @submit.prevent="saveCuenta">
+      <form v-if="usuario" id="fichaCuentaForm" class="product-form ficha-bloque ficha-bloque-cuenta" @submit.prevent="saveCuenta">
         <h3>Datos de cuenta</h3>
 
         <label for="fichaCuentaNombre">Nombre</label>
@@ -301,7 +301,7 @@ watch(
         @changed="emit('ficha-changed')"
       />
 
-      <div class="form-actions ficha-cuenta-actions">
+      <div class="form-actions ficha-cuenta-actions" :class="{ 'con-resumen': mostrarResumen }">
         <Button
           v-if="mostrarResumen"
           type="button"
@@ -317,7 +317,7 @@ watch(
           :loading="saving"
           :disabled="form.rolId == null"
         />
-        <Button type="button" label="Cancelar" severity="secondary" @click="cancelar" />
+        <Button type="button" label="Cancelar" severity="secondary" class="btn-cancelar" @click="cancelar" />
       </div>
     </div>
   </Dialog>
@@ -344,5 +344,26 @@ watch(
 }
 .hint {
   margin: 0;
+}
+.ficha-cuenta-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  justify-content: stretch;
+  gap: 0.65rem;
+}
+.ficha-cuenta-actions.con-resumen {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.ficha-cuenta-actions :deep(.p-button) {
+  width: 100%;
+  justify-content: center;
+}
+@media (max-width: 520px) {
+  .ficha-cuenta-actions.con-resumen {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ficha-cuenta-actions.con-resumen :deep(.p-button:first-child) {
+    grid-column: 1 / -1;
+  }
 }
 </style>

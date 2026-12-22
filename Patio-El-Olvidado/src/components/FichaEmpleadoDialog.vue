@@ -82,6 +82,14 @@ const periodoAviso = computed(() => {
   return null
 })
 const periodoValido = computed(() => periodoAviso.value == null)
+const fichajesFicha = computed(() => fichajes.value.slice(0, 15))
+const fichajesTodosHref = computed(() =>
+  ficha.value ? `/usuarios/empleados/${ficha.value.id}/fichajes` : '',
+)
+const liquidacionesFicha = computed(() => liquidaciones.value.slice(0, 3))
+const liquidacionesTodosHref = computed(() =>
+  ficha.value ? `/usuarios/empleados/${ficha.value.id}/liquidaciones` : '',
+)
 
 const title = computed(() => {
   if (props.usuario) return `Ficha — ${props.usuario.nombre}`
@@ -190,7 +198,7 @@ async function refreshPreview() {
   } catch (e: unknown) {
     if (seq !== previewSeq) return
     preview.value = null
-    error.value = apiError(e, 'No se pudo calcular el preview.')
+    error.value = apiError(e, 'No se pudo calcular la liquidación.')
   }
 }
 
@@ -405,7 +413,8 @@ onUnmounted(() => {
           <Tag :value="usuario.estado" :severity="estadoSeverity(usuario.estado)" />
         </p>
       </section>
-      <h3 v-if="embedded">Personal</h3>
+      <section class="ficha-bloque ficha-bloque-personal">
+      <h3>Personal</h3>
 
       <form class="product-form" @submit.prevent="save">
         <template v-if="mostrarNombre">
@@ -441,7 +450,7 @@ onUnmounted(() => {
           class="w-full"
           :min="0.01"
         />
-        <p class="hint hint-inline">Esta tarifa se usa al liquidar: horas × tarifa. El preview usa la tarifa guardada.</p>
+        <p class="hint hint-inline">Esta tarifa se usa al liquidar: horas × tarifa. El cálculo usa la tarifa guardada.</p>
 
         <div class="check-row">
           <Checkbox id="fichaActivo" v-model="form.activo" binary />
@@ -449,29 +458,29 @@ onUnmounted(() => {
         </div>
         <p class="hint">Desmarcá Activo para dar de baja la ficha. Marcálo para reactivarla.</p>
 
-        <div class="form-actions">
+        <div class="form-actions ficha-emp-actions">
           <Button type="submit" label="Guardar ficha" :loading="saving" />
         </div>
       </form>
+      </section>
 
-      <div class="detalle-actions">
-        <Button
-          label="Entrada asistida"
-          icon="pi pi-sign-in"
-          :loading="acting || loading"
-          @click="fichar('entrada')"
-        />
-        <Button
-          label="Salida asistida"
-          icon="pi pi-sign-out"
-          severity="secondary"
-          :loading="acting || loading"
-          @click="fichar('salida')"
-        />
-      </div>
-
-      <section class="carga-box">
+      <section class="ficha-bloque ficha-bloque-carga carga-box">
         <h3>Carga manual de horas</h3>
+        <div class="detalle-actions">
+          <Button
+            label="Entrada asistida"
+            icon="pi pi-sign-in"
+            :loading="acting || loading"
+            @click="fichar('entrada')"
+          />
+          <Button
+            label="Salida asistida"
+            icon="pi pi-sign-out"
+            severity="secondary"
+            :loading="acting || loading"
+            @click="fichar('salida')"
+          />
+        </div>
         <form class="ficha-inline-filters carga-filters" @submit.prevent="guardarCargaHoras">
           <div class="filter-field">
             <label for="fichaCargaFecha">Fecha</label>
@@ -497,9 +506,9 @@ onUnmounted(() => {
         <p class="hint hint-inline">Mayor a 0 y hasta 24. Si hay un fichaje abierto, cerrá la salida antes.</p>
       </section>
 
-      <section class="liq-box">
-        <h3>Liquidación (preview)</h3>
-        <div class="ficha-inline-filters">
+      <section class="ficha-bloque ficha-bloque-liq liq-box">
+        <h3>Liquidación</h3>
+        <div class="ficha-inline-filters liq-filters">
           <div class="filter-field">
             <label for="fichaDesde">Desde</label>
             <InputText id="fichaDesde" v-model="periodo.desde" type="date" class="w-full" />
@@ -513,16 +522,36 @@ onUnmounted(() => {
           </div>
         </div>
         <p v-if="periodoAviso" class="hint hint-inline">{{ periodoAviso }}</p>
-        <p>
-          Horas: <strong>{{ preview ? hours(preview.horas) : '—' }}</strong> · Tarifa:
-          <strong>{{ preview ? money(preview.tarifaHora) : '—' }}</strong> · Monto:
-          <strong>{{ preview ? money(preview.monto) : '—' }}</strong>
-        </p>
+        <div class="liq-totales">
+          <article>
+            <span>Horas</span>
+            <strong>{{ preview ? hours(preview.horas) : '—' }}</strong>
+          </article>
+          <article>
+            <span>Tarifa</span>
+            <strong>{{ preview ? money(preview.tarifaHora) : '—' }}</strong>
+          </article>
+          <article>
+            <span>Monto</span>
+            <strong>{{ preview ? money(preview.monto) : '—' }}</strong>
+          </article>
+        </div>
       </section>
 
-      <h3>Fichajes</h3>
-      <TablaListado :value="fichajes" :loading="loading" data-key="id" table-class="">
-        <Column field="id" header="#" style="width: 4rem" />
+      <section class="ficha-bloque ficha-bloque-fichajes">
+      <div class="fichajes-header">
+        <h3>Fichajes</h3>
+        <a
+          v-if="fichajesTodosHref"
+          :href="fichajesTodosHref"
+          target="_blank"
+          rel="noopener"
+          class="back-link"
+        >
+          Ver todos
+        </a>
+      </div>
+      <TablaListado :value="fichajesFicha" :loading="loading" data-key="id" table-class="" :rows="15">
         <Column header="Entrada">
           <template #body="{ data }">
             {{ esManual(data) ? 'Carga manual' : formatFechaHoraLocal(data.entradaUtc) }}
@@ -543,10 +572,22 @@ onUnmounted(() => {
         </Column>
         <template #empty>Sin fichajes.</template>
       </TablaListado>
+      </section>
 
-      <h3>Liquidaciones</h3>
-      <TablaListado :value="liquidaciones" :loading="loading" data-key="id" table-class="">
-        <Column field="id" header="#" style="width: 4rem" />
+      <section class="ficha-bloque ficha-bloque-liquidaciones">
+      <div class="fichajes-header">
+        <h3>Liquidaciones</h3>
+        <a
+          v-if="liquidacionesTodosHref"
+          :href="liquidacionesTodosHref"
+          target="_blank"
+          rel="noopener"
+          class="back-link"
+        >
+          Ver todos
+        </a>
+      </div>
+      <TablaListado :value="liquidacionesFicha" :loading="loading" data-key="id" table-class="">
         <Column header="Período">
           <template #body="{ data }">{{ data.periodoDesde }} → {{ data.periodoHasta }}</template>
         </Column>
@@ -561,9 +602,10 @@ onUnmounted(() => {
         </Column>
         <template #empty>Sin liquidaciones.</template>
       </TablaListado>
+      </section>
 
-      <div v-if="!embedded" class="form-actions">
-        <Button type="button" label="Cancelar" severity="secondary" @click="cancelar" />
+      <div v-if="!embedded" class="form-actions ficha-emp-actions">
+        <Button type="button" label="Cancelar" severity="secondary" class="btn-cancelar" @click="cancelar" />
       </div>
     </div>
   </component>
@@ -577,15 +619,54 @@ onUnmounted(() => {
   gap: 0.85rem;
 }
 .ficha-personal-embebida {
-  padding-top: 0.35rem;
-  border-top: 1px solid var(--p-content-border-color, #ddd);
+  padding-top: 0.15rem;
+}
+.ficha-bloque {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 0.95rem 1rem 1.05rem;
+  border: 1px solid #d8c0a0;
+  border-radius: 12px;
+  background: #fff8ef;
+}
+.ficha-bloque-personal {
+  border-left: 7px solid #65704b;
+  background: #f4efe4;
+}
+.ficha-bloque-carga {
+  border-left: 7px solid #c6a16a;
+  background: #fff8ef;
+}
+.ficha-bloque-liq {
+  border-left: 7px solid #27382d;
+  background: #f7efe3;
+}
+.ficha-bloque-fichajes {
+  border-left: 7px solid #a99b72;
+  background: #fff8ef;
+}
+.fichajes-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.fichajes-header .back-link {
+  min-height: 2.25rem;
+}
+.ficha-bloque-liquidaciones {
+  margin-top: 0.55rem;
+  border-left: 7px solid #27382d;
+  border-top: 3px solid #27382d;
+  background: #f5efe2;
 }
 .ficha-cuenta h3,
 .carga-box h3,
 .liq-box h3,
 h3 {
-  margin: 0.35rem 0 0.5rem;
-  font-size: 1rem;
+  margin: 0;
+  font-size: 1.05rem;
 }
 .ficha-cuenta-datos {
   display: flex;
@@ -595,17 +676,40 @@ h3 {
   margin: 0;
 }
 .detalle-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+}
+.detalle-actions :deep(.p-button) {
+  width: 100%;
+  justify-content: center;
 }
 .liq-box,
 .carga-box {
-  padding: 0.75rem 0;
-  border-top: 1px solid var(--p-content-border-color, #ddd);
+  padding: 0.95rem 1rem 1.05rem;
 }
-.carga-filters {
-  margin: 0 0 0.5rem;
+.ficha-inline-filters.carga-filters,
+.ficha-inline-filters.liq-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.65rem;
+  margin: 0;
+}
+.ficha-inline-filters.carga-filters .filter-field,
+.ficha-inline-filters.liq-filters .filter-field {
+  flex: none;
+  min-width: 0;
+}
+.ficha-inline-filters.carga-filters .filter-actions,
+.ficha-inline-filters.liq-filters .filter-actions {
+  display: flex;
+  align-items: flex-end;
+}
+.ficha-inline-filters.carga-filters .filter-actions :deep(.p-button),
+.ficha-inline-filters.liq-filters .filter-actions :deep(.p-button) {
+  min-height: 2.5rem;
+  white-space: nowrap;
 }
 .ficha-inline-filters {
   display: flex;
@@ -614,7 +718,51 @@ h3 {
   gap: 0.75rem;
   margin: 0 0 0.75rem;
 }
+.liq-totales {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+.liq-totales article {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid #d8c0a0;
+  border-radius: 10px;
+  background: #fff8ef;
+}
+.liq-totales span {
+  color: #3a261b;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.liq-totales strong {
+  color: #27382d;
+  font-size: 1.35rem;
+  line-height: 1.2;
+}
 .hint-inline {
   margin: 0;
+}
+.ficha-emp-actions {
+  display: grid;
+  grid-template-columns: 1fr;
+  justify-content: stretch;
+  gap: 0.65rem;
+}
+.ficha-emp-actions :deep(.p-button) {
+  width: 100%;
+  justify-content: center;
+}
+@media (max-width: 700px) {
+  .detalle-actions,
+  .ficha-inline-filters.carga-filters,
+  .ficha-inline-filters.liq-filters,
+  .liq-totales {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

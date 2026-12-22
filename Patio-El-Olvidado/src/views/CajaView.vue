@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { cajaService } from '../services/cajaService'
 import type { CajaDiaDetalle, CajaVentaCobrada } from '../types/pago'
 import { formatFechaHora } from '../utils/fechaHora'
@@ -8,7 +9,6 @@ import Message from 'primevue/message'
 import Column from 'primevue/column'
 import EncabezadoPagina from '../components/EncabezadoPagina.vue'
 import TablaListado from '../components/TablaListado.vue'
-import PaginacionSimple from '../components/PaginacionSimple.vue'
 
 function todayUtcIso(): string {
   const now = new Date()
@@ -18,16 +18,23 @@ function todayUtcIso(): string {
   return `${y}-${m}-${d}`
 }
 
+function fechaValida(value: unknown): string | null {
+  const raw = Array.isArray(value) ? value[0] : value
+  if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null
+  return raw
+}
+
+const route = useRoute()
 const loading = ref(false)
 const exporting = ref(false)
 const error = ref<string | null>(null)
 const caja = ref<CajaDiaDetalle | null>(null)
-const fecha = ref(todayUtcIso())
+const fecha = ref(fechaValida(route.query.fecha) ?? todayUtcIso())
 
 const productos = computed(() => caja.value?.productos ?? [])
 const ventas = computed(() => caja.value?.ventas ?? [])
-const ventasFirst = ref(0)
-const ventasPagina = computed(() => ventas.value.slice(ventasFirst.value, ventasFirst.value + 20))
+const ventasPreview = computed(() => ventas.value.slice(0, 5))
+const ventasTodoHref = computed(() => `/caja/ventas?fecha=${encodeURIComponent(fecha.value)}`)
 const sinCobrados = computed(() => productos.value.length === 0 && ventas.value.length === 0)
 
 function money(n: number) {
@@ -52,7 +59,6 @@ async function load() {
   try {
     const { data } = await cajaService.byFecha(fecha.value)
     caja.value = data
-    ventasFirst.value = 0
   } catch (e: unknown) {
     error.value =
       (e as { response?: { data?: { message?: string } } })?.response?.data?.message ??
@@ -126,10 +132,7 @@ onMounted(load)
       </div>
     </div>
 
-    <section v-if="caja" class="caja-resumen">
-      <p class="caja-fecha">
-        Fecha (UTC): <strong>{{ caja.fecha }}</strong>
-      </p>
+    <section v-if="caja" class="caja-resumen caja-dia">
       <dl class="caja-totales">
         <div>
           <dt>Efectivo</dt>
@@ -148,18 +151,11 @@ onMounted(load)
           <dd>{{ money(caja.total) }}</dd>
         </div>
       </dl>
-      <p class="reportes-nota caja-nota-rn">
-        Los totales siguen RN-08 e incluyen cobros parciales. El listado solo muestra pedidos Cobrado.
-      </p>
 
       <p v-if="sinCobrados" class="caja-vacio">No hay productos cobrados en esta fecha.</p>
 
       <template v-else>
-        <h2 class="reportes-subtitle">Productos vendidos</h2>
-        <p class="reportes-nota">
-          Pedidos Cobrado cuya fecha de cobro (máximo FechaPago Completado) cae en esta fecha UTC.
-          El importe de líneas puede no coincidir con el total cobrado: el descuento RN-05 no se prorratea.
-        </p>
+        <h2 class="reportes-subtitle caja-seccion-titulo">Productos vendidos</h2>
         <TablaListado :value="productos" :loading="loading" data-key="productoId">
           <Column field="nombre" header="Producto" />
           <Column field="cantidadVendida" header="Cantidad" />
@@ -169,11 +165,8 @@ onMounted(load)
           <template #empty>No hay productos cobrados en esta fecha.</template>
         </TablaListado>
 
-        <h2 class="reportes-subtitle">Ventas cobradas del día</h2>
-        <p class="reportes-nota">
-          Cada pedido Cobrado con líneas y pagos Completado. Un cobro parcial no entra.
-        </p>
-        <article v-for="v in ventasPagina" :key="v.pedidoId" class="caja-venta">
+        <h2 class="reportes-subtitle caja-seccion-titulo">Ventas cobradas del día</h2>
+        <article v-for="v in ventasPreview" :key="v.pedidoId" class="caja-venta">
           <header class="caja-venta-header">
             <strong>Pedido #{{ v.pedidoId }}</strong>
             <span>{{ etiquetaPedido(v) }}</span>
@@ -193,7 +186,15 @@ onMounted(load)
             </li>
           </ul>
         </article>
-        <PaginacionSimple :total="ventas.length" v-model:first="ventasFirst" />
+        <a
+          v-if="ventas.length"
+          :href="ventasTodoHref"
+          target="_blank"
+          rel="noopener"
+          class="back-link caja-ver-todo"
+        >
+          Ver todo
+        </a>
       </template>
     </section>
   </div>

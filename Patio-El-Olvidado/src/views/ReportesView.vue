@@ -152,14 +152,6 @@ const rankingVacioMensaje = computed(() =>
     : 'Este producto no tiene ventas cobradas en el rango.',
 )
 
-const productosCantidadVisible = computed(() =>
-  productosVisibles.value.reduce((acc, p) => acc + p.cantidadVendida, 0),
-)
-
-const productosImporteVisible = computed(() =>
-  productosVisibles.value.reduce((acc, p) => acc + p.importeLineas, 0),
-)
-
 function syncDiaDesdeRango() {
   if (desde.value && hasta.value && desde.value === hasta.value) {
     dia.value = desde.value
@@ -334,6 +326,8 @@ onMounted(() => {
       <button
         type="button"
         class="reportes-tab"
+        role="tab"
+        :aria-selected="tab === 'ventas'"
         :class="{ active: tab === 'ventas' }"
         @click="tab = 'ventas'"
       >
@@ -342,6 +336,8 @@ onMounted(() => {
       <button
         type="button"
         class="reportes-tab"
+        role="tab"
+        :aria-selected="tab === 'caja'"
         :class="{ active: tab === 'caja' }"
         @click="tab = 'caja'"
       >
@@ -350,6 +346,8 @@ onMounted(() => {
       <button
         type="button"
         class="reportes-tab"
+        role="tab"
+        :aria-selected="tab === 'nomina'"
         :class="{ active: tab === 'nomina' }"
         @click="tab = 'nomina'"
       >
@@ -440,7 +438,7 @@ onMounted(() => {
       PDF y CSV exportan el rango completo, no el filtro de producto.
     </Message>
 
-    <section v-if="tab === 'ventas' && ventas" class="caja-resumen">
+    <section v-if="tab === 'ventas' && ventas" class="caja-resumen reportes-resumen">
       <p class="caja-fecha">
         Rango: <strong>{{ ventas.desde }}</strong> → <strong>{{ ventas.hasta }}</strong>
         · Pagos: {{ ventas.cantidadPagos }} · Pedidos: {{ ventas.cantidadPedidos }}
@@ -482,11 +480,6 @@ onMounted(() => {
       </TablaListado>
 
       <h2 class="reportes-subtitle">Ranking por producto</h2>
-      <p class="reportes-nota">
-        Pedidos Cobrado cuya fecha de cobro (máximo FechaPago Completado) cae en el rango UTC.
-        El importe de líneas puede no coincidir con el total cobrado: el descuento RN-05 no se prorratea.
-        Cantidad visible: {{ productosCantidadVisible }} · Importe visible: {{ money(productosImporteVisible) }}
-      </p>
       <TablaListado :value="productosVisibles" :loading="loading" data-key="productoId">
         <Column field="ranking" header="#" />
         <Column field="nombre" header="Producto" />
@@ -498,7 +491,7 @@ onMounted(() => {
       </TablaListado>
     </section>
 
-    <section v-if="tab === 'caja' && caja" class="caja-resumen">
+    <section v-if="tab === 'caja' && caja" class="caja-resumen reportes-resumen">
       <p class="caja-fecha">
         Rango: <strong>{{ caja.desde }}</strong> → <strong>{{ caja.hasta }}</strong>
       </p>
@@ -520,7 +513,7 @@ onMounted(() => {
           <dd>{{ money(caja.total) }}</dd>
         </div>
       </dl>
-      <TablaListado :value="caja.dias" :loading="loading" data-key="fecha">
+      <TablaListado :value="caja.dias" :loading="loading" data-key="fecha" :rows="15">
         <Column field="fecha" header="Fecha" />
         <Column header="Efectivo">
           <template #body="{ data }">{{ money(data.totalEfectivo) }}</template>
@@ -538,12 +531,21 @@ onMounted(() => {
       </TablaListado>
     </section>
 
-    <section v-if="tab === 'nomina' && nomina" class="caja-resumen">
+    <section v-if="tab === 'nomina' && nomina" class="caja-resumen reportes-resumen">
       <p class="caja-fecha">
         Rango: <strong>{{ nomina.desde }}</strong> → <strong>{{ nomina.hasta }}</strong>
-        · Horas: {{ nominaHorasVisibles.toFixed(2) }} · Monto: {{ money(nominaMontoVisible) }}
       </p>
-      <TablaListado :value="nominaLineasVisibles" :loading="loading" data-key="id">
+      <dl class="caja-totales">
+        <div>
+          <dt>Horas</dt>
+          <dd>{{ nominaHorasVisibles.toFixed(2) }}</dd>
+        </div>
+        <div class="caja-total">
+          <dt>Monto</dt>
+          <dd>{{ money(nominaMontoVisible) }}</dd>
+        </div>
+      </dl>
+      <TablaListado :value="nominaLineasVisibles" :loading="loading" data-key="id" :rows="15">
         <Column field="empleadoNombre" header="Empleado" />
         <Column header="Periodo">
           <template #body="{ data }">{{ data.periodoDesde }} → {{ data.periodoHasta }}</template>

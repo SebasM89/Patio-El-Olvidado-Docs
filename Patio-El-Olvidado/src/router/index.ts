@@ -87,6 +87,15 @@ const router = createRouter({
       },
     },
     {
+      path: '/caja/ventas',
+      name: 'caja-ventas',
+      component: () => import('../views/CajaVentasView.vue'),
+      meta: {
+        requiresAuth: true,
+        roles: ['Admin', 'Empleado'],
+      },
+    },
+    {
       path: '/clientes',
       name: 'clientes',
       component: () => import('../views/ClientesView.vue'),
@@ -115,6 +124,24 @@ const router = createRouter({
       path: '/usuarios',
       name: 'usuarios',
       component: () => import('../views/UsuariosView.vue'),
+      meta: {
+        requiresAuth: true,
+        roles: ['Admin'],
+      },
+    },
+    {
+      path: '/usuarios/empleados/:id/fichajes',
+      name: 'fichajes-empleado',
+      component: () => import('../views/FichajesEmpleadoView.vue'),
+      meta: {
+        requiresAuth: true,
+        roles: ['Admin'],
+      },
+    },
+    {
+      path: '/usuarios/empleados/:id/liquidaciones',
+      name: 'liquidaciones-empleado',
+      component: () => import('../views/LiquidacionesEmpleadoView.vue'),
       meta: {
         requiresAuth: true,
         roles: ['Admin'],

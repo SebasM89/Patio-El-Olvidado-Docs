@@ -874,6 +874,144 @@ body[data-modulo] .menu-header p {
   color: #f5efe2;
 }
 
+.menu-header .header-actions .back-link:hover,
+.menu-header .header-actions .back-link:focus-visible {
+  background: #e0b14a;
+  border-color: #1c2820;
+  color: #1c2820;
+}
+
+.pedidos-page .header-actions .p-button.btn-nuevo-pedido,
+body[data-modulo] .pedidos-page .header-actions .p-button.btn-nuevo-pedido,
+body[data-modulo] .pedidos-page .header-actions .p-button.btn-nuevo-pedido:not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-secondary) {
+  background: #e0b14a;
+  border-color: #f5efe2;
+  color: #1c2820;
+  box-shadow: 0 4px 12px rgba(28, 40, 32, 0.28);
+}
+
+.pedidos-page .header-actions .p-button.btn-nuevo-pedido .p-button-label,
+.pedidos-page .header-actions .p-button.btn-nuevo-pedido .p-button-icon,
+body[data-modulo] .pedidos-page .header-actions .p-button.btn-nuevo-pedido .p-button-label,
+body[data-modulo] .pedidos-page .header-actions .p-button.btn-nuevo-pedido .p-button-icon {
+  color: #1c2820;
+}
+
+.pedidos-page .header-actions .p-button.btn-nuevo-pedido:not(:disabled):hover,
+.pedidos-page .header-actions .p-button.btn-nuevo-pedido:not(:disabled):focus,
+.pedidos-page .header-actions .p-button.btn-nuevo-pedido:not(:disabled):active,
+body[data-modulo] .pedidos-page .header-actions .p-button.btn-nuevo-pedido:not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-secondary):hover,
+body[data-modulo] .pedidos-page .header-actions .p-button.btn-nuevo-pedido:not(:disabled):hover,
+body[data-modulo] .pedidos-page .header-actions .p-button.btn-nuevo-pedido:not(:disabled):focus,
+body[data-modulo] .pedidos-page .header-actions .p-button.btn-nuevo-pedido:not(:disabled):active {
+  background: #f5efe2;
+  border-color: #f5efe2;
+  color: #1c2820;
+}
+
+.pedidos-page .header-actions .p-button.btn-nuevo-pedido:not(:disabled):hover .p-button-label,
+.pedidos-page .header-actions .p-button.btn-nuevo-pedido:not(:disabled):hover .p-button-icon,
+.pedidos-page .header-actions .p-button.btn-nuevo-pedido:not(:disabled):focus .p-button-label,
+.pedidos-page .header-actions .p-button.btn-nuevo-pedido:not(:disabled):focus .p-button-icon,
+.pedidos-page .header-actions .p-button.btn-nuevo-pedido:not(:disabled):active .p-button-label,
+.pedidos-page .header-actions .p-button.btn-nuevo-pedido:not(:disabled):active .p-button-icon {
+  color: #1c2820;
+}
+
+.menu-page .header-actions .p-button.btn-nuevo-producto,
+body[data-modulo] .menu-page .header-actions .p-button.btn-nuevo-producto,
+body[data-modulo] .menu-page .header-actions .p-button.btn-nuevo-producto:not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-secondary) {
+  background: #e0b14a;
+  border-color: #f5efe2;
+  color: #1c2820;
+  box-shadow: 0 4px 12px rgba(28, 40, 32, 0.28);
+}
+
+.menu-page .header-actions .p-button.btn-nuevo-producto .p-button-label,
+.menu-page .header-actions .p-button.btn-nuevo-producto .p-button-icon,
+body[data-modulo] .menu-page .header-actions .p-button.btn-nuevo-producto .p-button-label,
+body[data-modulo] .menu-page .header-actions .p-button.btn-nuevo-producto .p-button-icon {
+  color: #1c2820;
+}
+
+.menu-page .header-actions .p-button.btn-nuevo-producto:not(:disabled):hover,
+.menu-page .header-actions .p-button.btn-nuevo-producto:not(:disabled):focus,
+.menu-page .header-actions .p-button.btn-nuevo-producto:not(:disabled):active,
+body[data-modulo] .menu-page .header-actions .p-button.btn-nuevo-producto:not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-secondary):hover,
+body[data-modulo] .menu-page .header-actions .p-button.btn-nuevo-producto:not(:disabled):hover,
+body[data-modulo] .menu-page .header-actions .p-button.btn-nuevo-producto:not(:disabled):focus,
+body[data-modulo] .menu-page .header-actions .p-button.btn-nuevo-producto:not(:disabled):active {
+  background: #f5efe2;
+  border-color: #f5efe2;
+  color: #1c2820;
+}
+
+.menu-page .header-actions .p-button.btn-nuevo-producto:not(:disabled):hover .p-button-label,
+.menu-page .header-actions .p-button.btn-nuevo-producto:not(:disabled):hover .p-button-icon,
+.menu-page .header-actions .p-button.btn-nuevo-producto:not(:disabled):focus .p-button-label,
+.menu-page .header-actions .p-button.btn-nuevo-producto:not(:disabled):focus .p-button-icon,
+.menu-page .header-actions .p-button.btn-nuevo-producto:not(:disabled):active .p-button-label,
+.menu-page .header-actions .p-button.btn-nuevo-producto:not(:disabled):active .p-button-icon {
+  color: #1c2820;
+}
+
+.reservas-page .header-actions .p-button.btn-nuevo-reserva,
+.eventos-page .header-actions .p-button.btn-nuevo-evento,
+body[data-modulo] .reservas-page .header-actions .p-button.btn-nuevo-reserva,
+body[data-modulo] .eventos-page .header-actions .p-button.btn-nuevo-evento,
+body[data-modulo] .reservas-page .header-actions .p-button.btn-nuevo-reserva:not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-secondary),
+body[data-modulo] .eventos-page .header-actions .p-button.btn-nuevo-evento:not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-secondary) {
+  background: #e0b14a;
+  border-color: #f5efe2;
+  color: #1c2820;
+  box-shadow: 0 4px 12px rgba(28, 40, 32, 0.28);
+}
+
+.reservas-page .header-actions .p-button.btn-nuevo-reserva .p-button-label,
+.reservas-page .header-actions .p-button.btn-nuevo-reserva .p-button-icon,
+.eventos-page .header-actions .p-button.btn-nuevo-evento .p-button-label,
+.eventos-page .header-actions .p-button.btn-nuevo-evento .p-button-icon,
+body[data-modulo] .reservas-page .header-actions .p-button.btn-nuevo-reserva .p-button-label,
+body[data-modulo] .reservas-page .header-actions .p-button.btn-nuevo-reserva .p-button-icon,
+body[data-modulo] .eventos-page .header-actions .p-button.btn-nuevo-evento .p-button-label,
+body[data-modulo] .eventos-page .header-actions .p-button.btn-nuevo-evento .p-button-icon {
+  color: #1c2820;
+}
+
+.reservas-page .header-actions .p-button.btn-nuevo-reserva:not(:disabled):hover,
+.reservas-page .header-actions .p-button.btn-nuevo-reserva:not(:disabled):focus,
+.reservas-page .header-actions .p-button.btn-nuevo-reserva:not(:disabled):active,
+.eventos-page .header-actions .p-button.btn-nuevo-evento:not(:disabled):hover,
+.eventos-page .header-actions .p-button.btn-nuevo-evento:not(:disabled):focus,
+.eventos-page .header-actions .p-button.btn-nuevo-evento:not(:disabled):active,
+body[data-modulo] .reservas-page .header-actions .p-button.btn-nuevo-reserva:not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-secondary):hover,
+body[data-modulo] .eventos-page .header-actions .p-button.btn-nuevo-evento:not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-secondary):hover,
+body[data-modulo] .reservas-page .header-actions .p-button.btn-nuevo-reserva:not(:disabled):hover,
+body[data-modulo] .reservas-page .header-actions .p-button.btn-nuevo-reserva:not(:disabled):focus,
+body[data-modulo] .reservas-page .header-actions .p-button.btn-nuevo-reserva:not(:disabled):active,
+body[data-modulo] .eventos-page .header-actions .p-button.btn-nuevo-evento:not(:disabled):hover,
+body[data-modulo] .eventos-page .header-actions .p-button.btn-nuevo-evento:not(:disabled):focus,
+body[data-modulo] .eventos-page .header-actions .p-button.btn-nuevo-evento:not(:disabled):active {
+  background: #f5efe2;
+  border-color: #f5efe2;
+  color: #1c2820;
+}
+
+.reservas-page .header-actions .p-button.btn-nuevo-reserva:not(:disabled):hover .p-button-label,
+.reservas-page .header-actions .p-button.btn-nuevo-reserva:not(:disabled):hover .p-button-icon,
+.reservas-page .header-actions .p-button.btn-nuevo-reserva:not(:disabled):focus .p-button-label,
+.reservas-page .header-actions .p-button.btn-nuevo-reserva:not(:disabled):focus .p-button-icon,
+.reservas-page .header-actions .p-button.btn-nuevo-reserva:not(:disabled):active .p-button-label,
+.reservas-page .header-actions .p-button.btn-nuevo-reserva:not(:disabled):active .p-button-icon,
+.eventos-page .header-actions .p-button.btn-nuevo-evento:not(:disabled):hover .p-button-label,
+.eventos-page .header-actions .p-button.btn-nuevo-evento:not(:disabled):hover .p-button-icon,
+.eventos-page .header-actions .p-button.btn-nuevo-evento:not(:disabled):focus .p-button-label,
+.eventos-page .header-actions .p-button.btn-nuevo-evento:not(:disabled):focus .p-button-icon,
+.eventos-page .header-actions .p-button.btn-nuevo-evento:not(:disabled):active .p-button-label,
+.eventos-page .header-actions .p-button.btn-nuevo-evento:not(:disabled):active .p-button-icon {
+  color: #1c2820;
+}
+
 .filters {
   display: flex;
   flex-wrap: wrap;
@@ -937,6 +1075,34 @@ body[data-modulo] .menu-header p {
   gap: 0.5rem;
   flex: 0 1 auto;
   flex-wrap: wrap;
+}
+
+@media (min-width: 980px) {
+  .reservas-page .filters {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) max-content;
+    align-items: end;
+  }
+
+  .reservas-page .filters .filter-field {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 979px) and (min-width: 701px) {
+  .reservas-page .filters {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: end;
+  }
+
+  .reservas-page .filters .filter-field {
+    min-width: 0;
+  }
+
+  .reservas-page .filters .filter-actions .p-button {
+    width: 100%;
+  }
 }
 
 .filter-actions .p-button,
@@ -1023,6 +1189,26 @@ body[data-modulo] .menu-header p {
   border-radius: 12px;
   overflow-x: auto;
   overflow-y: hidden;
+}
+
+.historial-dialog .p-dialog-content {
+  overflow-x: hidden;
+}
+
+.historial-table {
+  width: 100%;
+  overflow-x: hidden;
+}
+
+.historial-table .p-datatable-table {
+  width: 100%;
+  table-layout: auto;
+}
+
+.historial-table .p-datatable-thead > tr > th,
+.historial-table .p-datatable-tbody > tr > td {
+  white-space: nowrap;
+  padding-inline: 0.55rem;
 }
 
 .menu-table .p-paginator,
@@ -1113,6 +1299,100 @@ body[data-modulo] .menu-header p {
   gap: 0.15rem;
 }
 
+.reservas-page .row-actions,
+.eventos-page .row-actions {
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.reservas-page .row-actions .p-button.btn-editar,
+.eventos-page .row-actions .p-button.btn-editar,
+body[data-modulo] .reservas-page .row-actions .p-button.btn-editar,
+body[data-modulo] .eventos-page .row-actions .p-button.btn-editar,
+body[data-modulo] .reservas-page .row-actions .p-button.btn-editar:not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-secondary),
+body[data-modulo] .eventos-page .row-actions .p-button.btn-editar:not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-secondary) {
+  background: #e0b14a;
+  border-color: #c4a15a;
+  color: #1c2820;
+}
+
+.reservas-page .row-actions .p-button.btn-editar .p-button-label,
+.eventos-page .row-actions .p-button.btn-editar .p-button-label,
+body[data-modulo] .reservas-page .row-actions .p-button.btn-editar .p-button-label,
+body[data-modulo] .eventos-page .row-actions .p-button.btn-editar .p-button-label {
+  color: #1c2820;
+}
+
+.reservas-page .row-actions .p-button.btn-editar:not(:disabled):hover,
+.reservas-page .row-actions .p-button.btn-editar:not(:disabled):focus,
+.reservas-page .row-actions .p-button.btn-editar:not(:disabled):active,
+.eventos-page .row-actions .p-button.btn-editar:not(:disabled):hover,
+.eventos-page .row-actions .p-button.btn-editar:not(:disabled):focus,
+.eventos-page .row-actions .p-button.btn-editar:not(:disabled):active,
+body[data-modulo] .reservas-page .row-actions .p-button.btn-editar:not(:disabled):hover,
+body[data-modulo] .reservas-page .row-actions .p-button.btn-editar:not(:disabled):focus,
+body[data-modulo] .reservas-page .row-actions .p-button.btn-editar:not(:disabled):active,
+body[data-modulo] .eventos-page .row-actions .p-button.btn-editar:not(:disabled):hover,
+body[data-modulo] .eventos-page .row-actions .p-button.btn-editar:not(:disabled):focus,
+body[data-modulo] .eventos-page .row-actions .p-button.btn-editar:not(:disabled):active {
+  background: #f5efe2;
+  border-color: #c4a15a;
+  color: #1c2820;
+}
+
+.reservas-page .row-actions .p-button.btn-editar:not(:disabled):hover .p-button-label,
+.reservas-page .row-actions .p-button.btn-editar:not(:disabled):focus .p-button-label,
+.reservas-page .row-actions .p-button.btn-editar:not(:disabled):active .p-button-label,
+.eventos-page .row-actions .p-button.btn-editar:not(:disabled):hover .p-button-label,
+.eventos-page .row-actions .p-button.btn-editar:not(:disabled):focus .p-button-label,
+.eventos-page .row-actions .p-button.btn-editar:not(:disabled):active .p-button-label {
+  color: #1c2820;
+}
+
+.reservas-page .row-actions .p-button.btn-finalizar,
+.eventos-page .row-actions .p-button.btn-finalizar,
+body[data-modulo] .reservas-page .row-actions .p-button.btn-finalizar,
+body[data-modulo] .eventos-page .row-actions .p-button.btn-finalizar,
+body[data-modulo] .reservas-page .row-actions .p-button.btn-finalizar:not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-secondary),
+body[data-modulo] .eventos-page .row-actions .p-button.btn-finalizar:not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-secondary) {
+  background: #65704b;
+  border-color: #65704b;
+  color: #f5efe2;
+}
+
+.reservas-page .row-actions .p-button.btn-finalizar .p-button-label,
+.eventos-page .row-actions .p-button.btn-finalizar .p-button-label,
+body[data-modulo] .reservas-page .row-actions .p-button.btn-finalizar .p-button-label,
+body[data-modulo] .eventos-page .row-actions .p-button.btn-finalizar .p-button-label {
+  color: #f5efe2;
+}
+
+.reservas-page .row-actions .p-button.btn-finalizar:not(:disabled):hover,
+.reservas-page .row-actions .p-button.btn-finalizar:not(:disabled):focus,
+.reservas-page .row-actions .p-button.btn-finalizar:not(:disabled):active,
+.eventos-page .row-actions .p-button.btn-finalizar:not(:disabled):hover,
+.eventos-page .row-actions .p-button.btn-finalizar:not(:disabled):focus,
+.eventos-page .row-actions .p-button.btn-finalizar:not(:disabled):active,
+body[data-modulo] .reservas-page .row-actions .p-button.btn-finalizar:not(:disabled):hover,
+body[data-modulo] .reservas-page .row-actions .p-button.btn-finalizar:not(:disabled):focus,
+body[data-modulo] .reservas-page .row-actions .p-button.btn-finalizar:not(:disabled):active,
+body[data-modulo] .eventos-page .row-actions .p-button.btn-finalizar:not(:disabled):hover,
+body[data-modulo] .eventos-page .row-actions .p-button.btn-finalizar:not(:disabled):focus,
+body[data-modulo] .eventos-page .row-actions .p-button.btn-finalizar:not(:disabled):active {
+  background: #27382d;
+  border-color: #27382d;
+  color: #f5efe2;
+}
+
+.reservas-page .row-actions .p-button.btn-finalizar:not(:disabled):hover .p-button-label,
+.reservas-page .row-actions .p-button.btn-finalizar:not(:disabled):focus .p-button-label,
+.reservas-page .row-actions .p-button.btn-finalizar:not(:disabled):active .p-button-label,
+.eventos-page .row-actions .p-button.btn-finalizar:not(:disabled):hover .p-button-label,
+.eventos-page .row-actions .p-button.btn-finalizar:not(:disabled):focus .p-button-label,
+.eventos-page .row-actions .p-button.btn-finalizar:not(:disabled):active .p-button-label {
+  color: #f5efe2;
+}
+
 .leyenda-acciones {
   display: flex;
   flex: 1 1 100%;
@@ -1155,8 +1435,72 @@ body[data-modulo] .menu-header p {
 .check-row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.35rem;
+  gap: 0.65rem;
+  margin-top: 0.55rem;
+  padding: 0.55rem 0.75rem;
+  border: 2px solid #27382d;
+  border-radius: 10px;
+  background: #eef3ea;
+}
+
+.check-row label,
+.filter-field.check label {
+  color: #1c2820;
+  font-size: 0.98rem;
+  font-weight: 700;
+}
+
+.filter-field.check {
+  padding: 0.35rem 0.55rem;
+  border: 2px solid #27382d;
+  border-radius: 10px;
+  background: #eef3ea;
+}
+
+.p-checkbox {
+  --p-checkbox-width: 1.4rem;
+  --p-checkbox-height: 1.4rem;
+  --p-checkbox-border-radius: 5px;
+  --p-checkbox-background: #fff8ef;
+  --p-checkbox-border-color: #27382d;
+  --p-checkbox-hover-border-color: #1c2820;
+  --p-checkbox-checked-background: #27382d;
+  --p-checkbox-checked-border-color: #27382d;
+  --p-checkbox-checked-hover-background: #1c2820;
+  --p-checkbox-checked-hover-border-color: #1c2820;
+  --p-checkbox-icon-checked-color: #f5efe2;
+  --p-checkbox-icon-checked-hover-color: #f5efe2;
+  --p-checkbox-icon-size: 0.9rem;
+  --p-checkbox-focus-ring-color: #27382d;
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
+.p-checkbox .p-checkbox-box {
+  width: 1.4rem;
+  height: 1.4rem;
+  border: 2px solid #27382d;
+  border-radius: 5px;
+  background: #fff8ef;
+}
+
+.p-checkbox:not(.p-disabled):has(.p-checkbox-input:hover) .p-checkbox-box,
+.p-checkbox:not(.p-disabled):has(.p-checkbox-input:focus-visible) .p-checkbox-box {
+  border-color: #1c2820;
+  box-shadow: 0 0 0 3px rgba(39, 56, 45, 0.22);
+}
+
+.p-checkbox-checked .p-checkbox-box,
+.p-checkbox[data-p-checked='true'] .p-checkbox-box {
+  background: #27382d;
+  border-color: #27382d;
+}
+
+.p-checkbox .p-checkbox-icon,
+.p-checkbox .p-checkbox-box svg {
+  color: #f5efe2;
+  width: 0.9rem;
+  height: 0.9rem;
 }
 
 .form-actions {
@@ -1166,6 +1510,60 @@ body[data-modulo] .menu-header p {
   align-items: center;
   gap: 0.5rem;
   margin-top: 0.75rem;
+}
+
+.pedido-form-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  justify-content: stretch;
+  justify-items: stretch;
+  gap: 0.65rem;
+}
+
+.pedido-form-actions .p-button {
+  width: 100%;
+  min-height: 2.5rem;
+  justify-content: center;
+}
+
+.product-form-actions,
+.product-form .form-actions.product-form-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  justify-content: stretch;
+  justify-items: stretch;
+  gap: 0.65rem;
+}
+
+.product-form-actions .p-button,
+.product-form .form-actions.product-form-actions .p-button {
+  width: 100%;
+  min-height: 2.5rem;
+  justify-content: center;
+}
+
+.ficha-bloque-cuenta {
+  padding: 0.95rem 1rem 1.05rem;
+  border: 1px solid #d8c0a0;
+  border-left: 7px solid #27382d;
+  border-radius: 12px;
+  background: #f5efe2;
+}
+
+.ficha-dialog .form-actions.ficha-emp-actions,
+.form-actions.ficha-emp-actions {
+  display: grid;
+  grid-template-columns: 1fr;
+  justify-content: stretch;
+  justify-items: stretch;
+  flex-wrap: nowrap;
+  gap: 0.65rem;
+}
+
+.ficha-dialog .form-actions.ficha-emp-actions .p-button,
+.form-actions.ficha-emp-actions .p-button {
+  width: 100%;
+  justify-content: center;
 }
 
 .ficha-cuenta-actions .p-button,
@@ -1199,6 +1597,78 @@ body[data-modulo] .menu-header p {
 .resumen-dialog .p-button-secondary:not(.p-dialog-close-button):hover {
   background: #1c2820;
   border-color: #1c2820;
+  color: #f5efe2;
+}
+
+.p-button.btn-cancelar,
+.p-button.inventario-cancelar,
+.p-button.btn-cancelar.p-button-secondary,
+.p-button.btn-cancelar.p-button-text,
+.p-button.btn-cancelar.p-button-danger,
+.p-button.btn-cancelar.p-button-text.p-button-secondary,
+.p-button.btn-cancelar.p-button-text.p-button-danger,
+.p-button.inventario-cancelar.p-button-secondary,
+.p-button.inventario-cancelar.p-button-text,
+body[data-modulo] .p-button.btn-cancelar,
+body[data-modulo] .p-button.inventario-cancelar,
+body[data-modulo] .p-button.btn-cancelar.p-button-secondary,
+body[data-modulo] .p-button.btn-cancelar.p-button-text,
+body[data-modulo] .p-button.btn-cancelar.p-button-danger,
+body[data-modulo] .p-button.btn-cancelar.p-button-text.p-button-secondary,
+body[data-modulo] .p-button.btn-cancelar.p-button-text.p-button-danger {
+  background: #27382d;
+  border-color: #27382d;
+  color: #f5efe2;
+}
+
+.p-button.btn-cancelar:not(.p-button-sm),
+.p-button.inventario-cancelar:not(.p-button-sm) {
+  min-height: 2.5rem;
+}
+
+.p-button.btn-cancelar .p-button-label,
+.p-button.btn-cancelar .p-button-icon,
+.p-button.inventario-cancelar .p-button-label,
+.p-button.inventario-cancelar .p-button-icon {
+  color: #f5efe2;
+}
+
+.p-button.btn-cancelar:not(:disabled):hover,
+.p-button.btn-cancelar:not(:disabled):focus,
+.p-button.btn-cancelar:not(:disabled):active,
+.p-button.inventario-cancelar:not(:disabled):hover,
+.p-button.inventario-cancelar:not(:disabled):focus,
+.p-button.inventario-cancelar:not(:disabled):active,
+.p-button.btn-cancelar.p-button-secondary:not(:disabled):hover,
+.p-button.btn-cancelar.p-button-text:not(:disabled):hover,
+.p-button.btn-cancelar.p-button-danger:not(:disabled):hover,
+.p-button.btn-cancelar.p-button-text.p-button-secondary:not(:disabled):hover,
+.p-button.btn-cancelar.p-button-text.p-button-danger:not(:disabled):hover,
+.p-button.btn-cancelar.p-button-text.p-button-secondary:not(:disabled):focus,
+.p-button.btn-cancelar.p-button-text.p-button-danger:not(:disabled):focus,
+.p-button.btn-cancelar.p-button-text.p-button-secondary:not(:disabled):active,
+.p-button.btn-cancelar.p-button-text.p-button-danger:not(:disabled):active,
+.p-button.inventario-cancelar.p-button-secondary:not(:disabled):hover,
+.p-button.inventario-cancelar.p-button-secondary:not(:disabled):focus,
+.p-button.inventario-cancelar.p-button-secondary:not(:disabled):active,
+body[data-modulo] .p-button.btn-cancelar:not(:disabled):hover,
+body[data-modulo] .p-button.btn-cancelar.p-button-text:not(:disabled):hover,
+body[data-modulo] .p-button.btn-cancelar.p-button-danger:not(:disabled):hover,
+body[data-modulo] .p-button.btn-cancelar.p-button-text.p-button-secondary:not(:disabled):hover,
+body[data-modulo] .p-button.btn-cancelar.p-button-text.p-button-danger:not(:disabled):hover {
+  background: #1c2820;
+  border-color: #1c2820;
+  color: #f5efe2;
+}
+
+.p-button.btn-cancelar:not(:disabled):hover .p-button-label,
+.p-button.btn-cancelar:not(:disabled):hover .p-button-icon,
+.p-button.btn-cancelar:not(:disabled):focus .p-button-label,
+.p-button.btn-cancelar:not(:disabled):focus .p-button-icon,
+.p-button.btn-cancelar:not(:disabled):active .p-button-label,
+.p-button.btn-cancelar:not(:disabled):active .p-button-icon,
+.p-button.inventario-cancelar:not(:disabled):hover .p-button-label,
+.p-button.inventario-cancelar:not(:disabled):hover .p-button-icon {
   color: #f5efe2;
 }
 
@@ -1316,8 +1786,58 @@ body[data-modulo] .menu-header p {
   align-items: center;
 }
 
-.linea-row .qty {
-  width: 7.5rem;
+.linea-row .qty,
+.linea-row .qty.p-inputnumber {
+  width: 8.5rem;
+  min-width: 8.5rem;
+  max-width: 8.5rem;
+  display: inline-flex;
+  align-items: stretch;
+  overflow: hidden;
+}
+
+.linea-row .qty .p-inputnumber-input,
+.linea-row .qty .p-inputtext {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding-inline: 0.55rem 2.15rem;
+  text-align: left;
+  box-sizing: border-box;
+}
+
+.linea-row .qty .p-inputnumber-button-group {
+  width: 1.85rem;
+}
+
+.linea-row .qty .p-inputnumber-button {
+  width: 1.85rem;
+}
+
+.btn-agregar-pedido,
+body[data-modulo] .btn-agregar-pedido,
+body[data-modulo] .p-button.btn-agregar-pedido:not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-secondary) {
+  width: 100%;
+  justify-content: center;
+  min-height: 2.5rem;
+  background: #27382d;
+  border-color: #27382d;
+  color: #f5efe2;
+}
+
+.btn-agregar-pedido .p-button-label,
+.btn-agregar-pedido .p-button-icon {
+  color: #f5efe2;
+}
+
+.btn-agregar-pedido:not(:disabled):hover,
+.btn-agregar-pedido:not(:disabled):focus,
+.btn-agregar-pedido:not(:disabled):active,
+body[data-modulo] .p-button.btn-agregar-pedido:not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-secondary):hover {
+  background: #1c2820;
+  border-color: #1c2820;
+  color: #f5efe2;
 }
 
 .subtotal-preview {
@@ -1441,8 +1961,46 @@ body[data-modulo] .menu-header p {
   font-size: 1.35rem;
 }
 
-.caja-nota-rn {
-  margin-top: 1rem;
+.caja-dia .caja-totales {
+  gap: 0.85rem;
+}
+
+.caja-dia .caja-totales > div {
+  padding: 0.9rem 1rem 1rem;
+  background: var(--patio-panel);
+  border: 1px solid var(--patio-line);
+  border-radius: 10px;
+}
+
+.caja-dia .caja-totales dt {
+  font-size: 1.12rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--patio-text);
+}
+
+.caja-dia .caja-totales dd {
+  margin: 0.45rem 0 0;
+  font-size: 1.7rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--patio-ink);
+}
+
+.caja-dia .caja-total {
+  background: var(--patio-panel-soft);
+  border-color: var(--patio-primary);
+}
+
+.caja-dia .caja-total dd {
+  font-size: 1.95rem;
+  color: var(--patio-primary);
+}
+
+.caja-seccion-titulo {
+  text-align: center;
+  font-size: 1.4rem;
+  margin: 1.75rem 0 0.9rem;
 }
 
 .caja-vacio {
@@ -1478,28 +2036,53 @@ body[data-modulo] .menu-header p {
   color: var(--patio-muted);
 }
 
-.reportes-tabs {
+.caja-ver-todo {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
+  width: 100%;
+  margin-top: 0.85rem;
+  box-sizing: border-box;
+}
+
+.caja-venta-tabla .caja-venta-lineas,
+.caja-venta-tabla .caja-venta-pagos {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.reportes-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
   margin-bottom: 1rem;
+  padding: 0.4rem;
+  background: color-mix(in srgb, var(--patio-panel-strong) 88%, transparent);
+  border: 1px solid var(--patio-line);
+  border-radius: 12px;
 }
 
 .reportes-tab {
-  border: 1px solid #d6d3d1;
+  width: 100%;
+  border: 2px solid var(--patio-line);
   background: var(--patio-panel);
-  color: var(--patio-text);
+  color: var(--patio-ink);
   border-radius: 8px;
-  padding: 0.45rem 0.9rem;
-  font-size: 0.9rem;
-  font-weight: 600;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-align: center;
   cursor: pointer;
 }
 
+.reportes-tab:hover {
+  border-color: var(--patio-ink);
+  background: var(--patio-panel-strong);
+}
+
 .reportes-tab.active {
-  background: var(--patio-btn);
-  border-color: var(--patio-btn);
+  background: var(--patio-ink);
+  border-color: var(--patio-gold);
   color: var(--patio-panel-strong);
+  box-shadow: 0 0 0 2px var(--patio-gold);
 }
 
 .reportes-table-wrap {
@@ -1528,14 +2111,46 @@ body[data-modulo] .menu-header p {
 }
 
 .reportes-subtitle {
-  margin: 1.5rem 0 0.5rem;
-  font-size: 1.05rem;
+  margin: 1.5rem 0 0.75rem;
+  font-size: 1.2rem;
+  text-align: center;
 }
 
-.reportes-nota {
-  margin: 0 0 0.75rem;
-  color: var(--patio-muted);
-  font-size: 0.9rem;
+.reportes-resumen .caja-totales {
+  gap: 0.85rem;
+  margin-bottom: 1.15rem;
+}
+
+.reportes-resumen .caja-totales > div {
+  padding: 0.9rem 1rem 1rem;
+  background: var(--patio-panel);
+  border: 1px solid var(--patio-line);
+  border-radius: 10px;
+}
+
+.reportes-resumen .caja-totales dt {
+  font-size: 1.12rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--patio-ink);
+}
+
+.reportes-resumen .caja-totales dd {
+  margin: 0.45rem 0 0;
+  font-size: 1.7rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--patio-ink);
+}
+
+.reportes-resumen .caja-total {
+  background: var(--patio-panel-soft);
+  border-color: var(--patio-primary);
+}
+
+.reportes-resumen .caja-total dd {
+  font-size: 1.95rem;
+  color: var(--patio-primary);
 }
 
 .resumen-dialog {
