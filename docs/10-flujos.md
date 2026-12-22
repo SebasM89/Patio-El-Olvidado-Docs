@@ -91,7 +91,7 @@ Flujo Promociones
 Admin define tipo (Comida, Bebida, Picada o Comida y bebida), alcance (Cliente o General), cada cuántas compras cobradas se activa si el alcance es Cliente, nombre, texto y vigencia
 → En `/promociones` la pestaña Activas muestra solo las activas; la pestaña Todas, en la misma pantalla, lista activas e inactivas, de a 15 filas por página. Buscar, Vigencia y Estado filtran en tiempo real; Limpiar filtros restablece esos campos
 → Baja lógica sin borrar la fila; Dar de baja pide confirmación en un diálogo de la página
-→ Si el administrador desactiva un producto del menú, las promociones que lo incluyen quedan inactivas. Una promoción activa sin comida activa también pasa a inactiva
+→ Si el administrador desactiva un producto del menú, las promociones que lo incluyen quedan inactivas. Una promoción activa sin comida activa también pasa a inactiva. Al reactivar el producto, las promociones inactivas vinculadas vuelven a activas si la vigencia incluye hoy y tienen al menos una comida activa; en `/promociones` la pestaña Activas las muestra de nuevo
 → El cliente abre Promociones: cuenta sus pedidos Cobrado, salón o para llevar
 → Si esa cantidad es múltiplo de las compras de la promoción y la vigencia incluye hoy, la ve y queda el vínculo
 → Entre múltiplos deja de verla; el vínculo anterior permanece

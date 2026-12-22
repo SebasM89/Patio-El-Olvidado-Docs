@@ -826,4 +826,54 @@ public class PromocionServiceTests
             Activo = true
         }).ShouldHaveValidationErrorFor(x => x.ProductoIds);
     }
+
+    [Fact]
+    public async Task List_Admin_ActivoTrue_IncluyePromoTrasReactivarProducto_RN13()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+        var db = new AppDbContext(options);
+        var productoService = new ProductoService(
+            new ProductoRepository(db),
+            new PromocionRepository(db),
+            new UnitOfWork(db));
+        var promocionService = new PromocionService(
+            new PromocionRepository(db),
+            new ClienteRepository(db),
+            new ProductoRepository(db),
+            new UnitOfWork(db));
+
+        var hoy = Hoy();
+        var producto = await productoService.CreateAsync(new Application.DTOs.Productos.CreateProductoRequest
+        {
+            Nombre = "Gaseosa",
+            Precio = 1200m,
+            Categoria = "Bebidas"
+        });
+        var promo = await promocionService.CreateAsync(
+            Request("Promo gaseosa", "Cortesía", hoy, hoy.AddYears(1), productoId: producto.Id),
+            RolesSistema.Admin);
+
+        await productoService.UpdateAsync(producto.Id, new Application.DTOs.Productos.UpdateProductoRequest
+        {
+            Nombre = producto.Nombre,
+            Precio = producto.Precio,
+            Categoria = producto.Categoria,
+            Activo = false
+        });
+        await productoService.UpdateAsync(producto.Id, new Application.DTOs.Productos.UpdateProductoRequest
+        {
+            Nombre = producto.Nombre,
+            Precio = producto.Precio,
+            Categoria = producto.Categoria,
+            Activo = true
+        });
+
+        var activas = await promocionService.ListAsync(
+            new PromocionFilterQuery { Activo = true },
+            RolesSistema.Admin);
+
+        Assert.Contains(activas, p => p.Id == promo.Id && p.Activo);
+    }
 }

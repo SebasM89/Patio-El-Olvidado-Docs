@@ -65,6 +65,8 @@ public class ProductoService : IProductoService
             var producto = await _productos.GetByIdAsync(id, ct)
                 ?? throw new AppException("Producto no encontrado.", StatusCodes.Status404NotFound);
 
+            var estabaActivo = producto.Activo;
+
             producto.Nombre = request.Nombre.Trim();
             producto.Descripcion = NormalizeOptional(request.Descripcion);
             producto.Precio = request.Precio;
@@ -74,12 +76,15 @@ public class ProductoService : IProductoService
             producto.Activo = request.Activo;
 
             var desactivadas = 0;
+            var reactivadas = 0;
             if (!producto.Activo)
                 desactivadas = await DesactivarPromocionesDelProductoAsync(producto.Id, ct);
+            else if (!estabaActivo)
+                reactivadas = await ReactivarPromocionesDelProductoAsync(producto.Id, ct);
 
             await _productos.UpdateAsync(producto, ct);
             await _unitOfWork.SaveChangesAsync(ct);
-            return Map(producto, desactivadas);
+            return Map(producto, desactivadas, reactivadas);
         }, cancellationToken);
     }
 
@@ -101,7 +106,7 @@ public class ProductoService : IProductoService
 
     /// <summary>
     /// RN-13: al desactivar un producto, las promociones activas que lo incluyen pasan a inactivas.
-    /// Reactivar el producto no reactiva esas promociones.
+    /// Al reactivar el producto, las promociones inactivas vinculadas vuelven a activas si cumplen vigencia y comida activa.
     /// </summary>
     private async Task<int> DesactivarPromocionesDelProductoAsync(
         int productoId,
@@ -129,7 +134,43 @@ public class ProductoService : IProductoService
         return promociones.Count;
     }
 
-    private static ProductoDto Map(Producto producto, int promocionesDesactivadas = 0) => new()
+    private async Task<int> ReactivarPromocionesDelProductoAsync(
+        int productoId,
+        CancellationToken cancellationToken)
+    {
+        var promociones = await _promociones.ListInactivasQueIncluyenProductoAsync(
+            productoId,
+            cancellationToken);
+        var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
+        var reactivadas = 0;
+
+        foreach (var promocion in promociones)
+        {
+            if (!EsVigenteHoy(promocion, hoy))
+                continue;
+            if (!TieneComidaActivaTrasReactivarProducto(promocion, productoId))
+                continue;
+
+            promocion.Activo = true;
+            await _promociones.UpdateAsync(promocion, cancellationToken);
+            reactivadas++;
+        }
+
+        return reactivadas;
+    }
+
+    private static bool EsVigenteHoy(Promocion promocion, DateOnly hoy)
+        => promocion.VigenteDesde <= hoy && promocion.VigenteHasta >= hoy;
+
+    private static bool TieneComidaActivaTrasReactivarProducto(Promocion promocion, int productoIdRecienActivo)
+        => promocion.Productos.Any(item =>
+            item.ProductoId == productoIdRecienActivo
+                || item.Producto?.Activo == true);
+
+    private static ProductoDto Map(
+        Producto producto,
+        int promocionesDesactivadas = 0,
+        int promocionesReactivadas = 0) => new()
     {
         Id = producto.Id,
         Nombre = producto.Nombre,
@@ -139,7 +180,8 @@ public class ProductoService : IProductoService
         Imagen = producto.Imagen,
         Etiquetas = producto.Etiquetas,
         Activo = producto.Activo,
-        PromocionesDesactivadas = promocionesDesactivadas
+        PromocionesDesactivadas = promocionesDesactivadas,
+        PromocionesReactivadas = promocionesReactivadas
     };
 
     private static string? NormalizeOptional(string? value)

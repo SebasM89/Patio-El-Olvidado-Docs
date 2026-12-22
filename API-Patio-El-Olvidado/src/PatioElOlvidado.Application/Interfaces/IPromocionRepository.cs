@@ -47,6 +47,13 @@ public interface IPromocionRepository
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Promociones inactivas que incluyen el producto. Vacío si no hay ninguna.
+    /// </summary>
+    Task<IReadOnlyList<Promocion>> ListInactivasQueIncluyenProductoAsync(
+        int productoId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Promociones activas sin ninguna comida activa del menú.
     /// Incluye las que no tienen filas en PromocionProductos.
     /// </summary>

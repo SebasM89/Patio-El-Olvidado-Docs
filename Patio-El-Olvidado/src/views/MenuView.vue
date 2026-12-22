@@ -216,7 +216,11 @@ async function save() {
   try {
     if (editingId.value) {
       const { data } = await productoService.update(editingId.value, payload)
-      success.value = mensajeTrasGuardar('Producto actualizado.', data.promocionesDesactivadas)
+      success.value = mensajeTrasGuardar(
+        'Producto actualizado.',
+        data.promocionesDesactivadas,
+        data.promocionesReactivadas,
+      )
     } else {
       await productoService.create(payload)
       success.value = 'Producto creado.'
@@ -255,11 +259,25 @@ async function remove(p: Producto) {
   }
 }
 
-function mensajeTrasGuardar(base: string, promocionesDesactivadas?: number) {
-  const n = promocionesDesactivadas ?? 0
-  if (n <= 0) return base
-  if (n === 1) return `${base} Se desactivó 1 promoción que incluía este producto.`
-  return `${base} Se desactivaron ${n} promociones que incluían este producto.`
+function mensajeTrasGuardar(
+  base: string,
+  promocionesDesactivadas?: number,
+  promocionesReactivadas?: number,
+) {
+  const desactivadas = promocionesDesactivadas ?? 0
+  const reactivadas = promocionesReactivadas ?? 0
+  const partes = [base]
+  if (desactivadas === 1) {
+    partes.push('Se desactivó 1 promoción que incluía este producto.')
+  } else if (desactivadas > 1) {
+    partes.push(`Se desactivaron ${desactivadas} promociones que incluían este producto.`)
+  }
+  if (reactivadas === 1) {
+    partes.push('Se reactivó 1 promoción que incluía este producto.')
+  } else if (reactivadas > 1) {
+    partes.push(`Se reactivaron ${reactivadas} promociones que incluían este producto.`)
+  }
+  return partes.join(' ')
 }
 
 function etiquetaList(raw: string | null): string[] {

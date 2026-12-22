@@ -179,7 +179,7 @@ public class ProductoServiceTests
     }
 
     [Fact]
-    public async Task Update_AlDesactivar_DesactivaPromocionesYNoLasReactivaAlVolverActivo()
+    public async Task Update_AlDesactivar_DesactivaPromocionesYLasReactivaAlVolverActivo()
     {
         var (service, db) = CreateSut();
         var agua = await service.CreateAsync(new CreateProductoRequest
@@ -214,7 +214,93 @@ public class ProductoServiceTests
 
         Assert.True(reactivada.Activo);
         Assert.Equal(0, reactivada.PromocionesDesactivadas);
+        Assert.Equal(1, reactivada.PromocionesReactivadas);
+        Assert.True((await db.Promociones.SingleAsync(p => p.Id == promo.Id)).Activo);
+    }
+
+    [Fact]
+    public async Task Update_AlReactivar_NoReactivaPromocionFueraDeVigencia()
+    {
+        var (service, db) = CreateSut();
+        var agua = await service.CreateAsync(new CreateProductoRequest
+        {
+            Nombre = "Agua",
+            Precio = 1500m,
+            Categoria = "Bebidas"
+        });
+        var promo = NuevaPromocion("Promo vencida", agua.Id);
+        promo.VigenteDesde = new DateOnly(2020, 1, 1);
+        promo.VigenteHasta = new DateOnly(2020, 12, 31);
+        db.Promociones.Add(promo);
+        await db.SaveChangesAsync();
+
+        await service.UpdateAsync(agua.Id, new UpdateProductoRequest
+        {
+            Nombre = agua.Nombre,
+            Precio = agua.Precio,
+            Categoria = agua.Categoria,
+            Activo = false
+        });
+
+        var reactivada = await service.UpdateAsync(agua.Id, new UpdateProductoRequest
+        {
+            Nombre = agua.Nombre,
+            Precio = agua.Precio,
+            Categoria = agua.Categoria,
+            Activo = true
+        });
+
+        Assert.Equal(0, reactivada.PromocionesReactivadas);
         Assert.False((await db.Promociones.SingleAsync(p => p.Id == promo.Id)).Activo);
+    }
+
+    [Fact]
+    public async Task Update_AlReactivar_ReactivaPromoConOtraComidaAunInactivaSiHayAlMenosUnaActiva()
+    {
+        var (service, db) = CreateSut();
+        var agua = await service.CreateAsync(new CreateProductoRequest
+        {
+            Nombre = "Agua",
+            Precio = 1500m,
+            Categoria = "Bebidas"
+        });
+        var limonada = await service.CreateAsync(new CreateProductoRequest
+        {
+            Nombre = "Limonada",
+            Precio = 1800m,
+            Categoria = "Bebidas"
+        });
+
+        var promo = NuevaPromocion("Combo parcial", agua.Id);
+        promo.Productos.Add(new PromocionProducto { ProductoId = limonada.Id });
+        db.Promociones.Add(promo);
+        await db.SaveChangesAsync();
+
+        await service.UpdateAsync(agua.Id, new UpdateProductoRequest
+        {
+            Nombre = agua.Nombre,
+            Precio = agua.Precio,
+            Categoria = agua.Categoria,
+            Activo = false
+        });
+        await service.UpdateAsync(limonada.Id, new UpdateProductoRequest
+        {
+            Nombre = limonada.Nombre,
+            Precio = limonada.Precio,
+            Categoria = limonada.Categoria,
+            Activo = false
+        });
+
+        var reactivada = await service.UpdateAsync(agua.Id, new UpdateProductoRequest
+        {
+            Nombre = agua.Nombre,
+            Precio = agua.Precio,
+            Categoria = agua.Categoria,
+            Activo = true
+        });
+
+        Assert.Equal(1, reactivada.PromocionesReactivadas);
+        Assert.True((await db.Promociones.SingleAsync(p => p.Id == promo.Id)).Activo);
     }
 
     [Fact]

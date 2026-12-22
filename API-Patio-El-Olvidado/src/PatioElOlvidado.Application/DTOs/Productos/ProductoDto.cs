@@ -15,4 +15,10 @@ public class ProductoDto
     /// 0 en consulta, alta y edición que no da de baja.
     /// </summary>
     public int PromocionesDesactivadas { get; set; }
+
+    /// <summary>
+    /// Cantidad de promociones reactivadas al volver a activar este producto (RN-13).
+    /// 0 en consulta, alta, desactivación y edición que no reactiva el ítem.
+    /// </summary>
+    public int PromocionesReactivadas { get; set; }
 }

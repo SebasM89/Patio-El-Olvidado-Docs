@@ -17,7 +17,7 @@ export function avisarCatalogoCambio() {
   }
 }
 
-/** Recarga cuando otra pestaña desactiva un producto o cambia el catálogo. */
+/** Recarga cuando otra pestaña activa/desactiva un producto o cambia el catálogo. */
 export function escucharCatalogoCambio(onCambio: () => void): () => void {
   let canal: BroadcastChannel | null = null
   try {

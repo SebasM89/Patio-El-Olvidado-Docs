@@ -105,6 +105,15 @@ public class PromocionRepository : IPromocionRepository
             .Where(x => x.Activo && x.Productos.Any(p => p.ProductoId == productoId))
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<Promocion>> ListInactivasQueIncluyenProductoAsync(
+        int productoId,
+        CancellationToken cancellationToken = default)
+        => await _db.Promociones
+            .Include(x => x.Productos)
+            .ThenInclude(x => x.Producto)
+            .Where(x => !x.Activo && x.Productos.Any(p => p.ProductoId == productoId))
+            .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<Promocion>> ListActivasSinComidaActivaAsync(
         CancellationToken cancellationToken = default)
         => await _db.Promociones
