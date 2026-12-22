@@ -12,4 +12,12 @@ public interface IProveedorRepository
 
     Task AddAsync(Proveedor proveedor, CancellationToken cancellationToken = default);
     Task UpdateAsync(Proveedor proveedor, CancellationToken cancellationToken = default);
+    Task<bool> EmailExistsAsync(
+        string emailNormalized,
+        int? excludeId = null,
+        CancellationToken cancellationToken = default);
+    Task<bool> TelefonoExistsAsync(
+        string telefono,
+        int? excludeId = null,
+        CancellationToken cancellationToken = default);
 }

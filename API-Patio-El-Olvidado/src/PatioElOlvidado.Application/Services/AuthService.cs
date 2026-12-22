@@ -20,6 +20,8 @@ public class AuthService : IAuthService
     private readonly IRefreshTokenRepository _refreshTokens;
     private readonly IPasswordResetTokenRepository _passwordResetTokens;
     private readonly IClienteRepository _clientes;
+    private readonly IProveedorRepository _proveedores;
+    private readonly IEmpleadoRepository _empleados;
     private readonly IRolRepository _roles;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPasswordHasher _passwordHasher;
@@ -33,6 +35,8 @@ public class AuthService : IAuthService
         IRefreshTokenRepository refreshTokens,
         IPasswordResetTokenRepository passwordResetTokens,
         IClienteRepository clientes,
+        IProveedorRepository proveedores,
+        IEmpleadoRepository empleados,
         IRolRepository roles,
         IUnitOfWork unitOfWork,
         IPasswordHasher passwordHasher,
@@ -45,6 +49,8 @@ public class AuthService : IAuthService
         _refreshTokens = refreshTokens;
         _passwordResetTokens = passwordResetTokens;
         _clientes = clientes;
+        _proveedores = proveedores;
+        _empleados = empleados;
         _roles = roles;
         _unitOfWork = unitOfWork;
         _passwordHasher = passwordHasher;
@@ -236,8 +242,10 @@ public class AuthService : IAuthService
         if (!puedeCambiarEmail && !string.Equals(usuario.Email, email, StringComparison.OrdinalIgnoreCase))
             throw new AppException("El email de una cuenta Google no se puede cambiar.", 400);
 
-        if (puedeCambiarEmail && await _usuarios.EmailExistsAsync(email, usuario.Id, cancellationToken))
-            throw new AppException("Ya existe un usuario con ese email.", 409);
+        if (puedeCambiarEmail
+            && (await _usuarios.EmailExistsAsync(email, usuario.Id, cancellationToken)
+                || await _proveedores.EmailExistsAsync(email, cancellationToken: cancellationToken)))
+            throw new AppException("Ese email ya está cargado en el sistema.", 409);
 
         if (ficha is not null)
         {
@@ -246,6 +254,15 @@ public class AuthService : IAuthService
                 throw new AppException("El teléfono es obligatorio.", 400);
             if (telefono.Length > 30)
                 throw new AppException("El teléfono no puede superar 30 caracteres.", 400);
+
+            await ContactoUnicidad.EnsureTelefonoLibreAsync(
+                telefono,
+                ficha.Telefono,
+                _clientes,
+                _proveedores,
+                _empleados,
+                excludeClienteId: ficha.Id,
+                cancellationToken: cancellationToken);
 
             if (!string.IsNullOrWhiteSpace(email)
                 && await _clientes.EmailExistsAsync(email, ficha.Id, cancellationToken))

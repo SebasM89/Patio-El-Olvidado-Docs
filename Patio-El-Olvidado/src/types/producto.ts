@@ -7,6 +7,7 @@ export interface Producto {
   imagen: string | null
   etiquetas: string | null
   activo: boolean
+  promocionesDesactivadas?: number
 }
 
 export interface ProductoFilter {

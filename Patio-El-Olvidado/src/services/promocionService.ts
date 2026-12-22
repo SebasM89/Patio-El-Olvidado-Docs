@@ -8,7 +8,9 @@ import type {
 
 export const promocionService = {
   list(filter: PromocionFilter = {}) {
-    return api.get<Promocion[]>('/api/promociones', { params: filter })
+    return api.get<Promocion[]>('/api/promociones', {
+      params: { ...filter, _: Date.now() },
+    })
   },
   getById(id: number) {
     return api.get<Promocion>(`/api/promociones/${id}`)

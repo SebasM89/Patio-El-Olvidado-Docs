@@ -8,5 +8,5 @@ public interface IProductoService
     Task<IReadOnlyList<ProductoDto>> ListAsync(ProductoFilterQuery filter, CancellationToken cancellationToken = default);
     Task<ProductoDto> CreateAsync(CreateProductoRequest request, CancellationToken cancellationToken = default);
     Task<ProductoDto> UpdateAsync(int id, UpdateProductoRequest request, CancellationToken cancellationToken = default);
-    Task DeleteAsync(int id, CancellationToken cancellationToken = default);
+    Task<ProductoDto> DeleteAsync(int id, CancellationToken cancellationToken = default);
 }

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using PatioElOlvidado.Application.Common;
 using PatioElOlvidado.Application.DTOs.Clientes;
 using PatioElOlvidado.Application.Interfaces;
 using PatioElOlvidado.Domain.Entities;
@@ -74,6 +75,27 @@ public class ClienteRepository : IClienteRepository
         if (excludeId.HasValue)
             query = query.Where(c => c.Id != excludeId.Value);
         return query.AnyAsync(cancellationToken);
+    }
+
+    public async Task<bool> TelefonoExistsAsync(
+        string telefono,
+        int? excludeId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (TelefonoUnicidad.EsPlaceholder(telefono))
+            return false;
+
+        var clave = TelefonoUnicidad.Clave(telefono);
+        if (clave.Length == 0)
+            return false;
+
+        var query = _db.Clientes.AsQueryable();
+        if (excludeId.HasValue)
+            query = query.Where(c => c.Id != excludeId.Value);
+
+        var telefonos = await query.Select(c => c.Telefono).ToListAsync(cancellationToken);
+        return telefonos.Any(t =>
+            !TelefonoUnicidad.EsPlaceholder(t) && TelefonoUnicidad.Equivale(t, telefono));
     }
 
     public Task<bool> UsuarioIdExistsAsync(

@@ -68,7 +68,6 @@ public class ReservasController : ControllerBase
         [FromQuery] int personas,
         [FromQuery] DateOnly fecha,
         [FromQuery] TimeOnly horaInicio,
-        [FromQuery] TimeOnly horaFin,
         [FromQuery] int? reservaId,
         CancellationToken cancellationToken)
     {
@@ -77,7 +76,6 @@ public class ReservasController : ControllerBase
             personas,
             fecha,
             horaInicio,
-            horaFin,
             reservaId,
             cancellationToken);
         return Ok(result);

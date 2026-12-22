@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { proveedorService } from '../services/proveedorService'
+import { usuarioService } from '../services/usuarioService'
+import { clienteService } from '../services/clienteService'
+import { empleadoService } from '../services/empleadoService'
 import type { Proveedor, ProveedorFicha } from '../types/proveedor'
+import { emailNormalizado, emailOcupado, telefonoClave, telefonoOcupado } from '../utils/unicidadContacto'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Textarea from 'primevue/textarea'
@@ -95,6 +99,48 @@ async function save() {
   }
   saving.value = true
   try {
+    const email = form.email.trim()
+    const mismoEmail = emailNormalizado(email) === emailNormalizado(actual.value.email)
+    if (email && !mismoEmail) {
+      try {
+        const [{ data: cuentas }, { data: catalogo }] = await Promise.all([
+          usuarioService.list(),
+          proveedorService.list(),
+        ])
+        const ocupados = [
+          ...cuentas.map((u) => u.email),
+          ...catalogo.filter((p) => p.id !== actual.value!.id).map((p) => p.email),
+        ]
+        if (emailOcupado(email, ocupados)) {
+          error.value = 'Ese email ya está cargado en el sistema.'
+          return
+        }
+      } catch {
+        // La API sigue siendo la fuente de verdad si no se puede consultar el listado.
+      }
+    }
+    const telefono = form.telefono.trim()
+    const mismoTelefono = telefonoClave(telefono) === telefonoClave(actual.value.telefono)
+    if (telefonoClave(telefono) && !mismoTelefono) {
+      try {
+        const [{ data: fichas }, { data: catalogo }, { data: personal }] = await Promise.all([
+          clienteService.list(),
+          proveedorService.list(),
+          empleadoService.list(),
+        ])
+        const ocupados = [
+          ...fichas.map((c) => c.telefono),
+          ...catalogo.filter((p) => p.id !== actual.value!.id).map((p) => p.telefono),
+          ...personal.map((e) => e.telefono),
+        ]
+        if (telefonoOcupado(telefono, ocupados)) {
+          error.value = 'Ese teléfono ya está registrado en la plataforma.'
+          return
+        }
+      } catch {
+        // La API sigue siendo la fuente de verdad si no se puede consultar el listado.
+      }
+    }
     const { data } = await proveedorService.update(actual.value.id, {
       nombre: form.nombre.trim(),
       contacto: form.contacto.trim() || null,

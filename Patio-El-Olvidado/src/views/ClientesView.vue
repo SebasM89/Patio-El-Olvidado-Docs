@@ -2,6 +2,7 @@
 import { nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { clienteService } from '../services/clienteService'
 import type { Cliente } from '../types/cliente'
+import { telefonoOcupado } from '../utils/unicidadContacto'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Dialog from 'primevue/dialog'
@@ -96,6 +97,15 @@ async function save() {
   }
   guardando.value = true
   try {
+    try {
+      const { data: existentes } = await clienteService.list()
+      if (telefonoOcupado(telefono, existentes.map((c) => c.telefono))) {
+        formError.value = 'Ese teléfono ya está registrado en la plataforma.'
+        return
+      }
+    } catch {
+      // La API sigue siendo la fuente de verdad si no se puede consultar el listado.
+    }
     await clienteService.create({
       nombre,
       telefono,

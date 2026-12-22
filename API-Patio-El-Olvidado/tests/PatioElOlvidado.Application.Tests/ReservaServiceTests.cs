@@ -17,7 +17,6 @@ public class ReservaServiceTests
     private static readonly TimeOnly Trece = new(13, 0);
     private static readonly TimeOnly TreceMedia = new(13, 30);
     private static readonly TimeOnly Catorce = new(14, 0);
-
     private sealed record Seed(
         int AdminId,
         int EmpleadoId,
@@ -132,7 +131,7 @@ public class ReservaServiceTests
         var sumaMesas = await db.Mesas.Where(m => m.AmbienteId == data.Ambiente1Id).SumAsync(m => m.Capacidad);
         Assert.True(sumaMesas < 26);
 
-        var creada = await CrearAsync(service, data, Doce, Trece, personas: 26);
+        var creada = await CrearAsync(service, data, Doce, personas: 26);
 
         Assert.Equal(nameof(EstadoReserva.Confirmada), creada.Estado);
         Assert.Equal(26, creada.Personas);
@@ -145,7 +144,7 @@ public class ReservaServiceTests
     {
         var (service, _, data, _) = CreateSut();
         var creada = await service.CreateAsync(
-            Request(data, Doce, Trece, personas: 10, clienteId: data.ClienteAId, ambienteId: data.Ambiente2Id),
+            Request(data, Doce, personas: 10, clienteId: data.ClienteAId, ambienteId: data.Ambiente2Id),
             data.AdminId,
             RolesSistema.Admin);
 
@@ -159,7 +158,7 @@ public class ReservaServiceTests
         var (service, db, data, _) = CreateSut();
 
         var ex = await Assert.ThrowsAsync<AppException>(() =>
-            CrearAsync(service, data, Doce, Trece, personas: 101));
+            CrearAsync(service, data, Doce, personas: 101));
 
         Assert.Equal(400, ex.StatusCode);
         Assert.Equal(0, await db.Reservas.CountAsync());
@@ -169,10 +168,10 @@ public class ReservaServiceTests
     public async Task Solape_60Mas41_409()
     {
         var (service, db, data, _) = CreateSut();
-        await CrearAsync(service, data, Doce, Trece, personas: 60);
+        await CrearAsync(service, data, Doce, personas: 60);
 
         var ex = await Assert.ThrowsAsync<AppException>(() =>
-            CrearAsync(service, data, new TimeOnly(12, 30), TreceMedia, personas: 41));
+            CrearAsync(service, data, new TimeOnly(12, 30), personas: 41));
 
         Assert.Equal(409, ex.StatusCode);
         Assert.Equal(
@@ -185,8 +184,8 @@ public class ReservaServiceTests
     public async Task Solape_60Mas40_Ok()
     {
         var (service, _, data, _) = CreateSut();
-        await CrearAsync(service, data, Doce, Trece, personas: 60);
-        var segunda = await CrearAsync(service, data, Doce, Trece, personas: 40);
+        await CrearAsync(service, data, Doce, personas: 60);
+        var segunda = await CrearAsync(service, data, Doce, personas: 40);
 
         Assert.Equal(nameof(EstadoReserva.Confirmada), segunda.Estado);
         Assert.Equal(40, segunda.Personas);
@@ -196,10 +195,10 @@ public class ReservaServiceTests
     public async Task ExtremosEnContacto_NoSolapa_Ok()
     {
         var (service, _, data, _) = CreateSut();
-        await CrearAsync(service, data, Doce, Trece, personas: 80);
-        var siguiente = await CrearAsync(service, data, Trece, Catorce, personas: 80);
+        await CrearAsync(service, data, Doce, personas: 80);
+        var siguiente = await CrearAsync(service, data, TreceMedia, personas: 80);
 
-        Assert.Equal(Trece, siguiente.HoraInicio);
+        Assert.Equal(TreceMedia, siguiente.HoraInicio);
         Assert.Equal(nameof(EstadoReserva.Confirmada), siguiente.Estado);
     }
 
@@ -207,11 +206,11 @@ public class ReservaServiceTests
     public async Task Pico_NoSumaIngenua_60Cabe_61No()
     {
         var (service, db, data, _) = CreateSut();
-        await CrearAsync(service, data, Doce, Trece, personas: 40);
-        await CrearAsync(service, data, Trece, Catorce, personas: 40);
+        await CrearAsync(service, data, Doce, personas: 40);
+        await CrearAsync(service, data, Trece, personas: 40);
 
-        var cabe = await CrearAsync(service, data, Doce, Catorce, personas: 60);
-        Assert.Equal(60, cabe.Personas);
+        var cabe = await CrearAsync(service, data, new TimeOnly(12, 30), personas: 20);
+        Assert.Equal(20, cabe.Personas);
         Assert.Equal(3, await db.Reservas.CountAsync());
     }
 
@@ -219,45 +218,52 @@ public class ReservaServiceTests
     public async Task Pico_NoSumaIngenua_61NoCabe()
     {
         var (service, db, data, _) = CreateSut();
-        await CrearAsync(service, data, Doce, Trece, personas: 40);
-        await CrearAsync(service, data, Trece, Catorce, personas: 40);
+        await CrearAsync(service, data, Doce, personas: 40);
+        await CrearAsync(service, data, Trece, personas: 40);
 
         var ex = await Assert.ThrowsAsync<AppException>(() =>
-            CrearAsync(service, data, Doce, Catorce, personas: 61));
+            CrearAsync(service, data, new TimeOnly(12, 30), personas: 21));
         Assert.Equal(409, ex.StatusCode);
         Assert.Equal(
-            "No hay capacidad libre en Ambiente 1 para 61 personas en ese horario. Quedan 60.",
+            "No hay capacidad libre en Ambiente 1 para 21 personas en ese horario. Quedan 20.",
             ex.Message);
         Assert.Equal(2, await db.Reservas.CountAsync());
     }
 
     [Fact]
-    public async Task Franja_FinNoPosterior_400()
+    public async Task Alta_HoraLlegadaTarde_400()
     {
         var (service, db, data, _) = CreateSut();
 
-        var igual = await Assert.ThrowsAsync<AppException>(() =>
-            CrearAsync(service, data, Trece, Trece));
-        var invertida = await Assert.ThrowsAsync<AppException>(() =>
-            CrearAsync(service, data, Catorce, Trece));
+        var tarde = await Assert.ThrowsAsync<AppException>(() =>
+            CrearAsync(service, data, new TimeOnly(23, 0)));
 
-        Assert.Equal(400, igual.StatusCode);
-        Assert.Equal(400, invertida.StatusCode);
+        Assert.Equal(400, tarde.StatusCode);
         Assert.Equal(0, await db.Reservas.CountAsync());
+    }
+
+    [Fact]
+    public async Task Alta_CalculaHoraFinInternaNoventaMinutos()
+    {
+        var (service, _, data, _) = CreateSut();
+        var creada = await CrearAsync(service, data, Doce);
+
+        Assert.Equal(Doce, creada.HoraInicio);
+        Assert.Equal(TreceMedia, creada.HoraFin);
     }
 
     [Fact]
     public async Task Cancelada_NoOcupaHorario_Ok()
     {
         var (service, _, data, _) = CreateSut();
-        var original = await CrearAsync(service, data, Doce, Trece, personas: 80);
+        var original = await CrearAsync(service, data, Doce, personas: 80);
         await service.CambiarEstadoAsync(
             original.Id,
             new CambiarEstadoReservaRequest { Estado = nameof(EstadoReserva.Cancelada) },
             data.AdminId,
             RolesSistema.Admin);
 
-        var nueva = await CrearAsync(service, data, Doce, Trece, personas: 80);
+        var nueva = await CrearAsync(service, data, Doce, personas: 80);
         Assert.Equal(nameof(EstadoReserva.Confirmada), nueva.Estado);
         Assert.NotEqual(original.Id, nueva.Id);
     }
@@ -266,7 +272,7 @@ public class ReservaServiceTests
     public async Task Finalizada_NoOcupaHorario_Ok()
     {
         var (service, _, data, _) = CreateSut();
-        var original = await CrearAsync(service, data, Doce, Trece, personas: 80);
+        var original = await CrearAsync(service, data, Doce, personas: 80);
         var finalizada = await service.CambiarEstadoAsync(
             original.Id,
             new CambiarEstadoReservaRequest { Estado = nameof(EstadoReserva.Finalizada) },
@@ -275,7 +281,7 @@ public class ReservaServiceTests
 
         Assert.Equal(nameof(EstadoReserva.Finalizada), finalizada.Estado);
 
-        var nueva = await CrearAsync(service, data, new TimeOnly(12, 15), TreceMedia, personas: 80);
+        var nueva = await CrearAsync(service, data, new TimeOnly(12, 15), personas: 80);
         Assert.Equal(nameof(EstadoReserva.Confirmada), nueva.Estado);
     }
 
@@ -284,11 +290,11 @@ public class ReservaServiceTests
     {
         var (service, _, data, _) = CreateSut();
         var propia = await service.CreateAsync(
-            Request(data, Doce, Trece, personas: 2),
+            Request(data, Doce, personas: 2),
             data.UsuarioClienteAId,
             RolesSistema.Cliente);
         await service.CreateAsync(
-            Request(data, Doce, Trece, personas: 2, clienteId: data.ClienteBId),
+            Request(data, Doce, personas: 2, clienteId: data.ClienteBId),
             data.AdminId,
             RolesSistema.Admin);
 
@@ -315,11 +321,11 @@ public class ReservaServiceTests
     {
         var (service, db, data, _) = CreateSut();
         var ajena = await service.CreateAsync(
-            Request(data, Doce, Trece, personas: 3, clienteId: data.ClienteBId),
+            Request(data, Doce, personas: 3, clienteId: data.ClienteBId),
             data.AdminId,
             RolesSistema.Admin);
         var propia = await service.CreateAsync(
-            Request(data, Doce, Trece, personas: 2),
+            Request(data, Doce, personas: 2),
             data.UsuarioClienteAId,
             RolesSistema.Cliente);
 
@@ -329,7 +335,7 @@ public class ReservaServiceTests
 
         var porOtro = await Assert.ThrowsAsync<AppException>(() =>
             service.CreateAsync(
-                Request(data, Catorce, new TimeOnly(15, 0), personas: 1, clienteId: data.ClienteBId),
+                Request(data, Catorce, personas: 1, clienteId: data.ClienteBId),
                 data.UsuarioClienteAId,
                 RolesSistema.Cliente));
         Assert.Equal(403, porOtro.StatusCode);
@@ -360,9 +366,9 @@ public class ReservaServiceTests
     public async Task Staff_FechaObligatoria_YFiltraPorAmbiente()
     {
         var (service, _, data, _) = CreateSut();
-        await CrearAsync(service, data, Doce, Trece, personas: 2);
+        await CrearAsync(service, data, Doce, personas: 2);
         await service.CreateAsync(
-            Request(data, Doce, Trece, personas: 3, clienteId: data.ClienteAId, ambienteId: data.Ambiente2Id),
+            Request(data, Doce, personas: 3, clienteId: data.ClienteAId, ambienteId: data.Ambiente2Id),
             data.AdminId,
             RolesSistema.Admin);
 
@@ -404,12 +410,12 @@ public class ReservaServiceTests
 
         var sinId = await Assert.ThrowsAsync<AppException>(() =>
             service.CreateAsync(
-                Request(data, Doce, Trece),
+                Request(data, Doce),
                 data.AdminId,
                 RolesSistema.Admin));
         var inactivo = await Assert.ThrowsAsync<AppException>(() =>
             service.CreateAsync(
-                Request(data, Doce, Trece, clienteId: data.ClienteInactivoId),
+                Request(data, Doce, clienteId: data.ClienteInactivoId),
                 data.EmpleadoId,
                 RolesSistema.Empleado));
 
@@ -421,11 +427,11 @@ public class ReservaServiceTests
     public async Task Editar_MismoHorarioPropio_200_YAutoExclusion()
     {
         var (service, _, data, _) = CreateSut();
-        var original = await CrearAsync(service, data, Doce, Trece, personas: 80);
+        var original = await CrearAsync(service, data, Doce, personas: 80);
 
         var editada = await service.UpdateAsync(
             original.Id,
-            UpdateRequest(data, Doce, Trece, personas: 90, clienteId: data.ClienteAId),
+            UpdateRequest(data, Doce, personas: 90, clienteId: data.ClienteAId),
             data.AdminId,
             RolesSistema.Admin);
 
@@ -433,26 +439,26 @@ public class ReservaServiceTests
         Assert.Equal(90, editada.Personas);
         Assert.Equal(nameof(EstadoReserva.Confirmada), editada.Estado);
         Assert.Equal(Doce, editada.HoraInicio);
-        Assert.Equal(Trece, editada.HoraFin);
+        Assert.Equal(TreceMedia, editada.HoraFin);
     }
 
     [Fact]
     public async Task Editar_SolapeConOtraConfirmada_409()
     {
         var (service, db, data, _) = CreateSut();
-        var primera = await CrearAsync(service, data, Doce, Trece, personas: 60);
-        var segunda = await CrearAsync(service, data, Trece, Catorce, personas: 20);
+        var primera = await CrearAsync(service, data, Doce, personas: 60);
+        var segunda = await CrearAsync(service, data, TreceMedia, personas: 20);
 
         var ex = await Assert.ThrowsAsync<AppException>(() =>
             service.UpdateAsync(
                 segunda.Id,
-                UpdateRequest(data, new TimeOnly(12, 30), TreceMedia, personas: 50, clienteId: data.ClienteAId),
+                UpdateRequest(data, new TimeOnly(12, 30), personas: 50, clienteId: data.ClienteAId),
                 data.EmpleadoId,
                 RolesSistema.Empleado));
 
         Assert.Equal(409, ex.StatusCode);
         var persistida = await db.Reservas.FirstAsync(r => r.Id == segunda.Id);
-        Assert.Equal(Trece, persistida.HoraInicio);
+        Assert.Equal(TreceMedia, persistida.HoraInicio);
         Assert.Equal(primera.Id, (await db.Reservas.FirstAsync(r => r.Id == primera.Id)).Id);
     }
 
@@ -460,13 +466,13 @@ public class ReservaServiceTests
     public async Task Editar_PersonasSinCupo_409_NoPisaPersonas()
     {
         var (service, db, data, _) = CreateSut();
-        await CrearAsync(service, data, Doce, Trece, personas: 60);
-        var original = await CrearAsync(service, data, Doce, Trece, personas: 20);
+        await CrearAsync(service, data, Doce, personas: 60);
+        var original = await CrearAsync(service, data, Doce, personas: 20);
 
         var ex = await Assert.ThrowsAsync<AppException>(() =>
             service.UpdateAsync(
                 original.Id,
-                UpdateRequest(data, Doce, Trece, personas: 50, clienteId: data.ClienteAId),
+                UpdateRequest(data, Doce, personas: 50, clienteId: data.ClienteAId),
                 data.AdminId,
                 RolesSistema.Admin));
 
@@ -479,14 +485,14 @@ public class ReservaServiceTests
     public async Task Editar_CanceladaOFinalizada_409()
     {
         var (service, _, data, _) = CreateSut();
-        var cancelada = await CrearAsync(service, data, Doce, Trece);
+        var cancelada = await CrearAsync(service, data, Doce);
         await service.CambiarEstadoAsync(
             cancelada.Id,
             new CambiarEstadoReservaRequest { Estado = nameof(EstadoReserva.Cancelada) },
             data.AdminId,
             RolesSistema.Admin);
 
-        var finalizada = await CrearAsync(service, data, Doce, Trece, personas: 2);
+        var finalizada = await CrearAsync(service, data, Doce, personas: 2);
         await service.CambiarEstadoAsync(
             finalizada.Id,
             new CambiarEstadoReservaRequest { Estado = nameof(EstadoReserva.Finalizada) },
@@ -496,13 +502,13 @@ public class ReservaServiceTests
         var exCancelada = await Assert.ThrowsAsync<AppException>(() =>
             service.UpdateAsync(
                 cancelada.Id,
-                UpdateRequest(data, Catorce, new TimeOnly(15, 0), clienteId: data.ClienteAId),
+                UpdateRequest(data, Catorce, clienteId: data.ClienteAId),
                 data.AdminId,
                 RolesSistema.Admin));
         var exFinalizada = await Assert.ThrowsAsync<AppException>(() =>
             service.UpdateAsync(
                 finalizada.Id,
-                UpdateRequest(data, Catorce, new TimeOnly(15, 0), personas: 2, clienteId: data.ClienteAId),
+                UpdateRequest(data, Catorce, personas: 2, clienteId: data.ClienteAId),
                 data.AdminId,
                 RolesSistema.Admin));
 
@@ -515,17 +521,17 @@ public class ReservaServiceTests
     {
         var (service, _, data, _) = CreateSut();
         var propia = await service.CreateAsync(
-            Request(data, Doce, Trece, personas: 2),
+            Request(data, Doce, personas: 2),
             data.UsuarioClienteAId,
             RolesSistema.Cliente);
         var ajena = await service.CreateAsync(
-            Request(data, Doce, Trece, personas: 3, clienteId: data.ClienteBId),
+            Request(data, Doce, personas: 3, clienteId: data.ClienteBId),
             data.AdminId,
             RolesSistema.Admin);
 
         var editada = await service.UpdateAsync(
             propia.Id,
-            UpdateRequest(data, Catorce, new TimeOnly(15, 0), personas: 2),
+            UpdateRequest(data, Catorce, personas: 2),
             data.UsuarioClienteAId,
             RolesSistema.Cliente);
         Assert.Equal(Catorce, editada.HoraInicio);
@@ -534,7 +540,7 @@ public class ReservaServiceTests
         var ajenaEx = await Assert.ThrowsAsync<AppException>(() =>
             service.UpdateAsync(
                 ajena.Id,
-                UpdateRequest(data, Catorce, new TimeOnly(15, 0), clienteId: data.ClienteAId),
+                UpdateRequest(data, Catorce, clienteId: data.ClienteAId),
                 data.UsuarioClienteAId,
                 RolesSistema.Cliente));
         Assert.Equal(403, ajenaEx.StatusCode);
@@ -542,7 +548,7 @@ public class ReservaServiceTests
         var otroCliente = await Assert.ThrowsAsync<AppException>(() =>
             service.UpdateAsync(
                 propia.Id,
-                UpdateRequest(data, Catorce, new TimeOnly(15, 0), personas: 2, clienteId: data.ClienteBId),
+                UpdateRequest(data, Catorce, personas: 2, clienteId: data.ClienteBId),
                 data.UsuarioClienteAId,
                 RolesSistema.Cliente));
         Assert.Equal(403, otroCliente.StatusCode);
@@ -552,11 +558,11 @@ public class ReservaServiceTests
     public async Task Staff_EditaCualquierConfirmada_CambiaCliente()
     {
         var (service, _, data, _) = CreateSut();
-        var original = await CrearAsync(service, data, Doce, Trece);
+        var original = await CrearAsync(service, data, Doce);
 
         var editada = await service.UpdateAsync(
             original.Id,
-            UpdateRequest(data, Doce, Trece, personas: 2, clienteId: data.ClienteBId),
+            UpdateRequest(data, Doce, personas: 2, clienteId: data.ClienteBId),
             data.EmpleadoId,
             RolesSistema.Empleado);
 
@@ -568,9 +574,9 @@ public class ReservaServiceTests
     public async Task Vencida_ConfirmadaPasaAFinalizada_AlConsultarYListar()
     {
         var (service, db, data, clock) = CreateSut();
-        var creada = await CrearAsync(service, data, Doce, Trece);
+        var creada = await CrearAsync(service, data, Doce);
 
-        clock.UtcNow = UtcDeLocal(Fecha, Trece);
+        clock.UtcNow = UtcDeLocal(Fecha, TreceMedia);
 
         var porId = await service.GetByIdAsync(creada.Id, data.AdminId, RolesSistema.Admin);
         Assert.NotNull(porId);
@@ -592,7 +598,7 @@ public class ReservaServiceTests
     public async Task CanceladaVencida_QuedaIntacta()
     {
         var (service, db, data, clock) = CreateSut();
-        var original = await CrearAsync(service, data, Doce, Trece);
+        var original = await CrearAsync(service, data, Doce);
         await service.CambiarEstadoAsync(
             original.Id,
             new CambiarEstadoReservaRequest { Estado = nameof(EstadoReserva.Cancelada) },
@@ -612,18 +618,18 @@ public class ReservaServiceTests
     public async Task AltaOEdicion_HoraFinYaCumplida_400()
     {
         var (service, db, data, clock) = CreateSut();
-        var vigente = await CrearAsync(service, data, Catorce, new TimeOnly(15, 0));
+        var vigente = await CrearAsync(service, data, Catorce);
 
-        clock.UtcNow = UtcDeLocal(Fecha, Trece);
+        clock.UtcNow = UtcDeLocal(Fecha, TreceMedia);
 
         var alta = await Assert.ThrowsAsync<AppException>(() =>
-            CrearAsync(service, data, Doce, Trece, personas: 2));
+            CrearAsync(service, data, Doce, personas: 2));
         Assert.Equal(400, alta.StatusCode);
 
         var edicion = await Assert.ThrowsAsync<AppException>(() =>
             service.UpdateAsync(
                 vigente.Id,
-                UpdateRequest(data, Doce, Trece, clienteId: data.ClienteAId),
+                UpdateRequest(data, Doce, clienteId: data.ClienteAId),
                 data.AdminId,
                 RolesSistema.Admin));
         Assert.Equal(400, edicion.StatusCode);
@@ -634,7 +640,7 @@ public class ReservaServiceTests
     public async Task Staff_FinalizaAMano_ConfirmadaVigente()
     {
         var (service, _, data, clock) = CreateSut();
-        var original = await CrearAsync(service, data, Doce, Trece);
+        var original = await CrearAsync(service, data, Doce);
         clock.UtcNow = UtcDeLocal(Fecha, new TimeOnly(12, 30));
 
         var finalizada = await service.CambiarEstadoAsync(
@@ -650,7 +656,7 @@ public class ReservaServiceTests
     public async Task AntesDeHoraFin_SigueConfirmada()
     {
         var (service, _, data, clock) = CreateSut();
-        var creada = await CrearAsync(service, data, Doce, Trece);
+        var creada = await CrearAsync(service, data, Doce);
         clock.UtcNow = UtcDeLocal(Fecha, new TimeOnly(12, 59));
 
         var consultada = await service.GetByIdAsync(creada.Id, data.AdminId, RolesSistema.Admin);
@@ -661,9 +667,9 @@ public class ReservaServiceTests
     public async Task Staff_FiltraPorClienteId()
     {
         var (service, _, data, _) = CreateSut();
-        await CrearAsync(service, data, Doce, Trece, personas: 2);
+        await CrearAsync(service, data, Doce, personas: 2);
         await service.CreateAsync(
-            Request(data, Doce, Trece, personas: 3, clienteId: data.ClienteBId),
+            Request(data, Doce, personas: 3, clienteId: data.ClienteBId),
             data.AdminId,
             RolesSistema.Admin);
 
@@ -738,8 +744,8 @@ public class ReservaServiceTests
     public async Task Staff_FiltraPorHoras_SolapeSinContacto()
     {
         var (service, _, data, _) = CreateSut();
-        var primera = await CrearAsync(service, data, Doce, Trece);
-        var segunda = await CrearAsync(service, data, Trece, Catorce);
+        var primera = await CrearAsync(service, data, Doce);
+        var segunda = await CrearAsync(service, data, TreceMedia);
 
         var dia = await service.ListAsync(
             new ReservaFilterQuery { Fecha = Fecha },
@@ -754,14 +760,14 @@ public class ReservaServiceTests
         Assert.Equal(2, soloDesde.Count);
 
         var desdeEnFin = await service.ListAsync(
-            new ReservaFilterQuery { Fecha = Fecha, HoraDesde = Trece },
+            new ReservaFilterQuery { Fecha = Fecha, HoraDesde = TreceMedia },
             data.EmpleadoId,
             RolesSistema.Empleado);
         var despuesDeTrece = Assert.Single(desdeEnFin);
         Assert.Equal(segunda.Id, despuesDeTrece.Id);
 
         var soloHasta = await service.ListAsync(
-            new ReservaFilterQuery { Fecha = Fecha, HoraHasta = Trece },
+            new ReservaFilterQuery { Fecha = Fecha, HoraHasta = TreceMedia },
             data.AdminId,
             RolesSistema.Admin);
         var antesDeTrece = Assert.Single(soloHasta);
@@ -772,14 +778,14 @@ public class ReservaServiceTests
             {
                 Fecha = Fecha,
                 HoraDesde = new TimeOnly(12, 30),
-                HoraHasta = new TimeOnly(13, 30)
+                HoraHasta = Catorce
             },
             data.EmpleadoId,
             RolesSistema.Empleado);
         Assert.Equal(2, franja.Count);
 
         var contactoHasta = await service.ListAsync(
-            new ReservaFilterQuery { Fecha = Fecha, HoraDesde = Doce, HoraHasta = Trece },
+            new ReservaFilterQuery { Fecha = Fecha, HoraDesde = Doce, HoraHasta = TreceMedia },
             data.AdminId,
             RolesSistema.Admin);
         var soloPrimera = Assert.Single(contactoHasta);
@@ -826,7 +832,7 @@ public class ReservaServiceTests
         await db.SaveChangesAsync();
 
         var ex = await Assert.ThrowsAsync<AppException>(() =>
-            CrearAsync(service, data, new TimeOnly(12, 30), TreceMedia, personas: 31));
+            CrearAsync(service, data, new TimeOnly(12, 30), personas: 31));
 
         Assert.Equal(409, ex.StatusCode);
         Assert.Contains("No hay capacidad libre en Ambiente 1", ex.Message);
@@ -851,7 +857,7 @@ public class ReservaServiceTests
         });
         await db.SaveChangesAsync();
 
-        var reserva = await CrearAsync(service, data, Doce, Trece, personas: 80);
+        var reserva = await CrearAsync(service, data, Doce, personas: 80);
         Assert.Equal(nameof(EstadoReserva.Confirmada), reserva.Estado);
     }
 
@@ -859,16 +865,16 @@ public class ReservaServiceTests
     public async Task Disponibilidad_AlcanzaTrueOFalse_Sin409()
     {
         var (service, _, data, _) = CreateSut();
-        await CrearAsync(service, data, Doce, Trece, personas: 60);
+        await CrearAsync(service, data, Doce, personas: 60);
 
         var alcanza = await service.ConsultarDisponibilidadAsync(
-            data.Ambiente1Id, 40, Fecha, Doce, Trece, excluirReservaId: null);
+            data.Ambiente1Id, 40, Fecha, Doce, excluirReservaId: null);
         Assert.True(alcanza.Alcanza);
         Assert.Equal(60, alcanza.PersonasOcupadas);
         Assert.Equal(40, alcanza.CapacidadDisponible);
 
         var noAlcanza = await service.ConsultarDisponibilidadAsync(
-            data.Ambiente1Id, 41, Fecha, Doce, Trece, excluirReservaId: null);
+            data.Ambiente1Id, 41, Fecha, Doce, excluirReservaId: null);
         Assert.False(noAlcanza.Alcanza);
         Assert.Equal(40, noAlcanza.CapacidadDisponible);
     }
@@ -877,10 +883,10 @@ public class ReservaServiceTests
     public async Task Disponibilidad_EdicionExcluyeLaPropia()
     {
         var (service, _, data, _) = CreateSut();
-        var propia = await CrearAsync(service, data, Doce, Trece, personas: 80);
+        var propia = await CrearAsync(service, data, Doce, personas: 80);
 
         var preview = await service.ConsultarDisponibilidadAsync(
-            data.Ambiente1Id, 90, Fecha, Doce, Trece, excluirReservaId: propia.Id);
+            data.Ambiente1Id, 90, Fecha, Doce, excluirReservaId: propia.Id);
 
         Assert.True(preview.Alcanza);
         Assert.Equal(0, preview.PersonasOcupadas);
@@ -939,7 +945,6 @@ public class ReservaServiceTests
     private static UpdateReservaRequest UpdateRequest(
         Seed data,
         TimeOnly inicio,
-        TimeOnly fin,
         int personas = 2,
         int? clienteId = null)
         => new()
@@ -947,7 +952,6 @@ public class ReservaServiceTests
             AmbienteId = data.Ambiente1Id,
             Fecha = Fecha,
             HoraInicio = inicio,
-            HoraFin = fin,
             Personas = personas,
             ClienteId = clienteId
         };
@@ -956,17 +960,15 @@ public class ReservaServiceTests
         ReservaService service,
         Seed data,
         TimeOnly inicio,
-        TimeOnly fin,
         int personas = 2)
         => service.CreateAsync(
-            Request(data, inicio, fin, personas, data.ClienteAId),
+            Request(data, inicio, personas, data.ClienteAId),
             data.AdminId,
             RolesSistema.Admin);
 
     private static CreateReservaRequest Request(
         Seed data,
         TimeOnly inicio,
-        TimeOnly fin,
         int personas = 2,
         int? clienteId = null,
         int? ambienteId = null)
@@ -975,7 +977,6 @@ public class ReservaServiceTests
             AmbienteId = ambienteId ?? data.Ambiente1Id,
             Fecha = Fecha,
             HoraInicio = inicio,
-            HoraFin = fin,
             Personas = personas,
             ClienteId = clienteId
         };

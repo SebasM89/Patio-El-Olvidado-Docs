@@ -14,5 +14,6 @@ public interface IClienteRepository
     Task AddAsync(Cliente cliente, CancellationToken cancellationToken = default);
     Task UpdateAsync(Cliente cliente, CancellationToken cancellationToken = default);
     Task<bool> EmailExistsAsync(string email, int? excludeId = null, CancellationToken cancellationToken = default);
+    Task<bool> TelefonoExistsAsync(string telefono, int? excludeId = null, CancellationToken cancellationToken = default);
     Task<bool> UsuarioIdExistsAsync(int usuarioId, int? excludeId = null, CancellationToken cancellationToken = default);
 }

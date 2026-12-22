@@ -13,6 +13,8 @@ public class ClienteService : IClienteService
     private readonly IPedidoRepository _pedidos;
     private readonly IPedidoService _pedidoService;
     private readonly IUsuarioRepository _usuarios;
+    private readonly IProveedorRepository _proveedores;
+    private readonly IEmpleadoRepository _empleados;
     private readonly IUnitOfWork _unitOfWork;
 
     public ClienteService(
@@ -20,12 +22,16 @@ public class ClienteService : IClienteService
         IPedidoRepository pedidos,
         IPedidoService pedidoService,
         IUsuarioRepository usuarios,
+        IProveedorRepository proveedores,
+        IEmpleadoRepository empleados,
         IUnitOfWork unitOfWork)
     {
         _clientes = clientes;
         _pedidos = pedidos;
         _pedidoService = pedidoService;
         _usuarios = usuarios;
+        _proveedores = proveedores;
+        _empleados = empleados;
         _unitOfWork = unitOfWork;
     }
 
@@ -64,6 +70,7 @@ public class ClienteService : IClienteService
         CancellationToken cancellationToken = default)
     {
         await EnsureEmailUniqueAsync(request.Email, excludeId: null, cancellationToken);
+        await EnsureTelefonoUniqueAsync(request.Telefono, excludeId: null, telefonoActual: null, cancellationToken);
         await EnsureUsuarioLinkAsync(request.UsuarioId, excludeId: null, cancellationToken);
 
         var cliente = new Cliente
@@ -90,6 +97,7 @@ public class ClienteService : IClienteService
             ?? throw new AppException("Cliente no encontrado.", StatusCodes.Status404NotFound);
 
         await EnsureEmailUniqueAsync(request.Email, excludeId: id, cancellationToken);
+        await EnsureTelefonoUniqueAsync(request.Telefono, excludeId: id, cliente.Telefono, cancellationToken);
         await EnsureUsuarioLinkAsync(request.UsuarioId, excludeId: id, cancellationToken);
 
         cliente.Nombre = request.Nombre.Trim();
@@ -180,6 +188,20 @@ public class ClienteService : IClienteService
         if (await _clientes.EmailExistsAsync(normalized, excludeId, cancellationToken))
             throw new AppException("Ya existe un cliente con ese email.", StatusCodes.Status409Conflict);
     }
+
+    private Task EnsureTelefonoUniqueAsync(
+        string telefono,
+        int? excludeId,
+        string? telefonoActual,
+        CancellationToken cancellationToken)
+        => ContactoUnicidad.EnsureTelefonoLibreAsync(
+            telefono,
+            telefonoActual,
+            _clientes,
+            _proveedores,
+            _empleados,
+            excludeClienteId: excludeId,
+            cancellationToken: cancellationToken);
 
     private async Task EnsureUsuarioLinkAsync(
         int? usuarioId,

@@ -3,7 +3,7 @@
 ## Usuario
 - id
 - nombre
-- email (único)
+- email (único entre cuentas, cualquier estado, y no reutiliza el email de un proveedor; comparación trim, sin distinguir mayúsculas; `UX_Usuarios_Email`)
 - passwordHash (NVARCHAR(255) NULL; obligatorio si AuthProvider ∈ {Local, LocalAndGoogle} — CK_Usuarios_Password_PorProvider)
 - googleSub (NVARCHAR(128) NULL; sub de Google OpenID; único filtrado UX_Usuarios_GoogleSub WHERE GoogleSub IS NOT NULL)
 - authProvider (NVARCHAR(20) NOT NULL DEFAULT N'Local'; CHECK Local | Google | LocalAndGoogle)
@@ -85,7 +85,7 @@
 ## Cliente
 - id
 - nombre
-- telefono
+- telefono (obligatorio, único entre fichas Cliente; la comparación usa solo dígitos e ignora el prefijo +54 o 549; el valor se guarda recortado y `IX_Clientes_Telefono` no es único)
 - email (opcional, único si no null)
 - visitas (≥ 0; se incrementa al cobro completo del pedido)
 - usuarioId (opcional, único → Usuarios rol Cliente)
@@ -143,14 +143,15 @@
 - clienteId (FK Clientes ON DELETE NO ACTION)
 - ambienteId INT NOT NULL, FK Ambientes ON DELETE NO ACTION (FK_Reservas_Ambientes). La reserva ocupa capacidad del ambiente (personas), no mesas.
 - fecha (DATE, día civil, no UTC)
-- horaInicio / horaFin (TIME; horaFin > horaInicio)
+- horaInicio (TIME; horario de llegada que indica el usuario)
+- horaFin (TIME; interno. En alta y edición: horaInicio + 90 minutos. CHECK CK_Reservas_HoraFin: HoraFin > HoraInicio. Filas ya persistidas conservan su HoraFin hasta editarlas)
 - personas (1..100; CHECK CK_Reservas_Personas: Personas > 0 AND Personas <= 100; no mayor que el tope del ambiente)
 - estado (Confirmada | Cancelada | Finalizada)
 - creadoPorUsuarioId (FK Usuarios ON DELETE NO ACTION)
 - fechaCreacion (DATETIME2, default SYSUTCDATETIME())
 - índice IX_Reservas_AmbienteId_Fecha (AmbienteId, Fecha)
 - Sin MesaId. Sin tabla ReservaMesas.
-- `fecha`, `horaInicio` y `horaFin` se interpretan en America/Argentina/Cordoba (en Windows, Argentina Standard Time si IANA no resuelve). No son UTC.
+- `fecha`, `horaInicio` y `horaFin` se interpretan en America/Argentina/Cordoba (en Windows, Argentina Standard Time si IANA no resuelve). No son UTC. La UI muestra `horaInicio` como horario de llegada.
 - GET de listado o detalle puede persistir el paso de Confirmada a Finalizada cuando ahoraLocal >= Fecha+HoraFin. Cancelada no se modifica.
 
 ## Caja
@@ -195,8 +196,8 @@
 - id INT IDENTITY PK
 - nombre NVARCHAR(100) NOT NULL, único (UX_Proveedores_Nombre)
 - contacto NVARCHAR(100) NULL
-- telefono NVARCHAR(30) NULL
-- email NVARCHAR(150) NULL, sin único
+- telefono NVARCHAR(30) NULL (opcional; único en la plataforma si está informado: fichas Cliente, otros proveedores y empleados; vacíos no chocan)
+- email NVARCHAR(150) NULL (opcional; único en el sistema si está informado: otras cuentas y otros proveedores; vacíos no chocan; sin índice único SQL)
 - notas NVARCHAR(300) NULL
 - activo BIT NOT NULL DEFAULT 1
 - índice IX_Proveedores_Activo (Activo)

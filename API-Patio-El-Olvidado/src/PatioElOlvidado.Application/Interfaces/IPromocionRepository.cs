@@ -38,4 +38,11 @@ public interface IPromocionRepository
 
     Task AddAsync(Promocion promocion, CancellationToken cancellationToken = default);
     Task UpdateAsync(Promocion promocion, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Promociones activas que incluyen el producto. Vacío si no hay ninguna.
+    /// </summary>
+    Task<IReadOnlyList<Promocion>> ListActivasQueIncluyenProductoAsync(
+        int productoId,
+        CancellationToken cancellationToken = default);
 }

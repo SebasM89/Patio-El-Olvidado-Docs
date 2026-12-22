@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { usuarioService } from '../services/usuarioService'
+import { proveedorService } from '../services/proveedorService'
 import type { RolCatalogo, Usuario, UsuarioPayload } from '../types/usuario'
 import type { Empleado, PuestoCatalogo } from '../types/empleado'
 import { formatFechaHora } from '../utils/fechaHora'
+import { emailNormalizado, emailOcupado } from '../utils/unicidadContacto'
 import FichaEmpleadoDialog from './FichaEmpleadoDialog.vue'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
@@ -124,22 +126,42 @@ async function saveCuenta() {
       return
     }
   }
-  const payload: UsuarioPayload = {
-    nombre: form.nombre.trim(),
-    email: form.email.trim(),
-    rolId: form.rolId,
-  }
-  if (form.password.trim()) {
-    payload.password = form.password
-  }
-  if (necesitaFicha.value) {
-    payload.puestoId = form.puestoId
-    payload.tarifaHora = Number(form.tarifaHora)
-    payload.telefono = form.telefono.trim() || null
-    payload.empleadoId = form.empleadoId
-  }
   saving.value = true
   try {
+    const mismoEmail =
+      emailNormalizado(form.email) === emailNormalizado(props.usuario.email)
+    if (!mismoEmail) {
+      try {
+        const [{ data: cuentas }, { data: catalogo }] = await Promise.all([
+          usuarioService.list(),
+          proveedorService.list(),
+        ])
+        const ocupados = [
+          ...cuentas.filter((u) => u.id !== props.usuario!.id).map((u) => u.email),
+          ...catalogo.map((p) => p.email),
+        ]
+        if (emailOcupado(form.email, ocupados)) {
+          error.value = 'Ese email ya está cargado en el sistema.'
+          return
+        }
+      } catch {
+        // La API sigue siendo la fuente de verdad si no se puede consultar el listado.
+      }
+    }
+    const payload: UsuarioPayload = {
+      nombre: form.nombre.trim(),
+      email: form.email.trim(),
+      rolId: form.rolId,
+    }
+    if (form.password.trim()) {
+      payload.password = form.password
+    }
+    if (necesitaFicha.value) {
+      payload.puestoId = form.puestoId
+      payload.tarifaHora = Number(form.tarifaHora)
+      payload.telefono = form.telefono.trim() || null
+      payload.empleadoId = form.empleadoId
+    }
     const { data } = await usuarioService.update(props.usuario.id, payload)
     fillForm(data)
     success.value = 'Cuenta actualizada.'

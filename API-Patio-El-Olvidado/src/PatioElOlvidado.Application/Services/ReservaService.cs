@@ -101,8 +101,9 @@ public class ReservaService : IReservaService
         CancellationToken cancellationToken = default)
     {
         await FinalizarVencidasAsync(cancellationToken);
-        ValidarFranjaYPersonas(request.HoraInicio, request.HoraFin, request.Personas);
-        RechazarSiHoraFinCumplida(request.Fecha, request.HoraFin);
+        var horaFin = ResolverHoraFin(request.HoraInicio);
+        ValidarPersonas(request.Personas);
+        RechazarSiHoraFinCumplida(request.Fecha, horaFin);
 
         var cliente = await ResolveClienteAltaAsync(request, creadoPorUsuarioId, rol, cancellationToken);
         var ambiente = await ResolverAmbienteAsync(request.AmbienteId, request.Personas, cancellationToken);
@@ -115,7 +116,7 @@ public class ReservaService : IReservaService
                 request.Personas,
                 request.Fecha,
                 request.HoraInicio,
-                request.HoraFin,
+                horaFin,
                 excluirReservaId: null,
                 excluirEventoId: null,
                 ct);
@@ -126,7 +127,7 @@ public class ReservaService : IReservaService
                 AmbienteId = ambiente.Id,
                 Fecha = request.Fecha,
                 HoraInicio = request.HoraInicio,
-                HoraFin = request.HoraFin,
+                HoraFin = horaFin,
                 Personas = request.Personas,
                 Estado = EstadoReserva.Confirmada,
                 CreadoPorUsuarioId = creadoPorUsuarioId,
@@ -149,8 +150,9 @@ public class ReservaService : IReservaService
         CancellationToken cancellationToken = default)
     {
         await FinalizarVencidasAsync(cancellationToken);
-        ValidarFranjaYPersonas(request.HoraInicio, request.HoraFin, request.Personas);
-        RechazarSiHoraFinCumplida(request.Fecha, request.HoraFin);
+        var horaFin = ResolverHoraFin(request.HoraInicio);
+        ValidarPersonas(request.Personas);
+        RechazarSiHoraFinCumplida(request.Fecha, horaFin);
 
         var reserva = await _reservas.GetByIdAsync(id, cancellationToken)
             ?? throw new AppException("Reserva no encontrada.", StatusCodes.Status404NotFound);
@@ -182,7 +184,7 @@ public class ReservaService : IReservaService
                 request.Personas,
                 request.Fecha,
                 request.HoraInicio,
-                request.HoraFin,
+                horaFin,
                 excluirReservaId: actual.Id,
                 excluirEventoId: null,
                 ct);
@@ -191,7 +193,7 @@ public class ReservaService : IReservaService
             actual.AmbienteId = ambiente.Id;
             actual.Fecha = request.Fecha;
             actual.HoraInicio = request.HoraInicio;
-            actual.HoraFin = request.HoraFin;
+            actual.HoraFin = horaFin;
             actual.Personas = request.Personas;
             actual.Cliente = cliente;
             actual.Ambiente = ambiente;
@@ -241,12 +243,12 @@ public class ReservaService : IReservaService
         int personas,
         DateOnly fecha,
         TimeOnly horaInicio,
-        TimeOnly horaFin,
         int? excluirReservaId,
         CancellationToken cancellationToken = default)
     {
         await FinalizarVencidasAsync(cancellationToken);
-        ValidarFranjaYPersonas(horaInicio, horaFin, personas);
+        var horaFin = ResolverHoraFin(horaInicio);
+        ValidarPersonas(personas);
         var ambiente = await ResolverAmbienteAsync(ambienteId, personas, cancellationToken);
         return await _disponibilidad.ConsultarAsync(
             ambiente,
@@ -356,13 +358,18 @@ public class ReservaService : IReservaService
             finFiltro);
     }
 
-    private void ValidarFranjaYPersonas(TimeOnly horaInicio, TimeOnly horaFin, int personas)
+    private static TimeOnly ResolverHoraFin(TimeOnly horaInicio)
     {
-        if (horaFin <= horaInicio)
+        if (!ReservaRules.TryCalcularHoraFin(horaInicio, out var horaFin))
             throw new AppException(
-                "La hora de fin debe ser posterior a la hora de inicio.",
+                "El horario de llegada es demasiado tarde para la duración de la reserva.",
                 StatusCodes.Status400BadRequest);
 
+        return horaFin;
+    }
+
+    private static void ValidarPersonas(int personas)
+    {
         if (personas <= 0)
             throw new AppException(
                 "La cantidad de personas debe ser mayor a cero.",
@@ -379,7 +386,7 @@ public class ReservaService : IReservaService
         var ahoraLocal = ReservaRules.AhoraLocal(_clock.GetUtcNow());
         if (ReservaRules.YaCumplioHoraFin(fecha, horaFin, ahoraLocal))
             throw new AppException(
-                "No se puede reservar un horario cuya hora de fin ya se cumplió.",
+                "No se puede reservar un horario que ya venció.",
                 StatusCodes.Status400BadRequest);
     }
 

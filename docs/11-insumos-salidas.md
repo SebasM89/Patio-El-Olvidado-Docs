@@ -7,7 +7,7 @@ Entradas
 - Clientes (Empleado en `/clientes`: nombre, teléfono y email opcional; búsqueda en tiempo real por `q`; Limpiar filtros; tabla de a 15 filas por página; Admin sigue el alta de cuenta en Usuarios)
 - Empleados (edición de ficha existente desde Usuarios; puestoId de catálogo)
 - Puestos (catálogo de solo lectura)
-- Reservas (alta/edición: ambienteId, fecha, horaInicio, horaFin, personas, clienteId; agenda staff: fecha, ambienteId, clienteId, horaDesde, horaHasta en TIME civil BA; Limpiar filtros; consulta de cupo Cliente: fecha, horaInicio, horaFin, ambienteId, personas; Limpiar filtros de cupo)
+- Reservas (alta/edición: ambienteId, fecha, horaInicio como hora de llegada, personas, clienteId; horaFin interna = horaInicio + 90 minutos; agenda staff: fecha, ambienteId, clienteId, horaDesde, horaHasta en TIME civil BA; Limpiar filtros; consulta de cupo Cliente: fecha, horaInicio, ambienteId, personas; Limpiar filtros de cupo)
 - Promociones (alta/edición: nombre, descripcion, tipo Comida|Bebida|Picada|Comida y bebida, alcance Cliente|General, comprasCada entero mayor o igual a 1, vigenteDesde, vigenteHasta; activo en edición)
 - Pedido del personal: promocionId opcional, vigente y disponible para el cliente o general
 

@@ -11,4 +11,5 @@ public interface IEmpleadoRepository
     Task AddAsync(Empleado empleado, CancellationToken cancellationToken = default);
     Task UpdateAsync(Empleado empleado, CancellationToken cancellationToken = default);
     Task<bool> UsuarioIdExistsAsync(int usuarioId, int? excludeId = null, CancellationToken cancellationToken = default);
+    Task<bool> TelefonoExistsAsync(string telefono, int? excludeId = null, CancellationToken cancellationToken = default);
 }

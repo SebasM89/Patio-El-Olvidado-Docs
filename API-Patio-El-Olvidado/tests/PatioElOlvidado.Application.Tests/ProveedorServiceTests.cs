@@ -15,7 +15,12 @@ public class ProveedorServiceTests
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
         var db = new AppDbContext(options);
-        var service = new ProveedorService(new ProveedorRepository(db), new UnitOfWork(db));
+        var service = new ProveedorService(
+            new ProveedorRepository(db),
+            new UsuarioRepository(db),
+            new ClienteRepository(db),
+            new EmpleadoRepository(db),
+            new UnitOfWork(db));
         return (service, db);
     }
 
@@ -87,5 +92,82 @@ public class ProveedorServiceTests
 
         var activos = await service.ListAsync(new ProveedorFilterQuery { Activo = true });
         Assert.DoesNotContain(activos, p => p.Id == creado.Id);
+    }
+
+    [Fact]
+    public async Task Create_EmailDeCuenta_409()
+    {
+        var (service, db) = CreateSut();
+        var rol = new PatioElOlvidado.Domain.Entities.Rol { Nombre = "Admin", Descripcion = "Admin" };
+        db.Roles.Add(rol);
+        db.SaveChanges();
+        db.Usuarios.Add(new PatioElOlvidado.Domain.Entities.Usuario
+        {
+            Nombre = "Admin Uno",
+            Email = "admin@patioelolvidado.local",
+            PasswordHash = "x",
+            RolId = rol.Id,
+            Estado = "Activo"
+        });
+        await db.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            service.CreateAsync(new CreateProveedorRequest
+            {
+                Nombre = "Prov Mail",
+                Email = " Admin@PatioElOlvidado.local "
+            }));
+        Assert.Equal(409, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_TelefonoDeOtroProveedor_409()
+    {
+        var (service, _) = CreateSut();
+        await service.CreateAsync(new CreateProveedorRequest
+        {
+            Nombre = "Uno",
+            Telefono = "3415551001"
+        });
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            service.CreateAsync(new CreateProveedorRequest
+            {
+                Nombre = "Dos",
+                Telefono = "+54 341-555 1001"
+            }));
+        Assert.Equal(409, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task Update_MismoEmailYTelefono_Ok()
+    {
+        var (service, _) = CreateSut();
+        var creado = await service.CreateAsync(new CreateProveedorRequest
+        {
+            Nombre = "Almacen",
+            Telefono = "3415551001",
+            Email = "almacen@central.local"
+        });
+
+        var updated = await service.UpdateAsync(creado.Id, new UpdateProveedorRequest
+        {
+            Nombre = "Almacen",
+            Telefono = "3415551001",
+            Email = "Almacen@Central.local",
+            Activo = true
+        });
+
+        Assert.Equal("3415551001", updated.Telefono);
+        Assert.Equal("almacen@central.local", updated.Email);
+    }
+
+    [Fact]
+    public async Task Create_EmailYTelefonoVacios_NoChocan()
+    {
+        var (service, _) = CreateSut();
+        await service.CreateAsync(new CreateProveedorRequest { Nombre = "Vacio Uno" });
+        var dos = await service.CreateAsync(new CreateProveedorRequest { Nombre = "Vacio Dos" });
+        Assert.True(dos.Id > 0);
     }
 }

@@ -16,7 +16,10 @@ public class ProductoServiceTests
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
         var db = new AppDbContext(options);
-        var service = new ProductoService(new ProductoRepository(db), new UnitOfWork(db));
+        var service = new ProductoService(
+            new ProductoRepository(db),
+            new PromocionRepository(db),
+            new UnitOfWork(db));
         return (service, db);
     }
 
@@ -142,4 +145,88 @@ public class ProductoServiceTests
 
         Assert.Equal(404, ex.StatusCode);
     }
+
+    [Fact]
+    public async Task Delete_DesactivaPromocionesActivasQueIncluyenElProducto()
+    {
+        var (service, db) = CreateSut();
+        var agua = await service.CreateAsync(new CreateProductoRequest
+        {
+            Nombre = "Agua mineral 1,5 L",
+            Precio = 1500m,
+            Categoria = "Bebidas"
+        });
+        var otra = await service.CreateAsync(new CreateProductoRequest
+        {
+            Nombre = "Limonada",
+            Precio = 1800m,
+            Categoria = "Bebidas"
+        });
+
+        var promoAgua = NuevaPromocion("Promo agua", agua.Id);
+        var promoOtra = NuevaPromocion("Promo limonada", otra.Id);
+        var promoYaInactiva = NuevaPromocion("Promo pausada", agua.Id, activo: false);
+        db.Promociones.AddRange(promoAgua, promoOtra, promoYaInactiva);
+        await db.SaveChangesAsync();
+
+        var baja = await service.DeleteAsync(agua.Id);
+
+        Assert.False(baja.Activo);
+        Assert.Equal(1, baja.PromocionesDesactivadas);
+        Assert.False((await db.Promociones.SingleAsync(p => p.Id == promoAgua.Id)).Activo);
+        Assert.True((await db.Promociones.SingleAsync(p => p.Id == promoOtra.Id)).Activo);
+        Assert.False((await db.Promociones.SingleAsync(p => p.Id == promoYaInactiva.Id)).Activo);
+    }
+
+    [Fact]
+    public async Task Update_AlDesactivar_DesactivaPromocionesYNoLasReactivaAlVolverActivo()
+    {
+        var (service, db) = CreateSut();
+        var agua = await service.CreateAsync(new CreateProductoRequest
+        {
+            Nombre = "Agua mineral 1,5 L",
+            Precio = 1500m,
+            Categoria = "Bebidas"
+        });
+        var promo = NuevaPromocion("Promo agua", agua.Id);
+        db.Promociones.Add(promo);
+        await db.SaveChangesAsync();
+
+        var baja = await service.UpdateAsync(agua.Id, new UpdateProductoRequest
+        {
+            Nombre = agua.Nombre,
+            Precio = agua.Precio,
+            Categoria = agua.Categoria,
+            Activo = false
+        });
+
+        Assert.False(baja.Activo);
+        Assert.Equal(1, baja.PromocionesDesactivadas);
+        Assert.False((await db.Promociones.SingleAsync(p => p.Id == promo.Id)).Activo);
+
+        var reactivada = await service.UpdateAsync(agua.Id, new UpdateProductoRequest
+        {
+            Nombre = agua.Nombre,
+            Precio = agua.Precio,
+            Categoria = agua.Categoria,
+            Activo = true
+        });
+
+        Assert.True(reactivada.Activo);
+        Assert.Equal(0, reactivada.PromocionesDesactivadas);
+        Assert.False((await db.Promociones.SingleAsync(p => p.Id == promo.Id)).Activo);
+    }
+
+    private static Promocion NuevaPromocion(string nombre, int productoId, bool activo = true) => new()
+    {
+        Nombre = nombre,
+        Descripcion = "Incluye el producto",
+        Tipo = "Bebida",
+        Alcance = "General",
+        ComprasCada = 1,
+        VigenteDesde = new DateOnly(2026, 1, 1),
+        VigenteHasta = new DateOnly(2028, 12, 31),
+        Activo = activo,
+        Productos = [new PromocionProducto { ProductoId = productoId }]
+    };
 }

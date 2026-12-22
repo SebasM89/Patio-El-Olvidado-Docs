@@ -8,11 +8,16 @@ namespace PatioElOlvidado.Application.Services;
 public class ProductoService : IProductoService
 {
     private readonly IProductoRepository _productos;
+    private readonly IPromocionRepository _promociones;
     private readonly IUnitOfWork _unitOfWork;
 
-    public ProductoService(IProductoRepository productos, IUnitOfWork unitOfWork)
+    public ProductoService(
+        IProductoRepository productos,
+        IPromocionRepository promociones,
+        IUnitOfWork unitOfWork)
     {
         _productos = productos;
+        _promociones = promociones;
         _unitOfWork = unitOfWork;
     }
 
@@ -27,7 +32,7 @@ public class ProductoService : IProductoService
         CancellationToken cancellationToken = default)
     {
         var items = await _productos.SearchAsync(filter, cancellationToken);
-        return items.Select(Map).ToList();
+        return items.Select(p => Map(p)).ToList();
     }
 
     public async Task<ProductoDto> CreateAsync(
@@ -55,36 +60,67 @@ public class ProductoService : IProductoService
         UpdateProductoRequest request,
         CancellationToken cancellationToken = default)
     {
-        var producto = await _productos.GetByIdAsync(id, cancellationToken)
-            ?? throw new AppException("Producto no encontrado.", StatusCodes.Status404NotFound);
+        return await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            var producto = await _productos.GetByIdAsync(id, ct)
+                ?? throw new AppException("Producto no encontrado.", StatusCodes.Status404NotFound);
 
-        producto.Nombre = request.Nombre.Trim();
-        producto.Descripcion = NormalizeOptional(request.Descripcion);
-        producto.Precio = request.Precio;
-        producto.Categoria = request.Categoria.Trim();
-        producto.Imagen = NormalizeOptional(request.Imagen);
-        producto.Etiquetas = NormalizeEtiquetas(request.Etiquetas);
-        producto.Activo = request.Activo;
+            producto.Nombre = request.Nombre.Trim();
+            producto.Descripcion = NormalizeOptional(request.Descripcion);
+            producto.Precio = request.Precio;
+            producto.Categoria = request.Categoria.Trim();
+            producto.Imagen = NormalizeOptional(request.Imagen);
+            producto.Etiquetas = NormalizeEtiquetas(request.Etiquetas);
+            producto.Activo = request.Activo;
 
-        await _productos.UpdateAsync(producto, cancellationToken);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return Map(producto);
+            var desactivadas = 0;
+            if (!producto.Activo)
+                desactivadas = await DesactivarPromocionesDelProductoAsync(producto.Id, ct);
+
+            await _productos.UpdateAsync(producto, ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+            return Map(producto, desactivadas);
+        }, cancellationToken);
     }
 
-    public async Task DeleteAsync(int id, CancellationToken cancellationToken = default)
+    public async Task<ProductoDto> DeleteAsync(int id, CancellationToken cancellationToken = default)
     {
-        var producto = await _productos.GetByIdAsync(id, cancellationToken)
-            ?? throw new AppException("Producto no encontrado.", StatusCodes.Status404NotFound);
+        return await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            var producto = await _productos.GetByIdAsync(id, ct)
+                ?? throw new AppException("Producto no encontrado.", StatusCodes.Status404NotFound);
 
-        if (!producto.Activo)
-            return;
+            producto.Activo = false;
+            var desactivadas = await DesactivarPromocionesDelProductoAsync(producto.Id, ct);
 
-        producto.Activo = false;
-        await _productos.UpdateAsync(producto, cancellationToken);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await _productos.UpdateAsync(producto, ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+            return Map(producto, desactivadas);
+        }, cancellationToken);
     }
 
-    private static ProductoDto Map(Producto producto) => new()
+    /// <summary>
+    /// RN-13: al desactivar un producto, las promociones activas que lo incluyen pasan a inactivas.
+    /// Reactivar el producto no reactiva esas promociones.
+    /// </summary>
+    private async Task<int> DesactivarPromocionesDelProductoAsync(
+        int productoId,
+        CancellationToken cancellationToken)
+    {
+        var promociones = await _promociones.ListActivasQueIncluyenProductoAsync(
+            productoId,
+            cancellationToken);
+
+        foreach (var promocion in promociones)
+        {
+            promocion.Activo = false;
+            await _promociones.UpdateAsync(promocion, cancellationToken);
+        }
+
+        return promociones.Count;
+    }
+
+    private static ProductoDto Map(Producto producto, int promocionesDesactivadas = 0) => new()
     {
         Id = producto.Id,
         Nombre = producto.Nombre,
@@ -93,7 +129,8 @@ public class ProductoService : IProductoService
         Categoria = producto.Categoria,
         Imagen = producto.Imagen,
         Etiquetas = producto.Etiquetas,
-        Activo = producto.Activo
+        Activo = producto.Activo,
+        PromocionesDesactivadas = promocionesDesactivadas
     };
 
     private static string? NormalizeOptional(string? value)

@@ -4,6 +4,7 @@ import { useAuthStore } from '../stores/auth'
 import { useCarritoStore } from '../stores/carrito'
 import { productoService } from '../services/productoService'
 import type { Producto, ProductoPayload } from '../types/producto'
+import { avisarCatalogoCambio } from '../utils/catalogoSync'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
@@ -214,13 +215,14 @@ async function save() {
   }
   try {
     if (editingId.value) {
-      await productoService.update(editingId.value, payload)
-      success.value = 'Producto actualizado.'
+      const { data } = await productoService.update(editingId.value, payload)
+      success.value = mensajeTrasGuardar('Producto actualizado.', data.promocionesDesactivadas)
     } else {
       await productoService.create(payload)
       success.value = 'Producto creado.'
     }
     dialogVisible.value = false
+    avisarCatalogoCambio()
     await Promise.all([loadCatalogoFiltros(), load()])
   } catch (e: unknown) {
     const status = (e as { response?: { status?: number; data?: { message?: string } } })?.response
@@ -240,8 +242,9 @@ async function remove(p: Producto) {
   if (!confirm(`¿Desactivar "${p.nombre}"? (soft-delete)`)) return
   error.value = null
   try {
-    await productoService.remove(p.id)
-    success.value = 'Producto desactivado.'
+    const { data } = await productoService.remove(p.id)
+    success.value = mensajeTrasGuardar('Producto desactivado.', data?.promocionesDesactivadas)
+    avisarCatalogoCambio()
     await Promise.all([loadCatalogoFiltros(), load()])
   } catch (e: unknown) {
     const status = (e as { response?: { status?: number } })?.response?.status
@@ -250,6 +253,13 @@ async function remove(p: Producto) {
         ? 'Solo el administrador puede modificar el menú.'
         : 'No se pudo eliminar el producto.'
   }
+}
+
+function mensajeTrasGuardar(base: string, promocionesDesactivadas?: number) {
+  const n = promocionesDesactivadas ?? 0
+  if (n <= 0) return base
+  if (n === 1) return `${base} Se desactivó 1 promoción que incluía este producto.`
+  return `${base} Se desactivaron ${n} promociones que incluían este producto.`
 }
 
 function etiquetaList(raw: string | null): string[] {

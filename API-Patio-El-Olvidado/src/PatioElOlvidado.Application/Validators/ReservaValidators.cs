@@ -1,5 +1,6 @@
 using FluentValidation;
 using PatioElOlvidado.Application.DTOs.Reservas;
+using PatioElOlvidado.Domain.Constants;
 using PatioElOlvidado.Domain.Enums;
 
 namespace PatioElOlvidado.Application.Validators;
@@ -13,9 +14,9 @@ public class CreateReservaRequestValidator : AbstractValidator<CreateReservaRequ
             .Must(f => f != default)
             .WithMessage("La fecha es obligatoria.");
         RuleFor(x => x.Personas).GreaterThan(0).LessThanOrEqualTo(100);
-        RuleFor(x => x.HoraFin)
-            .Must((req, fin) => fin > req.HoraInicio)
-            .WithMessage("La hora de fin debe ser posterior a la hora de inicio.");
+        RuleFor(x => x.HoraInicio)
+            .Must(inicio => ReservaRules.TryCalcularHoraFin(inicio, out _))
+            .WithMessage("El horario de llegada es demasiado tarde para la duración de la reserva.");
         RuleFor(x => x.ClienteId)
             .GreaterThan(0)
             .When(x => x.ClienteId.HasValue);
@@ -31,9 +32,9 @@ public class UpdateReservaRequestValidator : AbstractValidator<UpdateReservaRequ
             .Must(f => f != default)
             .WithMessage("La fecha es obligatoria.");
         RuleFor(x => x.Personas).GreaterThan(0).LessThanOrEqualTo(100);
-        RuleFor(x => x.HoraFin)
-            .Must((req, fin) => fin > req.HoraInicio)
-            .WithMessage("La hora de fin debe ser posterior a la hora de inicio.");
+        RuleFor(x => x.HoraInicio)
+            .Must(inicio => ReservaRules.TryCalcularHoraFin(inicio, out _))
+            .WithMessage("El horario de llegada es demasiado tarde para la duración de la reserva.");
         RuleFor(x => x.ClienteId)
             .GreaterThan(0)
             .When(x => x.ClienteId.HasValue);

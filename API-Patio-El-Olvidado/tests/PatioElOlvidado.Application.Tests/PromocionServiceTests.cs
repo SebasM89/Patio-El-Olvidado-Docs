@@ -198,6 +198,38 @@ public class PromocionServiceTests
     }
 
     [Fact]
+    public async Task Editar_RechazaComidaInactivaYNoPermiteActivar()
+    {
+        var (service, db) = CreateSut();
+        var hoy = Hoy();
+        var creada = await service.CreateAsync(
+            Request("Agua", "Incluye agua", hoy, hoy),
+            RolesSistema.Admin);
+
+        var producto = await db.Productos.SingleAsync(p => p.Id == 1);
+        producto.Activo = false;
+        await db.SaveChangesAsync();
+
+        var guardar = await Assert.ThrowsAsync<AppException>(() =>
+            service.UpdateAsync(creada.Id, new UpdatePromocionRequest
+            {
+                Nombre = creada.Nombre,
+                Descripcion = creada.Descripcion,
+                Tipo = creada.Tipo,
+                Alcance = creada.Alcance,
+                ComprasCada = creada.ComprasCada,
+                ProductoIds = [1],
+                VigenteDesde = creada.VigenteDesde,
+                VigenteHasta = creada.VigenteHasta,
+                Activo = true
+            }, RolesSistema.Admin));
+
+        Assert.Equal(400, guardar.StatusCode);
+        Assert.Equal("Solo podés incluir comida activa del menú.", guardar.Message);
+        Assert.True((await db.Promociones.SingleAsync(p => p.Id == creada.Id)).Activo);
+    }
+
+    [Fact]
     public async Task Crear_AceptaTipoComidaYBebida()
     {
         var (service, _) = CreateSut();
@@ -267,6 +299,22 @@ public class PromocionServiceTests
 
         var queda = Assert.Single(editada.Productos);
         Assert.Equal(flan.Id, queda.ProductoId);
+        Assert.Equal(1, await db.PromocionProductos.CountAsync());
+
+        var sinComida = await Assert.ThrowsAsync<AppException>(() =>
+            service.UpdateAsync(creada.Id, new UpdatePromocionRequest
+            {
+                Nombre = creada.Nombre,
+                Descripcion = creada.Descripcion,
+                Tipo = creada.Tipo,
+                ComprasCada = creada.ComprasCada,
+                ProductoIds = [],
+                VigenteDesde = creada.VigenteDesde,
+                VigenteHasta = creada.VigenteHasta,
+                Activo = true
+            }, RolesSistema.Admin));
+        Assert.Equal(400, sinComida.StatusCode);
+        Assert.Equal("Elegí al menos una comida activa del menú.", sinComida.Message);
         Assert.Equal(1, await db.PromocionProductos.CountAsync());
     }
 
@@ -713,5 +761,20 @@ public class PromocionServiceTests
         var invalido = create.TestValidate(Request("Ok", "Ok", hoy, hoy, tipo: "comida", comprasCada: 0));
         invalido.ShouldHaveValidationErrorFor(x => x.Tipo);
         invalido.ShouldHaveValidationErrorFor(x => x.ComprasCada);
+        create.TestValidate(Request("Ok", "Ok", hoy, hoy, productoIds: []))
+            .ShouldHaveValidationErrorFor(x => x.ProductoIds);
+
+        var update = new UpdatePromocionRequestValidator();
+        update.TestValidate(new UpdatePromocionRequest
+        {
+            Nombre = "Ok",
+            Descripcion = "Ok",
+            Tipo = PromocionTipo.Comida,
+            ComprasCada = 1,
+            ProductoIds = [],
+            VigenteDesde = hoy,
+            VigenteHasta = hoy,
+            Activo = true
+        }).ShouldHaveValidationErrorFor(x => x.ProductoIds);
     }
 }

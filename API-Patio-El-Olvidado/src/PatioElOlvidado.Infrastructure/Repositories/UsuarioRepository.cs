@@ -74,7 +74,7 @@ public class UsuarioRepository : IUsuarioRepository
         int? excludeId = null,
         CancellationToken cancellationToken = default)
     {
-        var query = _db.Usuarios.Where(u => u.Email.ToLower() == emailNormalized);
+        var query = _db.Usuarios.Where(u => u.Email.Trim().ToLower() == emailNormalized);
         if (excludeId.HasValue)
             query = query.Where(u => u.Id != excludeId.Value);
         return query.AnyAsync(cancellationToken);

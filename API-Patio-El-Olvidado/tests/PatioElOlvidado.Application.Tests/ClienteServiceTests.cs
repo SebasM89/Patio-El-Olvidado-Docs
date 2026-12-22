@@ -57,6 +57,8 @@ public class ClienteServiceTests
             new PedidoRepository(db),
             pedidos,
             new UsuarioRepository(db),
+            new ProveedorRepository(db),
+            new EmpleadoRepository(db),
             new UnitOfWork(db));
 
         return (service, db, pedidos, producto);
@@ -166,5 +168,120 @@ public class ClienteServiceTests
                 Activo = true
             }));
         Assert.Equal(409, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_TelefonoDuplicado_IgnoraFormato_409()
+    {
+        var (service, db, _, _) = CreateSut();
+        await service.CreateAsync(new CreateClienteRequest
+        {
+            Nombre = "Uno",
+            Telefono = "3415551001",
+            Activo = true
+        });
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            service.CreateAsync(new CreateClienteRequest
+            {
+                Nombre = "Dos",
+                Telefono = "+54 341-555 1001",
+                Activo = true
+            }));
+        Assert.Equal(409, ex.StatusCode);
+        Assert.Equal(1, await db.Clientes.CountAsync());
+    }
+
+    [Fact]
+    public async Task Create_TelefonoDeFichaInactiva_409()
+    {
+        var (service, _, _, _) = CreateSut();
+        var baja = await service.CreateAsync(new CreateClienteRequest
+        {
+            Nombre = "Baja",
+            Telefono = "3515550000",
+            Activo = true
+        });
+        await service.DeleteAsync(baja.Id);
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            service.CreateAsync(new CreateClienteRequest
+            {
+                Nombre = "Nuevo",
+                Telefono = "351 555 0000",
+                Activo = true
+            }));
+        Assert.Equal(409, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task Update_TelefonoDeOtroCliente_409()
+    {
+        var (service, db, _, _) = CreateSut();
+        var uno = await service.CreateAsync(new CreateClienteRequest
+        {
+            Nombre = "Uno",
+            Telefono = "111000111",
+            Activo = true
+        });
+        await service.CreateAsync(new CreateClienteRequest
+        {
+            Nombre = "Dos",
+            Telefono = "222000222",
+            Activo = true
+        });
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            service.UpdateAsync(uno.Id, new UpdateClienteRequest
+            {
+                Nombre = "Uno",
+                Telefono = "222-000-222",
+                Activo = true
+            }));
+        Assert.Equal(409, ex.StatusCode);
+        Assert.Equal("111000111", (await db.Clientes.FirstAsync(c => c.Id == uno.Id)).Telefono);
+    }
+
+    [Fact]
+    public async Task Update_MismoTelefono_Ok()
+    {
+        var (service, _, _, _) = CreateSut();
+        var created = await service.CreateAsync(new CreateClienteRequest
+        {
+            Nombre = "Uno",
+            Telefono = "333000333",
+            Activo = true
+        });
+
+        var updated = await service.UpdateAsync(created.Id, new UpdateClienteRequest
+        {
+            Nombre = "Uno Edit",
+            Telefono = "333000333",
+            Activo = true
+        });
+
+        Assert.Equal("Uno Edit", updated.Nombre);
+        Assert.Equal("333000333", updated.Telefono);
+    }
+
+    [Fact]
+    public async Task Create_PlaceholderGoogle_NoChoca()
+    {
+        var (service, _, _, _) = CreateSut();
+        await service.CreateAsync(new CreateClienteRequest
+        {
+            Nombre = "Google Uno",
+            Telefono = "N/A",
+            Activo = true
+        });
+
+        var segundo = await service.CreateAsync(new CreateClienteRequest
+        {
+            Nombre = "Google Dos",
+            Telefono = "N/A",
+            Activo = true
+        });
+
+        Assert.True(segundo.Id > 0);
     }
 }

@@ -96,4 +96,11 @@ public class PromocionRepository : IPromocionRepository
         _db.Promociones.Update(promocion);
         return Task.CompletedTask;
     }
+
+    public async Task<IReadOnlyList<Promocion>> ListActivasQueIncluyenProductoAsync(
+        int productoId,
+        CancellationToken cancellationToken = default)
+        => await _db.Promociones
+            .Where(x => x.Activo && x.Productos.Any(p => p.ProductoId == productoId))
+            .ToListAsync(cancellationToken);
 }

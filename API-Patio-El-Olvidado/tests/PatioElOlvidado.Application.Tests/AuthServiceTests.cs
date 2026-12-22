@@ -67,6 +67,8 @@ public class AuthServiceTests
             new RefreshTokenRepository(db),
             new PasswordResetTokenRepository(db),
             new ClienteRepository(db),
+            new ProveedorRepository(db),
+            new EmpleadoRepository(db),
             new RolRepository(db),
             new UnitOfWork(db),
             hasher,

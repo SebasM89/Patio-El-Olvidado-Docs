@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using PatioElOlvidado.Application.Common;
 using PatioElOlvidado.Application.Interfaces;
 using PatioElOlvidado.Domain.Entities;
 using PatioElOlvidado.Infrastructure.Persistence;
@@ -34,5 +35,34 @@ public class ProveedorRepository : IProveedorRepository
     {
         _db.Proveedores.Update(proveedor);
         return Task.CompletedTask;
+    }
+
+    public Task<bool> EmailExistsAsync(
+        string emailNormalized,
+        int? excludeId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _db.Proveedores.Where(
+            p => p.Email != null && p.Email.Trim().ToLower() == emailNormalized);
+        if (excludeId.HasValue)
+            query = query.Where(p => p.Id != excludeId.Value);
+        return query.AnyAsync(cancellationToken);
+    }
+
+    public async Task<bool> TelefonoExistsAsync(
+        string telefono,
+        int? excludeId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var clave = TelefonoUnicidad.Clave(telefono);
+        if (clave.Length == 0)
+            return false;
+
+        var query = _db.Proveedores.AsQueryable();
+        if (excludeId.HasValue)
+            query = query.Where(p => p.Id != excludeId.Value);
+
+        var telefonos = await query.Select(p => p.Telefono).ToListAsync(cancellationToken);
+        return telefonos.Any(t => TelefonoUnicidad.Equivale(t, telefono));
     }
 }

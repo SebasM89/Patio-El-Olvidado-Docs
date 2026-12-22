@@ -88,15 +88,15 @@ public class ProductosController : ControllerBase
         return Ok(updated);
     }
 
-    /// <summary>RN-03: soft-delete (Activo = false). Solo Admin.</summary>
+    /// <summary>RN-03: soft-delete (Activo = false). Solo Admin. RN-13: desactiva promociones que incluyen el producto.</summary>
     [HttpDelete("{id:int}")]
     [Authorize(Roles = RolesSistema.Admin)]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProductoDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
+    public async Task<ActionResult<ProductoDto>> Delete(int id, CancellationToken cancellationToken)
     {
-        await _productoService.DeleteAsync(id, cancellationToken);
-        return NoContent();
+        var producto = await _productoService.DeleteAsync(id, cancellationToken);
+        return Ok(producto);
     }
 }

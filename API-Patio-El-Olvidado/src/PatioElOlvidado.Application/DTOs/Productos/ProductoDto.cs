@@ -10,4 +10,9 @@ public class ProductoDto
     public string? Imagen { get; set; }
     public string? Etiquetas { get; set; }
     public bool Activo { get; set; }
+    /// <summary>
+    /// Cantidad de promociones activas pasadas a inactivas al desactivar este producto.
+    /// 0 en consulta, alta y edición que no da de baja.
+    /// </summary>
+    public int PromocionesDesactivadas { get; set; }
 }

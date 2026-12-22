@@ -19,6 +19,7 @@ public class UsuarioService : IUsuarioService
     private readonly IClienteRepository _clientes;
     private readonly IEmpleadoRepository _empleados;
     private readonly IPuestoRepository _puestos;
+    private readonly IProveedorRepository _proveedores;
     private readonly IRefreshTokenRepository _refreshTokens;
     private readonly IPasswordHasher _passwordHasher;
     private readonly IUnitOfWork _unitOfWork;
@@ -29,6 +30,7 @@ public class UsuarioService : IUsuarioService
         IClienteRepository clientes,
         IEmpleadoRepository empleados,
         IPuestoRepository puestos,
+        IProveedorRepository proveedores,
         IRefreshTokenRepository refreshTokens,
         IPasswordHasher passwordHasher,
         IUnitOfWork unitOfWork)
@@ -38,6 +40,7 @@ public class UsuarioService : IUsuarioService
         _clientes = clientes;
         _empleados = empleados;
         _puestos = puestos;
+        _proveedores = proveedores;
         _refreshTokens = refreshTokens;
         _passwordHasher = passwordHasher;
         _unitOfWork = unitOfWork;
@@ -70,8 +73,7 @@ public class UsuarioService : IUsuarioService
         EnsurePassword(request.Password, required: true);
 
         var email = NormalizeEmail(request.Email);
-        if (await _usuarios.EmailExistsAsync(email, null, cancellationToken))
-            throw new AppException("Ya existe un usuario con ese email.", StatusCodes.Status409Conflict);
+        await EnsureEmailDisponibleAsync(email, excludeUsuarioId: null, cancellationToken);
 
         var rol = await _roles.GetByIdAsync(request.RolId, cancellationToken)
             ?? throw new AppException("Rol no encontrado.", StatusCodes.Status400BadRequest);
@@ -124,8 +126,7 @@ public class UsuarioService : IUsuarioService
             EnsurePassword(request.Password, required: false);
 
         var email = NormalizeEmail(request.Email);
-        if (await _usuarios.EmailExistsAsync(email, usuario.Id, cancellationToken))
-            throw new AppException("Ya existe un usuario con ese email.", StatusCodes.Status409Conflict);
+        await EnsureEmailDisponibleAsync(email, usuario.Id, cancellationToken);
 
         var rol = await _roles.GetByIdAsync(request.RolId, cancellationToken)
             ?? throw new AppException("Rol no encontrado.", StatusCodes.Status400BadRequest);
@@ -385,6 +386,22 @@ public class UsuarioService : IUsuarioService
             throw new AppException(
                 "La contraseña debe tener al menos 8 caracteres.",
                 StatusCodes.Status400BadRequest);
+    }
+
+    /// <summary>
+    /// El email de cuenta es único en el sistema: otras cuentas (cualquier estado)
+    /// y emails ya cargados en Proveedores. Comparación trim + case-insensitive.
+    /// </summary>
+    private async Task EnsureEmailDisponibleAsync(
+        string email,
+        int? excludeUsuarioId,
+        CancellationToken cancellationToken)
+    {
+        if (await _usuarios.EmailExistsAsync(email, excludeUsuarioId, cancellationToken)
+            || await _proveedores.EmailExistsAsync(email, excludeId: null, cancellationToken))
+        {
+            throw new AppException("Ese email ya está cargado en el sistema.", StatusCodes.Status409Conflict);
+        }
     }
 
     private static string NormalizeEmail(string email)

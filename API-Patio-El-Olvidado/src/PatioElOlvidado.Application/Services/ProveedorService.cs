@@ -12,11 +12,22 @@ namespace PatioElOlvidado.Application.Services;
 public class ProveedorService : IProveedorService
 {
     private readonly IProveedorRepository _proveedores;
+    private readonly IUsuarioRepository _usuarios;
+    private readonly IClienteRepository _clientes;
+    private readonly IEmpleadoRepository _empleados;
     private readonly IUnitOfWork _unitOfWork;
 
-    public ProveedorService(IProveedorRepository proveedores, IUnitOfWork unitOfWork)
+    public ProveedorService(
+        IProveedorRepository proveedores,
+        IUsuarioRepository usuarios,
+        IClienteRepository clientes,
+        IEmpleadoRepository empleados,
+        IUnitOfWork unitOfWork)
     {
         _proveedores = proveedores;
+        _usuarios = usuarios;
+        _clientes = clientes;
+        _empleados = empleados;
         _unitOfWork = unitOfWork;
     }
 
@@ -51,13 +62,23 @@ public class ProveedorService : IProveedorService
     {
         var nombre = RequireNombre(request.Nombre);
         await EnsureNombreUnicoAsync(nombre, null, cancellationToken);
+        var email = NormalizeEmailOptional(request.Email);
+        var telefono = NormalizeOptional(request.Telefono);
+        await EnsureEmailDisponibleAsync(email, excludeProveedorId: null, cancellationToken);
+        await ContactoUnicidad.EnsureTelefonoLibreAsync(
+            telefono,
+            telefonoActual: null,
+            _clientes,
+            _proveedores,
+            _empleados,
+            cancellationToken: cancellationToken);
 
         var proveedor = new Proveedor
         {
             Nombre = nombre,
             Contacto = NormalizeOptional(request.Contacto),
-            Telefono = NormalizeOptional(request.Telefono),
-            Email = NormalizeOptional(request.Email),
+            Telefono = telefono,
+            Email = email,
             Notas = NormalizeOptional(request.Notas),
             Activo = request.Activo
         };
@@ -77,11 +98,24 @@ public class ProveedorService : IProveedorService
 
         var nombre = RequireNombre(request.Nombre);
         await EnsureNombreUnicoAsync(nombre, proveedor.Id, cancellationToken);
+        var email = NormalizeEmailOptional(request.Email);
+        var telefono = NormalizeOptional(request.Telefono);
+        var emailActual = NormalizeEmailOptional(proveedor.Email);
+        if (!string.Equals(email, emailActual, StringComparison.Ordinal))
+            await EnsureEmailDisponibleAsync(email, proveedor.Id, cancellationToken);
+        await ContactoUnicidad.EnsureTelefonoLibreAsync(
+            telefono,
+            proveedor.Telefono,
+            _clientes,
+            _proveedores,
+            _empleados,
+            excludeProveedorId: proveedor.Id,
+            cancellationToken: cancellationToken);
 
         proveedor.Nombre = nombre;
         proveedor.Contacto = NormalizeOptional(request.Contacto);
-        proveedor.Telefono = NormalizeOptional(request.Telefono);
-        proveedor.Email = NormalizeOptional(request.Email);
+        proveedor.Telefono = telefono;
+        proveedor.Email = email;
         proveedor.Notas = NormalizeOptional(request.Notas);
         proveedor.Activo = request.Activo;
 
@@ -114,8 +148,26 @@ public class ProveedorService : IProveedorService
         return trimmed;
     }
 
+    private async Task EnsureEmailDisponibleAsync(
+        string? email,
+        int? excludeProveedorId,
+        CancellationToken cancellationToken)
+    {
+        if (email is null)
+            return;
+
+        if (await _proveedores.EmailExistsAsync(email, excludeProveedorId, cancellationToken)
+            || await _usuarios.EmailExistsAsync(email, excludeId: null, cancellationToken))
+        {
+            throw new AppException("Ese email ya está cargado en el sistema.", StatusCodes.Status409Conflict);
+        }
+    }
+
     private static string? NormalizeOptional(string? value)
         => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string? NormalizeEmailOptional(string? value)
+        => string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToLowerInvariant();
 
     private static ProveedorDto Map(Proveedor proveedor) => new()
     {

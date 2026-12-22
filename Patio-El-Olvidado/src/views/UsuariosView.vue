@@ -11,6 +11,7 @@ import type { Empleado, PuestoCatalogo } from '../types/empleado'
 import type { Proveedor } from '../types/proveedor'
 import type { HistorialConsumoItem } from '../types/cliente'
 import { formatFechaHora } from '../utils/fechaHora'
+import { emailNormalizado, emailOcupado, telefonoClave, telefonoOcupado } from '../utils/unicidadContacto'
 import FichaEmpleadoDialog from '../components/FichaEmpleadoDialog.vue'
 import FichaCuentaDialog from '../components/FichaCuentaDialog.vue'
 import FichaProveedorDialog from '../components/FichaProveedorDialog.vue'
@@ -274,6 +275,45 @@ function filtroActivo(value: string) {
   const normalized = value.trim()
   if (!normalized || normalized.toLowerCase() === TODOS) return undefined
   return normalized
+}
+
+async function telefonosPlataforma(excludeProveedorId?: number) {
+  const [{ data: fichas }, { data: catalogo }, { data: personal }] = await Promise.all([
+    clienteService.list(),
+    proveedorService.list(),
+    empleadoService.list(),
+  ])
+  return [
+    ...fichas.map((c) => c.telefono),
+    ...catalogo.filter((p) => p.id !== excludeProveedorId).map((p) => p.telefono),
+    ...personal.map((e) => e.telefono),
+  ]
+}
+
+async function emailProveedorDisponible(email: string, excludeProveedorId?: number) {
+  const clave = emailNormalizado(email)
+  if (!clave) return true
+  const [{ data: cuentas }, { data: catalogo }] = await Promise.all([
+    usuarioService.list(),
+    proveedorService.list(),
+  ])
+  const ocupados = [
+    ...cuentas.map((u) => u.email),
+    ...catalogo.filter((p) => p.id !== excludeProveedorId).map((p) => p.email),
+  ]
+  return !emailOcupado(email, ocupados)
+}
+
+async function emailCuentaDisponible(email: string, excludeUsuarioId?: number) {
+  const [{ data: cuentas }, { data: catalogo }] = await Promise.all([
+    usuarioService.list(),
+    proveedorService.list(),
+  ])
+  const ocupados = [
+    ...cuentas.filter((u) => u.id !== excludeUsuarioId).map((u) => u.email),
+    ...catalogo.map((p) => p.email),
+  ]
+  return !emailOcupado(email, ocupados)
 }
 
 function mensajeNombreInvalido(nombre: string) {
@@ -623,6 +663,16 @@ async function save() {
     }
   }
   saving.value = true
+  try {
+    const emailLibre = await emailCuentaDisponible(form.email)
+    if (!emailLibre) {
+      dialogError.value = 'Ese email ya está cargado en el sistema.'
+      saving.value = false
+      return
+    }
+  } catch {
+    // La API sigue siendo la fuente de verdad si no se puede consultar el listado.
+  }
   const payload: UsuarioPayload = {
     nombre: form.nombre.trim(),
     email: form.email.trim(),
@@ -687,6 +737,19 @@ async function saveProveedor() {
     if (duplicado) {
       dialogError.value = 'Ya existe un proveedor con ese nombre.'
       return
+    }
+    const email = proveedorForm.email.trim()
+    if (email && !(await emailProveedorDisponible(email))) {
+      dialogError.value = 'Ese email ya está cargado en el sistema.'
+      return
+    }
+    const telefono = proveedorForm.telefono.trim()
+    if (telefonoClave(telefono)) {
+      const ocupados = await telefonosPlataforma()
+      if (telefonoOcupado(telefono, ocupados)) {
+        dialogError.value = 'Ese teléfono ya está registrado en la plataforma.'
+        return
+      }
     }
     await proveedorService.create(payloadProveedor())
     success.value = 'Proveedor creado.'

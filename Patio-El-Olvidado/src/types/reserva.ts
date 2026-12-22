@@ -28,7 +28,6 @@ export interface ReservaPayload {
   ambienteId: number
   fecha: string
   horaInicio: string
-  horaFin: string
   personas: number
   clienteId?: number | null
 }
@@ -48,7 +47,6 @@ export interface DisponibilidadReservaQuery {
   personas: number
   fecha: string
   horaInicio: string
-  horaFin: string
   reservaId?: number
 }
 

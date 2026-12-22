@@ -43,6 +43,7 @@ public class UsuarioServiceTests
             new ClienteRepository(db),
             new EmpleadoRepository(db),
             new PuestoRepository(db),
+            new ProveedorRepository(db),
             new RefreshTokenRepository(db),
             hasher,
             new UnitOfWork(db));
@@ -126,6 +127,147 @@ public class UsuarioServiceTests
         }));
 
         Assert.Equal(409, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_EmailDeUsuarioInactivo_409()
+    {
+        var (service, _, _, admin, _, _, _) = CreateSut();
+        await service.CreateAsync(new CreateUsuarioRequest
+        {
+            Nombre = "Admin Extra",
+            Email = "admin.extra.baja@test.local",
+            Password = "ClaveSegura1",
+            RolId = admin.Id
+        });
+        var inactivo = await service.CreateAsync(new CreateUsuarioRequest
+        {
+            Nombre = "Baja Uno",
+            Email = "baja.uno@test.local",
+            Password = "ClaveSegura1",
+            RolId = admin.Id
+        });
+        await service.CambiarEstadoAsync(
+            inactivo.Id,
+            new CambiarEstadoUsuarioRequest { Estado = UsuarioEstado.Inactivo },
+            actorUsuarioId: 999);
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => service.CreateAsync(new CreateUsuarioRequest
+        {
+            Nombre = "Nuevo Dos",
+            Email = " BAJA.UNO@test.local ",
+            Password = "ClaveSegura1",
+            RolId = admin.Id
+        }));
+
+        Assert.Equal(409, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_EmailDeProveedor_409()
+    {
+        var (service, db, _, admin, _, _, _) = CreateSut();
+        db.Proveedores.Add(new Proveedor
+        {
+            Nombre = "Almacen Central",
+            Email = "almacen@central.local",
+            Activo = true
+        });
+        await db.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => service.CreateAsync(new CreateUsuarioRequest
+        {
+            Nombre = "Admin Dos",
+            Email = "Almacen@Central.local",
+            Password = "ClaveSegura1",
+            RolId = admin.Id
+        }));
+
+        Assert.Equal(409, ex.StatusCode);
+        Assert.Equal(0, await db.Usuarios.CountAsync());
+    }
+
+    [Fact]
+    public async Task Update_EmailDeOtraCuenta_409()
+    {
+        var (service, db, _, admin, _, _, _) = CreateSut();
+        var uno = await service.CreateAsync(new CreateUsuarioRequest
+        {
+            Nombre = "Cuenta Uno",
+            Email = "uno@test.local",
+            Password = "ClaveSegura1",
+            RolId = admin.Id
+        });
+        await service.CreateAsync(new CreateUsuarioRequest
+        {
+            Nombre = "Cuenta Dos",
+            Email = "dos@test.local",
+            Password = "ClaveSegura1",
+            RolId = admin.Id
+        });
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => service.UpdateAsync(uno.Id, new UpdateUsuarioRequest
+        {
+            Nombre = "Cuenta Uno",
+            Email = "DOS@test.local",
+            RolId = admin.Id
+        }));
+
+        Assert.Equal(409, ex.StatusCode);
+        Assert.Equal("uno@test.local", (await db.Usuarios.FirstAsync(u => u.Id == uno.Id)).Email);
+    }
+
+    [Fact]
+    public async Task Update_MismoEmail_Ok()
+    {
+        var (service, _, _, admin, _, _, _) = CreateSut();
+        var created = await service.CreateAsync(new CreateUsuarioRequest
+        {
+            Nombre = "Cuenta Uno",
+            Email = "mismo.email@test.local",
+            Password = "ClaveSegura1",
+            RolId = admin.Id
+        });
+
+        var updated = await service.UpdateAsync(created.Id, new UpdateUsuarioRequest
+        {
+            Nombre = "Cuenta Edit",
+            Email = " Mismo.Email@test.local ",
+            RolId = admin.Id
+        });
+
+        Assert.Equal("Cuenta Edit", updated.Nombre);
+        Assert.Equal("mismo.email@test.local", updated.Email);
+    }
+
+    [Fact]
+    public async Task Update_EmailDeProveedor_409()
+    {
+        var (service, db, _, admin, _, _, _) = CreateSut();
+        db.Proveedores.Add(new Proveedor
+        {
+            Nombre = "Almacen Central",
+            Email = "almacen@central.local",
+            Activo = false
+        });
+        await db.SaveChangesAsync();
+        var created = await service.CreateAsync(new CreateUsuarioRequest
+        {
+            Nombre = "Admin Devv",
+            Email = "admin.devv@test.local",
+            Password = "ClaveSegura1",
+            RolId = admin.Id
+        });
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => service.UpdateAsync(created.Id, new UpdateUsuarioRequest
+        {
+            Nombre = "Admin Devv",
+            Email = "almacen@central.local",
+            RolId = admin.Id
+        }));
+
+        Assert.Equal(409, ex.StatusCode);
+        Assert.Equal("admin.devv@test.local", (await db.Usuarios.FirstAsync(u => u.Id == created.Id)).Email);
     }
 
     [Fact]

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { promocionService } from '../services/promocionService'
 import { productoService } from '../services/productoService'
+import { escucharCatalogoCambio } from '../utils/catalogoSync'
 import type { CreatePromocionPayload, Promocion, UpdatePromocionPayload } from '../types/promocion'
 import type { Producto } from '../types/producto'
 import Button from 'primevue/button'
@@ -21,6 +22,8 @@ import EncabezadoPagina from '../components/EncabezadoPagina.vue'
 
 const auth = useAuthStore()
 const isAdmin = computed(() => auth.rol === 'Admin')
+const pestana = ref<'activas' | 'todas'>('activas')
+const esTodas = computed(() => isAdmin.value && pestana.value === 'todas')
 const leyendaAcciones = [
   { icon: 'pi pi-pencil', label: 'Editar' },
   { icon: 'pi pi-trash', label: 'Dar de baja' },
@@ -30,6 +33,13 @@ const items = ref<Promocion[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
 const success = ref<string | null>(null)
+const POLL_MS = 3000
+let loadSeq = 0
+let searchTimer: ReturnType<typeof setTimeout> | null = null
+let skipFilterWatch = false
+let pollTimer: ReturnType<typeof setInterval> | null = null
+let focusTimer: ReturnType<typeof setTimeout> | null = null
+let dejarDeEscucharCatalogo: (() => void) | null = null
 
 const propias = computed(() => items.value.filter((item) => item.alcance !== 'General'))
 const itemsCliente = computed(() => [
@@ -63,7 +73,15 @@ const tipoOptions = [
 ]
 
 const dialogVisible = ref(false)
+const dialogError = ref<string | null>(null)
 const editingId = ref<number | null>(null)
+const confirmVisible = ref(false)
+const pendingBaja = ref<Promocion | null>(null)
+const confirmTitle = 'Dar de baja promoción'
+const confirmMessage = computed(() => {
+  if (!pendingBaja.value) return ''
+  return `"${pendingBaja.value.nombre}" deja de estar activa y ya no se ofrece a los clientes. La fila no se borra: queda en el catálogo como inactiva.`
+})
 const comidas = ref<Producto[]>([])
 const comidasLoading = ref(false)
 const alcanceOptions = [
@@ -150,29 +168,90 @@ async function loadComidas() {
   }
 }
 
-async function load() {
-  loading.value = true
-  error.value = null
+async function load(silent = false) {
+  const seq = ++loadSeq
+  if (!silent) {
+    loading.value = true
+    error.value = null
+  }
   try {
     const { data } = await promocionService.list(
       isAdmin.value
         ? {
-            q: filters.q || undefined,
-            activo: filters.activo === 'todos' ? undefined : filters.activo === 'activos',
+            q: filters.q.trim() || undefined,
+            activo: esTodas.value
+              ? filters.activo === 'todos'
+                ? undefined
+                : filters.activo === 'activos'
+              : true,
             vigente: filters.vigente === 'todos' ? undefined : filters.vigente === 'vigentes',
           }
         : {},
     )
+    if (seq !== loadSeq) return
     items.value = data
   } catch (e: unknown) {
-    error.value = apiMessage(e, 'No se pudieron cargar las promociones.')
+    if (seq !== loadSeq) return
+    if (!silent) error.value = apiMessage(e, 'No se pudieron cargar las promociones.')
   } finally {
-    loading.value = false
+    if (seq === loadSeq && !silent) loading.value = false
   }
+}
+
+function refrescarEnVivo() {
+  void load(true)
+  if (isAdmin.value) void loadComidas()
+}
+
+function refrescarSiVisible() {
+  if (document.visibilityState !== 'visible') return
+  refrescarEnVivo()
+}
+
+function programarRefrescoPorFoco() {
+  if (focusTimer) clearTimeout(focusTimer)
+  focusTimer = setTimeout(() => {
+    focusTimer = null
+    refrescarSiVisible()
+  }, 150)
+}
+
+function scheduleSearch() {
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    void load()
+  }, 300)
+}
+
+async function limpiarFiltros() {
+  skipFilterWatch = true
+  if (searchTimer) {
+    clearTimeout(searchTimer)
+    searchTimer = null
+  }
+  filters.q = ''
+  filters.activo = 'todos'
+  filters.vigente = 'todos'
+  await nextTick()
+  skipFilterWatch = false
+  await load()
+}
+
+function comidasAsignadas() {
+  return Array.isArray(form.productoIds) ? form.productoIds.filter((id) => Number(id) > 0) : []
+}
+
+async function mostrarErrorDialogo(mensaje: string) {
+  dialogError.value = mensaje
+  await nextTick()
+  const contenido = document.querySelector('.promo-dialog .p-dialog-content')
+  if (contenido instanceof HTMLElement) contenido.scrollTo({ top: 0 })
+  document.querySelector('.promo-dialog .p-message')?.scrollIntoView({ block: 'nearest' })
 }
 
 function openCreate() {
   editingId.value = null
+  dialogError.value = null
   const hoy = hoyUtc()
   Object.assign(form, {
     nombre: '',
@@ -190,6 +269,7 @@ function openCreate() {
 
 function openEdit(item: Promocion) {
   editingId.value = item.id
+  dialogError.value = null
   Object.assign(form, {
     nombre: item.nombre,
     descripcion: item.descripcion,
@@ -210,7 +290,7 @@ function payloadBase(): CreatePromocionPayload {
     descripcion: form.descripcion.trim(),
     tipo: form.tipo,
     alcance: form.alcance,
-    productoIds: [...form.productoIds],
+    productoIds: [...comidasAsignadas()],
     comprasCada: form.alcance === 'General' ? Math.max(1, Number(form.comprasCada) || 1) : Number(form.comprasCada),
     vigenteDesde: form.vigenteDesde,
     vigenteHasta: form.vigenteHasta,
@@ -220,18 +300,28 @@ function payloadBase(): CreatePromocionPayload {
 async function save() {
   if (!isAdmin.value) return
   error.value = null
+  dialogError.value = null
   success.value = null
   const compras = Number(form.comprasCada)
-  if (!form.nombre.trim() || !form.descripcion.trim() || !form.tipo || form.productoIds.length === 0 || !form.vigenteDesde || !form.vigenteHasta) {
-    error.value = 'Completá nombre, descripción, tipo, al menos una comida y vigencia.'
+  if (comidasAsignadas().length === 0) {
+    await mostrarErrorDialogo('Asigná al menos una comida del menú. No se puede guardar la promoción sin comida.')
+    return
+  }
+  const idsActivos = new Set(comidas.value.map((c) => c.id))
+  if (comidas.value.length > 0 && comidasAsignadas().some((id) => !idsActivos.has(id))) {
+    await mostrarErrorDialogo('Solo podés incluir comida activa del menú.')
+    return
+  }
+  if (!form.nombre.trim() || !form.descripcion.trim() || !form.tipo || !form.vigenteDesde || !form.vigenteHasta) {
+    await mostrarErrorDialogo('Completá nombre, descripción, tipo y vigencia.')
     return
   }
   if (form.alcance === 'Cliente' && (!Number.isInteger(compras) || compras < 1)) {
-    error.value = 'Las compras para activar deben ser un entero mayor o igual a 1.'
+    await mostrarErrorDialogo('Las compras para activar deben ser un entero mayor o igual a 1.')
     return
   }
   if (form.vigenteHasta < form.vigenteDesde) {
-    error.value = 'La vigencia hasta no puede ser anterior a la vigencia desde.'
+    await mostrarErrorDialogo('La vigencia hasta no puede ser anterior a la vigencia desde.')
     return
   }
   try {
@@ -246,13 +336,26 @@ async function save() {
     dialogVisible.value = false
     await load()
   } catch (e: unknown) {
-    error.value = apiMessage(e, 'No se pudo guardar la promoción.')
+    await mostrarErrorDialogo(apiMessage(e, 'No se pudo guardar la promoción.'))
   }
 }
 
-async function desactivar(item: Promocion) {
+function pedirBaja(item: Promocion) {
   if (!isAdmin.value || !item.activo) return
-  if (!confirm(`¿Dar de baja "${item.nombre}"?`)) return
+  pendingBaja.value = item
+  confirmVisible.value = true
+}
+
+function cancelarBaja() {
+  confirmVisible.value = false
+  pendingBaja.value = null
+}
+
+async function confirmarBaja() {
+  if (!isAdmin.value || !pendingBaja.value) return
+  const item = pendingBaja.value
+  confirmVisible.value = false
+  pendingBaja.value = null
   error.value = null
   success.value = null
   try {
@@ -264,8 +367,55 @@ async function desactivar(item: Promocion) {
   }
 }
 
+function abrirPestana(destino: 'activas' | 'todas') {
+  if (pestana.value === destino) return
+  pestana.value = destino
+}
+
+watch(
+  () => filters.q,
+  () => {
+    if (skipFilterWatch || !isAdmin.value) return
+    scheduleSearch()
+  },
+)
+
+watch(
+  () => [filters.activo, filters.vigente] as const,
+  () => {
+    if (skipFilterWatch || !isAdmin.value) return
+    void load()
+  },
+)
+
+watch(pestana, async () => {
+  if (!isAdmin.value) return
+  skipFilterWatch = true
+  filters.activo = 'todos'
+  await nextTick()
+  skipFilterWatch = false
+  await load()
+})
+
 onMounted(async () => {
   await Promise.all([load(), loadComidas()])
+  document.addEventListener('visibilitychange', refrescarSiVisible)
+  window.addEventListener('focus', programarRefrescoPorFoco)
+  dejarDeEscucharCatalogo = escucharCatalogoCambio(() => {
+    refrescarEnVivo()
+  })
+  pollTimer = setInterval(() => {
+    refrescarSiVisible()
+  }, POLL_MS)
+})
+
+onUnmounted(() => {
+  if (searchTimer) clearTimeout(searchTimer)
+  if (pollTimer) clearInterval(pollTimer)
+  if (focusTimer) clearTimeout(focusTimer)
+  document.removeEventListener('visibilitychange', refrescarSiVisible)
+  window.removeEventListener('focus', programarRefrescoPorFoco)
+  dejarDeEscucharCatalogo?.()
 })
 </script>
 
@@ -273,8 +423,12 @@ onMounted(async () => {
   <div class="menu-page">
     <EncabezadoPagina titulo="Promociones">
       <template #descripcion>
-        <p v-if="isAdmin">
+        <p v-if="isAdmin && esTodas">
+          Promociones activas e inactivas. Cada promoción se activa para el cliente al cumplir múltiplos de compras cobradas. No modifica el total.
+        </p>
+        <p v-else-if="isAdmin">
           Cada promoción se activa para el cliente al cumplir múltiplos de compras cobradas. No modifica el total.
+          En esta pestaña se listan solo las activas.
         </p>
         <p v-else>Las que se te activaron por tus pedidos comprados, en el salón o para llevar.</p>
       </template>
@@ -287,12 +441,35 @@ onMounted(async () => {
       success
     }}</Message>
 
+    <div v-if="isAdmin" class="promo-tabs" role="tablist" aria-label="Listado de promociones">
+      <button
+        type="button"
+        class="promo-tab"
+        role="tab"
+        :aria-selected="pestana === 'activas'"
+        :class="{ active: pestana === 'activas' }"
+        @click="abrirPestana('activas')"
+      >
+        Activas
+      </button>
+      <button
+        type="button"
+        class="promo-tab"
+        role="tab"
+        :aria-selected="pestana === 'todas'"
+        :class="{ active: pestana === 'todas' }"
+        @click="abrirPestana('todas')"
+      >
+        Todas
+      </button>
+    </div>
+
     <section v-if="isAdmin" class="filters">
       <div class="filter-field">
         <label for="q">Buscar</label>
         <InputText id="q" v-model="filters.q" placeholder="Nombre o descripción" class="w-full" />
       </div>
-      <div class="filter-field">
+      <div v-if="esTodas" class="filter-field">
         <label for="activo">Estado</label>
         <Select
           id="activo"
@@ -315,7 +492,14 @@ onMounted(async () => {
         />
       </div>
       <div class="filter-actions">
-        <Button label="Filtrar" icon="pi pi-search" :loading="loading" @click="load" />
+        <Button
+          label="Limpiar filtros"
+          icon="pi pi-filter-slash"
+          severity="secondary"
+          outlined
+          :disabled="loading"
+          @click="limpiarFiltros"
+        />
       </div>
       <LeyendaAcciones :items="leyendaAcciones" />
     </section>
@@ -325,6 +509,8 @@ onMounted(async () => {
       :value="items"
       :loading="loading"
       data-key="id"
+      :rows="esTodas ? 15 : 20"
+      :siempre-paginar="esTodas"
     >
       <Column field="nombre" header="Nombre" />
       <Column field="tipo" header="Tipo" />
@@ -359,12 +545,14 @@ onMounted(async () => {
               severity="danger"
               aria-label="Dar de baja"
               :disabled="!data.activo"
-              @click="desactivar(data)"
+              @click="pedirBaja(data)"
             />
           </div>
         </template>
       </Column>
-      <template #empty>No hay promociones para mostrar.</template>
+      <template #empty>
+        {{ esTodas ? 'No hay promociones para mostrar.' : 'No hay promociones activas para mostrar.' }}
+      </template>
     </TablaListado>
 
     <section v-else class="promo-cliente">
@@ -421,6 +609,9 @@ onMounted(async () => {
       :style="{ width: 'min(520px, 95vw)' }"
     >
       <form class="product-form" @submit.prevent="save">
+        <Message v-if="dialogError" severity="error" :closable="true" @close="dialogError = null">
+          {{ dialogError }}
+        </Message>
         <label for="nombre">Nombre</label>
         <InputText id="nombre" v-model="form.nombre" class="w-full" maxlength="100" required />
 
@@ -503,10 +694,68 @@ onMounted(async () => {
         </div>
       </form>
     </Dialog>
+
+    <Dialog
+      v-model:visible="confirmVisible"
+      :header="confirmTitle"
+      modal
+      :closable="true"
+      class="promo-dialog"
+      :style="{ width: 'min(420px, 95vw)' }"
+      @hide="cancelarBaja"
+    >
+      <p class="confirm-copy">{{ confirmMessage }}</p>
+      <div class="form-actions product-form-actions">
+        <Button
+          type="button"
+          label="Cancelar"
+          severity="secondary"
+          class="btn-cancelar"
+          @click="cancelarBaja"
+        />
+        <Button type="button" label="Dar de baja" severity="danger" @click="confirmarBaja" />
+      </div>
+    </Dialog>
   </div>
 </template>
 
 <style scoped>
+.promo-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+  margin: 1rem 0 0;
+  padding: 0.4rem;
+  background: color-mix(in srgb, var(--patio-panel-strong) 88%, transparent);
+  border: 1px solid var(--patio-line);
+  border-radius: 12px;
+}
+
+.promo-tab {
+  width: 100%;
+  border: 2px solid var(--patio-line);
+  background: var(--patio-panel);
+  color: var(--patio-ink);
+  border-radius: 8px;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+}
+
+.promo-tab:hover {
+  border-color: var(--patio-ink);
+  background: var(--patio-panel-strong);
+}
+
+.promo-tab.active {
+  background: var(--patio-ink);
+  border-color: var(--patio-gold);
+  color: var(--patio-panel-strong);
+  box-shadow: 0 0 0 2px var(--patio-gold);
+}
+
 .promo-cliente {
   display: flex;
   flex-direction: column;

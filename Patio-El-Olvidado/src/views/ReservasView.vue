@@ -63,8 +63,7 @@ const filters = reactive({
 
 const cupo = reactive({
   fecha: todayIso(),
-  horaDesde: '',
-  horaHasta: '',
+  horaInicio: '',
   ambienteId: null as number | null,
   personas: 2,
 })
@@ -73,7 +72,6 @@ const form = reactive({
   ambienteId: null as number | null,
   fecha: todayIso(),
   horaInicio: '20:00',
-  horaFin: '21:30',
   personas: 2,
   clienteId: null as number | null,
 })
@@ -195,17 +193,15 @@ async function previsualizarDisponibilidad() {
   const seq = ++previewSeq
   disponibilidad.value = null
   previewError.value = null
-  if (!dialogVisible.value || !form.ambienteId || !form.personas || !form.fecha || !form.horaInicio || !form.horaFin) {
+  if (!dialogVisible.value || !form.ambienteId || !form.personas || !form.fecha || !form.horaInicio) {
     return
   }
-  if (form.horaFin <= form.horaInicio) return
   try {
     const { data } = await reservaService.disponibilidad({
       ambienteId: form.ambienteId,
       personas: form.personas,
       fecha: form.fecha,
       horaInicio: toApiTime(form.horaInicio),
-      horaFin: toApiTime(form.horaFin),
       reservaId: editingId.value ?? undefined,
     })
     if (seq !== previewSeq) return
@@ -278,20 +274,14 @@ async function load() {
   }
 }
 
-function cupoHorasInvalidas() {
-  return Boolean(cupo.horaDesde && cupo.horaHasta && cupo.horaHasta <= cupo.horaDesde)
-}
-
 function cupoIncompleto() {
-  return !cupo.fecha || !cupo.horaDesde || !cupo.horaHasta
+  return !cupo.fecha || !cupo.horaInicio
 }
 
 function barraCupoListaParaCopiar() {
   return Boolean(
     cupo.fecha &&
-      cupo.horaDesde &&
-      cupo.horaHasta &&
-      cupo.horaHasta > cupo.horaDesde &&
+      cupo.horaInicio &&
       cupo.ambienteId &&
       cupo.personas &&
       cupo.personas >= 1 &&
@@ -309,10 +299,6 @@ async function consultarCupoCliente() {
     cupoAviso.value = 'Completá el día y el horario para ver el cupo.'
     return
   }
-  if (cupoHorasInvalidas()) {
-    cupoAviso.value = 'Hora hasta debe ser posterior a Hora desde.'
-    return
-  }
   if (!cupo.personas || cupo.personas < 1 || cupo.personas > 100) {
     cupoAviso.value = null
     return
@@ -326,8 +312,7 @@ async function consultarCupoCliente() {
     const queryBase = {
       personas: cupo.personas,
       fecha: cupo.fecha,
-      horaInicio: toApiTime(cupo.horaDesde),
-      horaFin: toApiTime(cupo.horaHasta),
+      horaInicio: toApiTime(cupo.horaInicio),
     }
     const results = await Promise.all(
       ambientes.value.map((ambiente) =>
@@ -351,8 +336,7 @@ async function consultarCupoCliente() {
 
 function aplicarDefaultsCupo() {
   cupo.fecha = todayIso()
-  cupo.horaDesde = ''
-  cupo.horaHasta = ''
+  cupo.horaInicio = ''
   cupo.personas = 2
   cupo.ambienteId = ambientes.value[0]?.id ?? null
 }
@@ -405,8 +389,7 @@ function openCreate() {
     : copiarCupoCliente
       ? cupo.fecha
       : todayIso()
-  form.horaInicio = copiarCupoCliente ? cupo.horaDesde : '20:00'
-  form.horaFin = copiarCupoCliente ? cupo.horaHasta : '21:30'
+  form.horaInicio = copiarCupoCliente ? cupo.horaInicio : '20:00'
   form.personas = copiarCupoCliente ? cupo.personas : 2
   form.clienteId = null
   dialogVisible.value = true
@@ -420,7 +403,6 @@ function openEdit(reserva: Reserva) {
   form.ambienteId = reserva.ambienteId || ambientes.value[0]?.id || null
   form.fecha = fechaIso(reserva.fecha)
   form.horaInicio = horaCorta(reserva.horaInicio)
-  form.horaFin = horaCorta(reserva.horaFin)
   form.personas = reserva.personas
   form.clienteId = reserva.clienteId
   dialogVisible.value = true
@@ -434,8 +416,7 @@ function validarFormulario(): string | null {
     return `El ${ambienteElegido.value?.nombre ?? 'ambiente'} admite hasta ${topeAmbiente.value} personas.`
   }
   if (!form.fecha) return 'La fecha es obligatoria.'
-  if (!form.horaInicio || !form.horaFin) return 'Completá el horario.'
-  if (form.horaFin <= form.horaInicio) return 'La hora de fin debe ser posterior a la de inicio.'
+  if (!form.horaInicio) return 'Completá el horario de llegada.'
   if (previewError.value) return previewError.value
   if (disponibilidad.value && !disponibilidad.value.alcanza) {
     const nombre = ambienteElegido.value?.nombre ?? 'ese ambiente'
@@ -458,7 +439,6 @@ async function save() {
     ambienteId: form.ambienteId!,
     fecha: form.fecha,
     horaInicio: toApiTime(form.horaInicio),
-    horaFin: toApiTime(form.horaFin),
     personas: form.personas,
     clienteId: isStaff.value ? form.clienteId : undefined,
   }
@@ -531,7 +511,7 @@ watch(
 )
 
 watch(
-  () => [cupo.fecha, cupo.horaDesde, cupo.horaHasta, cupo.ambienteId, cupo.personas] as const,
+  () => [cupo.fecha, cupo.horaInicio, cupo.ambienteId, cupo.personas] as const,
   () => {
     if (skipCupoWatch || !isCliente.value || esHistorialCliente.value) return
     void consultarCupoCliente()
@@ -565,7 +545,6 @@ watch(
       form.personas,
       form.fecha,
       form.horaInicio,
-      form.horaFin,
       editingId.value,
     ] as const,
   () => {
@@ -696,12 +675,8 @@ onMounted(async () => {
         <input id="diaCupo" v-model="cupo.fecha" type="date" class="caja-fecha-input" />
       </div>
       <div class="filter-field">
-        <label for="horaDesdeCupo">Hora desde</label>
-        <input id="horaDesdeCupo" v-model="cupo.horaDesde" type="time" class="caja-fecha-input" />
-      </div>
-      <div class="filter-field">
-        <label for="horaHastaCupo">Hora hasta</label>
-        <input id="horaHastaCupo" v-model="cupo.horaHasta" type="time" class="caja-fecha-input" />
+        <label for="horaCupo">Horario</label>
+        <input id="horaCupo" v-model="cupo.horaInicio" type="time" class="caja-fecha-input" />
       </div>
       <div class="filter-field">
         <label for="ambienteCupo">Ambiente</label>
@@ -776,7 +751,7 @@ onMounted(async () => {
       </Column>
       <Column header="Horario">
         <template #body="{ data }">
-          {{ horaCorta(data.horaInicio) }} – {{ horaCorta(data.horaFin) }}
+          {{ horaCorta(data.horaInicio) }}
         </template>
       </Column>
       <Column field="personas" header="Personas" style="width: 6rem" />
@@ -880,11 +855,8 @@ onMounted(async () => {
         <label for="fechaReserva">Fecha</label>
         <input id="fechaReserva" v-model="form.fecha" type="date" class="caja-fecha-input" required />
 
-        <label for="inicioReserva">Hora de inicio</label>
+        <label for="inicioReserva">Hora de llegada</label>
         <input id="inicioReserva" v-model="form.horaInicio" type="time" class="caja-fecha-input" required />
-
-        <label for="finReserva">Hora de fin</label>
-        <input id="finReserva" v-model="form.horaFin" type="time" class="caja-fecha-input" required />
 
         <div class="form-actions product-form-actions">
           <Button type="button" label="Cerrar" severity="secondary" text class="btn-cancelar" @click="closeDialog" />

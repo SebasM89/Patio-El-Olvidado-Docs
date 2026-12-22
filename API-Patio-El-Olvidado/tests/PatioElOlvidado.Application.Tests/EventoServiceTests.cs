@@ -226,7 +226,6 @@ public class EventoServiceTests
                 AmbienteId = data.Ambiente1Id,
                 Fecha = Fecha,
                 HoraInicio = Doce,
-                HoraFin = Trece,
                 Personas = 70,
                 ClienteId = data.ClienteAId
             },

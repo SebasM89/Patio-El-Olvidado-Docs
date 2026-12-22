@@ -15,6 +15,6 @@ export const productoService = {
     return api.put<Producto>(`/api/productos/${id}`, payload)
   },
   remove(id: number) {
-    return api.delete(`/api/productos/${id}`)
+    return api.delete<Producto>(`/api/productos/${id}`)
   },
 }

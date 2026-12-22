@@ -9,21 +9,30 @@ const props = withDefaults(
     dataKey?: string
     tableClass?: string
     rows?: number
+    siemprePaginar?: boolean
   }>(),
   {
     loading: false,
     tableClass: 'menu-table',
     rows: 20,
+    siemprePaginar: false,
   },
 )
 
 const first = ref(0)
-const paginar = computed(() => props.value.length > props.rows)
+const paginar = computed(() => props.siemprePaginar || props.value.length > props.rows)
 
 watch(
   () => props.value,
   (rows) => {
     if (first.value >= rows.length) first.value = 0
+  },
+)
+
+watch(
+  () => [props.rows, props.siemprePaginar] as const,
+  () => {
+    first.value = 0
   },
 )
 

@@ -46,6 +46,8 @@ public class PromocionesController : ControllerBase
             GetRol(),
             GetUsuarioId(),
             cancellationToken);
+        Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+        Response.Headers.Pragma = "no-cache";
         return Ok(result);
     }
 

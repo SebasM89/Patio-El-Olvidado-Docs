@@ -22,7 +22,6 @@ public interface IReservaService
         int personas,
         DateOnly fecha,
         TimeOnly horaInicio,
-        TimeOnly horaFin,
         int? excluirReservaId,
         CancellationToken cancellationToken = default);
 
