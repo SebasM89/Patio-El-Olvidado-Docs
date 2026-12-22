@@ -1,3 +1,4 @@
+using PatioElOlvidado.Application.DTOs.Ambientes;
 using PatioElOlvidado.Application.DTOs.Eventos;
 
 namespace PatioElOlvidado.Application.Interfaces;
@@ -14,7 +15,7 @@ public interface IEventoService
         string rol,
         CancellationToken cancellationToken = default);
 
-    Task<AsignacionMesasDto> PrevisualizarAsignacionAsync(
+    Task<DisponibilidadAmbienteDto> ConsultarDisponibilidadAsync(
         int ambienteId,
         int personas,
         DateOnly fecha,

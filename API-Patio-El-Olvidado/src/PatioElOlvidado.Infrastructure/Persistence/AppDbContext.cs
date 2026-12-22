@@ -34,9 +34,7 @@ public class AppDbContext : DbContext
     public DbSet<Mesa> Mesas => Set<Mesa>();
     public DbSet<Ambiente> Ambientes => Set<Ambiente>();
     public DbSet<Reserva> Reservas => Set<Reserva>();
-    public DbSet<ReservaMesa> ReservaMesas => Set<ReservaMesa>();
     public DbSet<Evento> Eventos => Set<Evento>();
-    public DbSet<EventoMesa> EventoMesas => Set<EventoMesa>();
     public DbSet<StockItem> StockItems => Set<StockItem>();
     public DbSet<MovimientoStock> MovimientosStock => Set<MovimientoStock>();
     public DbSet<Proveedor> Proveedores => Set<Proveedor>();
@@ -441,8 +439,9 @@ public class AppDbContext : DbContext
                 .HasDefaultValueSql("SYSUTCDATETIME()")
                 .ValueGeneratedOnAdd()
                 .IsRequired();
-            entity.HasIndex(x => new { x.MesaId, x.Fecha })
-                .HasDatabaseName("IX_Reservas_MesaId_Fecha");
+            entity.Property(x => x.AmbienteId).IsRequired();
+            entity.HasIndex(x => new { x.AmbienteId, x.Fecha })
+                .HasDatabaseName("IX_Reservas_AmbienteId_Fecha");
             entity.HasIndex(x => x.ClienteId)
                 .HasDatabaseName("IX_Reservas_ClienteId");
             entity.HasOne(x => x.Cliente)
@@ -450,34 +449,16 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.ClienteId)
                 .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("FK_Reservas_Clientes");
-            entity.HasOne(x => x.Mesa)
+            entity.HasOne(x => x.Ambiente)
                 .WithMany(x => x.Reservas)
-                .HasForeignKey(x => x.MesaId)
-                .OnDelete(DeleteBehavior.Restrict)
-                .HasConstraintName("FK_Reservas_Mesas");
+                .HasForeignKey(x => x.AmbienteId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_Reservas_Ambientes");
             entity.HasOne(x => x.CreadoPorUsuario)
                 .WithMany()
                 .HasForeignKey(x => x.CreadoPorUsuarioId)
                 .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("FK_Reservas_Usuarios");
-        });
-
-        modelBuilder.Entity<ReservaMesa>(entity =>
-        {
-            entity.ToTable("ReservaMesas");
-            entity.HasKey(x => new { x.ReservaId, x.MesaId });
-            entity.HasOne(x => x.Reserva)
-                .WithMany(x => x.ReservaMesas)
-                .HasForeignKey(x => x.ReservaId)
-                .OnDelete(DeleteBehavior.Cascade)
-                .HasConstraintName("FK_ReservaMesas_Reservas");
-            entity.HasOne(x => x.Mesa)
-                .WithMany(x => x.ReservaMesas)
-                .HasForeignKey(x => x.MesaId)
-                .OnDelete(DeleteBehavior.Restrict)
-                .HasConstraintName("FK_ReservaMesas_Mesas");
-            entity.HasIndex(x => x.MesaId)
-                .HasDatabaseName("IX_ReservaMesas_MesaId");
         });
 
         modelBuilder.Entity<Evento>(entity =>
@@ -526,24 +507,6 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.CreadoPorUsuarioId)
                 .OnDelete(DeleteBehavior.NoAction)
                 .HasConstraintName("FK_Eventos_Usuarios");
-        });
-
-        modelBuilder.Entity<EventoMesa>(entity =>
-        {
-            entity.ToTable("EventoMesas");
-            entity.HasKey(x => new { x.EventoId, x.MesaId });
-            entity.HasOne(x => x.Evento)
-                .WithMany(x => x.EventoMesas)
-                .HasForeignKey(x => x.EventoId)
-                .OnDelete(DeleteBehavior.Cascade)
-                .HasConstraintName("FK_EventoMesas_Eventos");
-            entity.HasOne(x => x.Mesa)
-                .WithMany(x => x.EventoMesas)
-                .HasForeignKey(x => x.MesaId)
-                .OnDelete(DeleteBehavior.NoAction)
-                .HasConstraintName("FK_EventoMesas_Mesas");
-            entity.HasIndex(x => x.MesaId)
-                .HasDatabaseName("IX_EventoMesas_MesaId");
         });
 
         modelBuilder.Entity<StockItem>(entity =>

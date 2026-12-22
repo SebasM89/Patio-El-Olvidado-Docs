@@ -162,7 +162,7 @@ public class UsuarioResumenRepository : IUsuarioResumenRepository
                 Id = r.Id,
                 Fecha = r.Fecha,
                 HoraInicio = r.HoraInicio,
-                MesaNumero = r.Mesa.Numero,
+                AmbienteNombre = r.Ambiente.Nombre,
                 Estado = r.Estado.ToString(),
                 Personas = r.Personas,
                 ClienteNombre = r.Cliente.Nombre

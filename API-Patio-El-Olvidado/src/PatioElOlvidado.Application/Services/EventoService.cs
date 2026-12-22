@@ -1,4 +1,5 @@
 using PatioElOlvidado.Application.Common;
+using PatioElOlvidado.Application.DTOs.Ambientes;
 using PatioElOlvidado.Application.DTOs.Eventos;
 using PatioElOlvidado.Application.Interfaces;
 using PatioElOlvidado.Domain.Constants;
@@ -11,26 +12,26 @@ public class EventoService : IEventoService
 {
     private readonly IEventoRepository _eventos;
     private readonly IReservaRepository _reservas;
-    private readonly IMesaRepository _mesas;
     private readonly IAmbienteRepository _ambientes;
     private readonly IClienteRepository _clientes;
+    private readonly IDisponibilidadAmbienteService _disponibilidad;
     private readonly IUnitOfWork _unitOfWork;
     private readonly TimeProvider _clock;
 
     public EventoService(
         IEventoRepository eventos,
         IReservaRepository reservas,
-        IMesaRepository mesas,
         IAmbienteRepository ambientes,
         IClienteRepository clientes,
+        IDisponibilidadAmbienteService disponibilidad,
         IUnitOfWork unitOfWork,
         TimeProvider clock)
     {
         _eventos = eventos;
         _reservas = reservas;
-        _mesas = mesas;
         _ambientes = ambientes;
         _clientes = clientes;
+        _disponibilidad = disponibilidad;
         _unitOfWork = unitOfWork;
         _clock = clock;
     }
@@ -82,15 +83,15 @@ public class EventoService : IEventoService
         return await _unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
             await FinalizarVencidasAsync(ct);
-            var mesas = await AsignarMesasAsync(
+            await _disponibilidad.EnsureAlcanzaAsync(
                 ambiente,
                 request.Personas,
                 request.Fecha,
                 request.HoraInicio,
                 request.HoraFin,
+                excluirReservaId: null,
                 excluirEventoId: null,
                 ct);
-            await EnsureSinSolapeAsync(mesas, request.Fecha, request.HoraInicio, request.HoraFin, excluirEventoId: null, ct);
 
             var evento = new Evento
             {
@@ -106,7 +107,6 @@ public class EventoService : IEventoService
                 Cliente = cliente,
                 Ambiente = ambiente
             };
-            AsignarMesas(evento, mesas);
 
             await _eventos.AddAsync(evento, ct);
             await _unitOfWork.SaveChangesAsync(ct);
@@ -149,20 +149,13 @@ public class EventoService : IEventoService
                     "Solo se puede editar un evento confirmado.",
                     StatusCodes.Status409Conflict);
 
-            var mesas = await AsignarMesasAsync(
+            await _disponibilidad.EnsureAlcanzaAsync(
                 ambiente,
                 request.Personas,
                 request.Fecha,
                 request.HoraInicio,
                 request.HoraFin,
-                excluirEventoId: actual.Id,
-                ct);
-
-            await EnsureSinSolapeAsync(
-                mesas,
-                request.Fecha,
-                request.HoraInicio,
-                request.HoraFin,
+                excluirReservaId: null,
                 excluirEventoId: actual.Id,
                 ct);
 
@@ -174,7 +167,6 @@ public class EventoService : IEventoService
             actual.Personas = request.Personas;
             actual.Cliente = cliente;
             actual.Ambiente = ambiente;
-            AsignarMesas(actual, mesas);
 
             await _eventos.UpdateAsync(actual, ct);
             await _unitOfWork.SaveChangesAsync(ct);
@@ -182,7 +174,7 @@ public class EventoService : IEventoService
         }, cancellationToken);
     }
 
-    public async Task<AsignacionMesasDto> PrevisualizarAsignacionAsync(
+    public async Task<DisponibilidadAmbienteDto> ConsultarDisponibilidadAsync(
         int ambienteId,
         int personas,
         DateOnly fecha,
@@ -197,22 +189,15 @@ public class EventoService : IEventoService
         ValidarFranjaYPersonas(horaInicio, horaFin, personas);
         var ambiente = await ResolverAmbienteAsync(ambienteId, cancellationToken);
         ValidarPersonasAmbiente(personas, ambiente);
-        var mesas = await AsignarMesasAsync(
+        return await _disponibilidad.ConsultarAsync(
             ambiente,
             personas,
             fecha,
             horaInicio,
             horaFin,
+            excluirReservaId: null,
             excluirEventoId,
             cancellationToken);
-        return new AsignacionMesasDto
-        {
-            Mesas = mesas
-                .OrderBy(m => m.Numero)
-                .Select(m => new MesaEnEventoDto { Id = m.Id, Numero = m.Numero, Capacidad = m.Capacidad })
-                .ToList(),
-            CapacidadTotal = mesas.Sum(m => m.Capacidad)
-        };
     }
 
     public async Task<EventoDto> CambiarEstadoAsync(
@@ -347,118 +332,8 @@ public class EventoService : IEventoService
             ?? throw new AppException("Ambiente no encontrado.", StatusCodes.Status400BadRequest);
     }
 
-    private async Task<IReadOnlyList<Mesa>> AsignarMesasAsync(
-        Ambiente ambiente,
-        int personas,
-        DateOnly fecha,
-        TimeOnly horaInicio,
-        TimeOnly horaFin,
-        int? excluirEventoId,
-        CancellationToken cancellationToken)
-    {
-        var delAmbiente = await _mesas.ListAsync(ambiente.Id, cancellationToken);
-        if (delAmbiente.Count == 0)
-            throw new AppException("Este ambiente no tiene mesas.", StatusCodes.Status400BadRequest);
-
-        var libres = new List<Mesa>();
-        foreach (var mesa in delAmbiente)
-        {
-            if (await MesaLibreAsync(mesa.Id, fecha, horaInicio, horaFin, excluirEventoId, excluirReservaId: null, cancellationToken))
-                libres.Add(mesa);
-        }
-
-        var elegidas = MesaAsignacion.Elegir(libres, personas);
-        if (elegidas is null)
-            throw new AppException(
-                $"No hay mesas libres en {ambiente.Nombre} para {personas} personas en ese horario.",
-                StatusCodes.Status409Conflict);
-
-        return elegidas;
-    }
-
-    private async Task<bool> MesaLibreAsync(
-        int mesaId,
-        DateOnly fecha,
-        TimeOnly horaInicio,
-        TimeOnly horaFin,
-        int? excluirEventoId,
-        int? excluirReservaId,
-        CancellationToken cancellationToken)
-    {
-        var reservas = await _reservas.ListByMesaYFechaAsync(mesaId, fecha, cancellationToken);
-        if (reservas.Any(r =>
-                r.Estado == EstadoReserva.Confirmada
-                && (!excluirReservaId.HasValue || r.Id != excluirReservaId.Value)
-                && ReservaRules.IntervalosSeSolapan(r.HoraInicio, r.HoraFin, horaInicio, horaFin)))
-            return false;
-
-        var eventos = await _eventos.ListByMesaYFechaAsync(mesaId, fecha, cancellationToken);
-        return !eventos.Any(e =>
-            e.Estado == EstadoReserva.Confirmada
-            && (!excluirEventoId.HasValue || e.Id != excluirEventoId.Value)
-            && ReservaRules.IntervalosSeSolapan(e.HoraInicio, e.HoraFin, horaInicio, horaFin));
-    }
-
-    private static void AsignarMesas(Evento evento, IReadOnlyList<Mesa> mesas)
-    {
-        var deseadas = mesas.Select(m => m.Id).ToHashSet();
-        foreach (var vieja in evento.EventoMesas.Where(em => !deseadas.Contains(em.MesaId)).ToList())
-            evento.EventoMesas.Remove(vieja);
-
-        var ya = evento.EventoMesas.Select(em => em.MesaId).ToHashSet();
-        foreach (var mesa in mesas.Where(m => !ya.Contains(m.Id)))
-            evento.EventoMesas.Add(new EventoMesa { MesaId = mesa.Id, Mesa = mesa });
-    }
-
-    private async Task EnsureSinSolapeAsync(
-        IReadOnlyList<Mesa> mesas,
-        DateOnly fecha,
-        TimeOnly horaInicio,
-        TimeOnly horaFin,
-        int? excluirEventoId,
-        CancellationToken cancellationToken)
-    {
-        foreach (var mesa in mesas)
-        {
-            var reservas = await _reservas.ListByMesaYFechaAsync(mesa.Id, fecha, cancellationToken);
-            var reservaSolapa = reservas.Any(r =>
-                r.Estado == EstadoReserva.Confirmada
-                && ReservaRules.IntervalosSeSolapan(r.HoraInicio, r.HoraFin, horaInicio, horaFin));
-
-            if (reservaSolapa)
-                throw new AppException(
-                    $"La mesa {mesa.Numero} ya tiene una reserva confirmada que se superpone en ese horario.",
-                    StatusCodes.Status409Conflict);
-
-            var eventos = await _eventos.ListByMesaYFechaAsync(mesa.Id, fecha, cancellationToken);
-            var eventoSolapa = eventos.Any(e =>
-                e.Estado == EstadoReserva.Confirmada
-                && (!excluirEventoId.HasValue || e.Id != excluirEventoId.Value)
-                && ReservaRules.IntervalosSeSolapan(e.HoraInicio, e.HoraFin, horaInicio, horaFin));
-
-            if (eventoSolapa)
-                throw new AppException(
-                    $"La mesa {mesa.Numero} ya tiene un evento confirmado que se superpone en ese horario.",
-                    StatusCodes.Status409Conflict);
-        }
-    }
-
     private static EventoDto Map(Evento evento)
-    {
-        var mesas = evento.EventoMesas
-            .Select(em => em.Mesa)
-            .Where(m => m is not null)
-            .OrderBy(m => m!.Numero)
-            .ThenBy(m => m!.Id)
-            .Select(m => new MesaEnEventoDto
-            {
-                Id = m!.Id,
-                Numero = m.Numero,
-                Capacidad = m.Capacidad
-            })
-            .ToList();
-
-        return new EventoDto
+        => new()
         {
             Id = evento.Id,
             ClienteId = evento.ClienteId,
@@ -467,8 +342,6 @@ public class EventoService : IEventoService
             AmbienteNombre = evento.Ambiente?.Nombre ?? string.Empty,
             AmbienteCapacidadMaxima = evento.Ambiente?.CapacidadMaxima ?? 0,
             Personas = evento.Personas,
-            Mesas = mesas,
-            CapacidadTotal = mesas.Sum(m => m.Capacidad),
             Fecha = evento.Fecha,
             HoraInicio = evento.HoraInicio,
             HoraFin = evento.HoraFin,
@@ -476,7 +349,6 @@ public class EventoService : IEventoService
             CreadoPorUsuarioId = evento.CreadoPorUsuarioId,
             FechaCreacion = evento.FechaCreacion
         };
-    }
 
     private static void EnsureStaff(string rol)
     {

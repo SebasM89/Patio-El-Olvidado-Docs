@@ -6,7 +6,7 @@ import { ambienteService } from '../services/eventoService'
 import { mesaService, reservaService } from '../services/reservaService'
 import type { Cliente } from '../types/cliente'
 import type { Ambiente } from '../types/evento'
-import type { AsignacionMesas, Mesa, Reserva } from '../types/reserva'
+import type { DisponibilidadAmbiente, Mesa, Reserva } from '../types/reserva'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
 import Dialog from 'primevue/dialog'
@@ -36,7 +36,7 @@ const dialogHeader = computed(() => (editingId.value ? 'Editar reserva' : 'Nueva
 
 const filters = reactive({
   fecha: todayIso(),
-  mesaId: 'todas' as 'todas' | number,
+  ambienteId: 'todos' as 'todos' | number,
   clienteId: 'todos' as 'todos' | number,
   horaDesde: '',
   horaHasta: '',
@@ -51,7 +51,7 @@ const form = reactive({
   clienteId: null as number | null,
 })
 
-const asignacion = ref<AsignacionMesas | null>(null)
+const disponibilidad = ref<DisponibilidadAmbiente | null>(null)
 const previewError = ref<string | null>(null)
 
 const mesaDialogVisible = ref(false)
@@ -63,21 +63,6 @@ const mesaForm = reactive({
   ubicacion: '',
   ambienteId: null as number | null,
 })
-
-const mesaOptions = computed(() =>
-  mesas.value.map((m) => ({
-    label: `Mesa ${m.numero} · ${m.capacidad} pers.${m.ambienteNombre ? ` · ${m.ambienteNombre}` : ''}${m.ubicacion ? ` · ${m.ubicacion}` : ''}`,
-    numero: m.numero,
-    capacidad: m.capacidad,
-    ubicacion: m.ubicacion,
-    value: m.id,
-  })),
-)
-
-const filtroMesaOptions = computed(() => [
-  { label: 'Todas las mesas', value: 'todas' as const },
-  ...mesaOptions.value,
-])
 
 const clienteOptions = computed(() =>
   clientes.value.map((c) => ({
@@ -98,10 +83,13 @@ const ambienteOptions = computed(() =>
   })),
 )
 
+const filtroAmbienteOptions = computed(() => [
+  { label: 'Todos', value: 'todos' as const },
+  ...ambienteOptions.value,
+])
+
 const ambienteElegido = computed(() => ambientes.value.find((a) => a.id === form.ambienteId) ?? null)
 const topeAmbiente = computed(() => ambienteElegido.value?.capacidadMaxima ?? 100)
-const mesasAsignadas = computed(() => asignacion.value?.mesas ?? [])
-const capacidadAsignada = computed(() => asignacion.value?.capacidadTotal ?? 0)
 
 function todayIso() {
   const d = new Date()
@@ -145,6 +133,7 @@ function apiMessage(e: unknown, fallback: string) {
 }
 
 async function loadMesas() {
+  if (!isAdmin.value) return
   const { data } = await mesaService.list()
   mesas.value = data
 }
@@ -156,16 +145,16 @@ async function loadAmbientes() {
 
 let previewSeq = 0
 
-async function previsualizarAsignacion() {
+async function previsualizarDisponibilidad() {
   const seq = ++previewSeq
-  asignacion.value = null
+  disponibilidad.value = null
   previewError.value = null
   if (!dialogVisible.value || !form.ambienteId || !form.personas || !form.fecha || !form.horaInicio || !form.horaFin) {
     return
   }
   if (form.horaFin <= form.horaInicio) return
   try {
-    const { data } = await reservaService.asignacion({
+    const { data } = await reservaService.disponibilidad({
       ambienteId: form.ambienteId,
       personas: form.personas,
       fecha: form.fecha,
@@ -174,10 +163,10 @@ async function previsualizarAsignacion() {
       reservaId: editingId.value ?? undefined,
     })
     if (seq !== previewSeq) return
-    asignacion.value = data
+    disponibilidad.value = data
   } catch (e: unknown) {
     if (seq !== previewSeq) return
-    previewError.value = apiMessage(e, 'No se pudieron asignar mesas para esas personas.')
+    previewError.value = apiMessage(e, 'No se pudo consultar el cupo del ambiente.')
   }
 }
 
@@ -220,7 +209,7 @@ async function load() {
       rangoAviso.value = null
       const { data } = await reservaService.list({
         fecha: filters.fecha,
-        mesaId: filters.mesaId !== 'todas' ? filters.mesaId : undefined,
+        ambienteId: filters.ambienteId !== 'todos' ? filters.ambienteId : undefined,
         clienteId: filters.clienteId !== 'todos' ? filters.clienteId : undefined,
         horaDesde: filters.horaDesde || undefined,
         horaHasta: filters.horaHasta || undefined,
@@ -244,7 +233,7 @@ async function load() {
 async function limpiarFiltros() {
   skipFilterWatch = true
   filters.fecha = todayIso()
-  filters.mesaId = 'todas'
+  filters.ambienteId = 'todos'
   filters.clienteId = 'todos'
   filters.horaDesde = ''
   filters.horaHasta = ''
@@ -256,11 +245,6 @@ async function limpiarFiltros() {
 
 function fechaIso(value: string) {
   return value.slice(0, 10)
-}
-
-function etiquetaMesas(reserva: Reserva) {
-  const lista = reserva.mesas?.length ? reserva.mesas : [{ numero: reserva.mesaNumero }]
-  return lista.map((mesa) => mesa.numero).join(', ')
 }
 
 function openMesa(mesa?: Mesa) {
@@ -308,13 +292,13 @@ function closeDialog() {
   dialogVisible.value = false
   error.value = null
   previewError.value = null
-  asignacion.value = null
+  disponibilidad.value = null
 }
 
 function openCreate() {
   error.value = null
   previewError.value = null
-  asignacion.value = null
+  disponibilidad.value = null
   editingId.value = null
   form.ambienteId = ambientes.value[0]?.id ?? null
   form.fecha = isStaff.value ? filters.fecha || todayIso() : todayIso()
@@ -328,7 +312,7 @@ function openCreate() {
 function openEdit(reserva: Reserva) {
   error.value = null
   previewError.value = null
-  asignacion.value = null
+  disponibilidad.value = null
   editingId.value = reserva.id
   form.ambienteId = reserva.ambienteId || ambientes.value[0]?.id || null
   form.fecha = fechaIso(reserva.fecha)
@@ -350,9 +334,6 @@ function validarFormulario(): string | null {
   if (!form.horaInicio || !form.horaFin) return 'Completá el horario.'
   if (form.horaFin <= form.horaInicio) return 'La hora de fin debe ser posterior a la de inicio.'
   if (previewError.value) return previewError.value
-  if (!asignacion.value || asignacion.value.mesas.length === 0) {
-    return 'No hay mesas asignadas para esas personas.'
-  }
   if (isStaff.value && !form.clienteId) return 'Elegí un cliente activo.'
   return null
 }
@@ -394,7 +375,7 @@ async function save() {
     const status = (e as { response?: { status?: number } })?.response?.status
     const fallback =
       status === 409
-        ? 'La mesa está ocupada o ya reservada en ese horario.'
+        ? 'No hay capacidad libre en ese ambiente para esas personas en ese horario.'
         : editingId.value
           ? 'No se pudo editar la reserva.'
           : 'No se pudo crear la reserva.'
@@ -416,7 +397,7 @@ async function cambiarEstado(reserva: Reserva, estado: 'Cancelada' | 'Finalizada
 
 watch(
   () =>
-    [filters.fecha, filters.mesaId, filters.clienteId, filters.horaDesde, filters.horaHasta] as const,
+    [filters.fecha, filters.ambienteId, filters.clienteId, filters.horaDesde, filters.horaHasta] as const,
   () => {
     if (skipFilterWatch || !isStaff.value) return
     void load()
@@ -435,20 +416,20 @@ watch(
       editingId.value,
     ] as const,
   () => {
-    void previsualizarAsignacion()
+    void previsualizarDisponibilidad()
   },
 )
 
 onMounted(async () => {
   try {
-    await loadMesas()
-  } catch (e: unknown) {
-    error.value = apiMessage(e, 'No se pudo cargar el catálogo de mesas.')
-  }
-  try {
     await loadAmbientes()
   } catch (e: unknown) {
     error.value = apiMessage(e, 'No se pudo cargar el catálogo de ambientes.')
+  }
+  try {
+    await loadMesas()
+  } catch (e: unknown) {
+    error.value = apiMessage(e, 'No se pudo cargar el catálogo de mesas.')
   }
   await loadClientes()
   await load()
@@ -463,8 +444,8 @@ onMounted(async () => {
         <p>
           {{
             isCliente
-              ? 'Indicá personas, ambiente, día y horario. Las mesas se asignan solas. Solo ves, editás y cancelás las tuyas.'
-              : 'Agenda del día. Indicá personas y ambiente: las mesas se asignan solas, sin pasar el tope del ambiente.'
+              ? 'Indicá personas, ambiente, día y horario. El cupo se calcula por capacidad del ambiente. Solo ves, editás y cancelás las tuyas.'
+              : 'Agenda del día. Indicá personas y ambiente: el cupo es la capacidad libre del ambiente, sin pasar el tope de 100.'
           }}
         </p>
       </div>
@@ -492,11 +473,11 @@ onMounted(async () => {
         <input id="fechaAgenda" v-model="filters.fecha" type="date" class="caja-fecha-input" />
       </div>
       <div class="filter-field">
-        <label for="mesaAgenda">Mesa</label>
+        <label for="ambienteAgenda">Ambiente</label>
         <Select
-          id="mesaAgenda"
-          v-model="filters.mesaId"
-          :options="filtroMesaOptions"
+          id="ambienteAgenda"
+          v-model="filters.ambienteId"
+          :options="filtroAmbienteOptions"
           option-label="label"
           option-value="value"
           class="w-full"
@@ -534,9 +515,7 @@ onMounted(async () => {
     </section>
 
     <DataTable :value="reservas" :loading="loading" striped-rows class="menu-table" data-key="id">
-      <Column header="Mesas" style="width: 8rem">
-        <template #body="{ data }">{{ etiquetaMesas(data) }}</template>
-      </Column>
+      <Column field="ambienteNombre" header="Ambiente" />
       <Column v-if="isStaff" field="clienteNombre" header="Cliente" />
       <Column header="Fecha">
         <template #body="{ data }">{{ fechaLabel(data.fecha) }}</template>
@@ -629,19 +608,12 @@ onMounted(async () => {
         />
 
         <p v-if="previewError" class="hint">{{ previewError }}</p>
-        <ul v-if="mesasAsignadas.length" class="mesa-resumen">
-          <li v-for="mesa in mesasAsignadas" :key="mesa.id">
-            <span>Mesa {{ mesa.numero }}</span>
-            <span>entran {{ mesa.capacidad }}</span>
-          </li>
-          <li class="mesa-resumen-total">
-            <span>{{ mesasAsignadas.length === 1 ? 'Entra' : 'Juntas entran' }}</span>
-            <strong>{{ capacidadAsignada }}</strong>
-          </li>
-        </ul>
         <p class="hint">
           Vienen {{ form.personas || 0 }}. Tope del ambiente: {{ topeAmbiente }}.
-          <template v-if="mesasAsignadas.length"> Las mesas asignadas entran {{ capacidadAsignada }}.</template>
+          <template v-if="disponibilidad">
+            Cupo libre: {{ disponibilidad.capacidadDisponible }}.
+            {{ disponibilidad.alcanza ? 'Alcanza para esta reserva.' : 'No alcanza para esta reserva.' }}
+          </template>
         </p>
 
         <label for="fechaReserva">Fecha</label>
@@ -670,6 +642,7 @@ onMounted(async () => {
         <Message v-if="mesaError" severity="error" :closable="true" @close="mesaError = null">{{
           mesaError
         }}</Message>
+        <p class="hint">Las mesas son para pedidos Local. La reserva no usa mesas: ocupa cupo del ambiente.</p>
         <label for="numeroMesa">Número</label>
         <InputNumber id="numeroMesa" v-model="mesaForm.numero" :min="1" show-buttons />
         <label for="capacidadMesa">Capacidad</label>
@@ -706,34 +679,3 @@ onMounted(async () => {
     </Dialog>
   </div>
 </template>
-
-<style scoped>
-.mesa-opcion,
-.mesa-resumen li {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  width: 100%;
-}
-
-.mesa-resumen {
-  list-style: none;
-  margin: 0.35rem 0 0;
-  padding: 0.55rem 0.75rem;
-  border: 1px solid #d6d3d1;
-  border-radius: 8px;
-  background: #fff;
-  color: #1c1917;
-}
-
-.mesa-resumen li + li {
-  margin-top: 0.35rem;
-}
-
-.mesa-resumen-total {
-  margin-top: 0.45rem;
-  padding-top: 0.45rem;
-  border-top: 1px solid #e7e5e4;
-  font-weight: 600;
-}
-</style>

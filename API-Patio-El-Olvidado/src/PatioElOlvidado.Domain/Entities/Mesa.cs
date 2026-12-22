@@ -1,6 +1,6 @@
 namespace PatioElOlvidado.Domain.Entities;
 
-/// <summary>CU08 — mesa del salón. Admin da de alta y edita. Sin Activo y sin baja.</summary>
+/// <summary>CU08 — mesa del salón. Admin da de alta y edita. Sin Activo y sin baja. Pedidos Local referencian Mesa; reservas y eventos no.</summary>
 public class Mesa
 {
     public int Id { get; set; }
@@ -10,8 +10,5 @@ public class Mesa
     public int AmbienteId { get; set; }
 
     public Ambiente Ambiente { get; set; } = null!;
-    public ICollection<Reserva> Reservas { get; set; } = new List<Reserva>();
-    public ICollection<ReservaMesa> ReservaMesas { get; set; } = new List<ReservaMesa>();
-    public ICollection<EventoMesa> EventoMesas { get; set; } = new List<EventoMesa>();
     public ICollection<Pedido> Pedidos { get; set; } = new List<Pedido>();
 }

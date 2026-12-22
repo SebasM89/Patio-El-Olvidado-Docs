@@ -5,7 +5,7 @@ namespace PatioElOlvidado.Domain.Entities;
 /// <summary>
 /// Evento en un ambiente. <see cref="Fecha"/> es día civil (DATE), no UTC.
 /// Estado reutiliza <see cref="EstadoReserva"/> (Confirmada | Cancelada | Finalizada).
-/// Sin ReservaId y sin DELETE físico.
+/// Sin ReservaId y sin DELETE físico. Ocupa capacidad del ambiente, no mesas.
 /// </summary>
 public class Evento
 {
@@ -24,5 +24,4 @@ public class Evento
     public Cliente Cliente { get; set; } = null!;
     public Ambiente Ambiente { get; set; } = null!;
     public Usuario CreadoPorUsuario { get; set; } = null!;
-    public ICollection<EventoMesa> EventoMesas { get; set; } = new List<EventoMesa>();
 }

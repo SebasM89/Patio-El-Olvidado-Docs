@@ -74,7 +74,7 @@ export interface UsuarioResumenReservaReciente {
   id: number
   fecha: string
   horaInicio: string
-  mesaNumero: number
+  ambienteNombre: string
   estado: string
   personas: number
   clienteNombre: string

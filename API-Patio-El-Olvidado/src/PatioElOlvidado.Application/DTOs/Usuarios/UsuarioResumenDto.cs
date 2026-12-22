@@ -76,7 +76,7 @@ public class UsuarioResumenReservaRecienteDto
     public int Id { get; set; }
     public DateOnly Fecha { get; set; }
     public TimeOnly HoraInicio { get; set; }
-    public int MesaNumero { get; set; }
+    public string AmbienteNombre { get; set; } = string.Empty;
     public string Estado { get; set; } = string.Empty;
     public int Personas { get; set; }
     public string ClienteNombre { get; set; } = string.Empty;

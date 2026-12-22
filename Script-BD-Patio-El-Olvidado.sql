@@ -322,10 +322,17 @@ CREATE TABLE DetallePedidos (
 );
 
 -- Tabla Reservas (CU08). No crear Reservaciones: legado, no mapear en EF.
+-- Ocupa por capacidad del ambiente (personas), no por mesas. Sin MesaId.
+-- BD ya existente: este CREATE no se reejecuta. Parche idempotente en DbSeeder:
+--   1) ADD AmbienteId NULL  2) backfill Mesas via Reservas.MesaId
+--   3) backfill ReservaMesas -> Mesas.AmbienteId  4) abortar si queda NULL
+--   5) AmbienteId NOT NULL + FK_Reservas_Ambientes + IX_Reservas_AmbienteId_Fecha
+--   6) DROP ReservaMesas, EventoMesas y Reservas.MesaId
+--   No borra filas de Reservas, Eventos, Mesas ni Pedidos.
 CREATE TABLE Reservas (
     Id INT NOT NULL IDENTITY(1,1),
     ClienteId INT NOT NULL,
-    MesaId INT NOT NULL,
+    AmbienteId INT NOT NULL,
     Fecha DATE NOT NULL,                         -- dia civil, no UTC
     HoraInicio TIME NOT NULL,
     HoraFin TIME NOT NULL,
@@ -335,23 +342,13 @@ CREATE TABLE Reservas (
     FechaCreacion DATETIME2 NOT NULL CONSTRAINT DF_Reservas_FechaCreacion DEFAULT (SYSUTCDATETIME()),
     CONSTRAINT PK_Reservas PRIMARY KEY (Id),
     CONSTRAINT FK_Reservas_Clientes FOREIGN KEY (ClienteId) REFERENCES Clientes(Id) ON DELETE NO ACTION,
-    CONSTRAINT FK_Reservas_Mesas FOREIGN KEY (MesaId) REFERENCES Mesas(Id) ON DELETE NO ACTION,
+    CONSTRAINT FK_Reservas_Ambientes FOREIGN KEY (AmbienteId) REFERENCES Ambientes(Id) ON DELETE NO ACTION,
     CONSTRAINT FK_Reservas_Usuarios FOREIGN KEY (CreadoPorUsuarioId) REFERENCES Usuarios(Id) ON DELETE NO ACTION,
     CONSTRAINT CK_Reservas_HoraFin CHECK (HoraFin > HoraInicio),
     CONSTRAINT CK_Reservas_Personas CHECK (Personas > 0 AND Personas <= 100)
 );
-CREATE INDEX IX_Reservas_MesaId_Fecha ON Reservas(MesaId, Fecha);
+CREATE INDEX IX_Reservas_AmbienteId_Fecha ON Reservas(AmbienteId, Fecha);
 CREATE INDEX IX_Reservas_ClienteId ON Reservas(ClienteId);
-
--- Mesas juntas de una reserva. MesaId de Reservas queda como la de menor numero.
-CREATE TABLE ReservaMesas (
-    ReservaId INT NOT NULL,
-    MesaId INT NOT NULL,
-    CONSTRAINT PK_ReservaMesas PRIMARY KEY (ReservaId, MesaId),
-    CONSTRAINT FK_ReservaMesas_Reservas FOREIGN KEY (ReservaId) REFERENCES Reservas(Id) ON DELETE CASCADE,
-    CONSTRAINT FK_ReservaMesas_Mesas FOREIGN KEY (MesaId) REFERENCES Mesas(Id) ON DELETE NO ACTION
-);
-CREATE INDEX IX_ReservaMesas_MesaId ON ReservaMesas(MesaId);
 
 -- Tabla Eventos. Sin ReservaId. Sin DELETE fisico.
 CREATE TABLE Eventos (
@@ -376,16 +373,6 @@ CREATE TABLE Eventos (
 CREATE INDEX IX_Eventos_Fecha ON Eventos(Fecha);
 CREATE INDEX IX_Eventos_AmbienteId_Fecha ON Eventos(AmbienteId, Fecha);
 CREATE INDEX IX_Eventos_ClienteId ON Eventos(ClienteId);
-
--- Mesas incluidas en un evento.
-CREATE TABLE EventoMesas (
-    EventoId INT NOT NULL,
-    MesaId INT NOT NULL,
-    CONSTRAINT PK_EventoMesas PRIMARY KEY (EventoId, MesaId),
-    CONSTRAINT FK_EventoMesas_Eventos FOREIGN KEY (EventoId) REFERENCES Eventos(Id) ON DELETE CASCADE,
-    CONSTRAINT FK_EventoMesas_Mesas FOREIGN KEY (MesaId) REFERENCES Mesas(Id) ON DELETE NO ACTION
-);
-CREATE INDEX IX_EventoMesas_MesaId ON EventoMesas(MesaId);
 
 -- Tabla Turnos (LEGADO ? no usar en EF; reemplazado por Fichajes RF-06)
 CREATE TABLE Turnos (
@@ -1045,50 +1032,40 @@ END
 
 IF NOT EXISTS (SELECT 1 FROM Reservas)
 BEGIN
-    INSERT INTO Reservas (ClienteId, MesaId, Fecha, HoraInicio, HoraFin, Personas, Estado, CreadoPorUsuarioId)
-    SELECT c.Id, m.Id, '2027-01-08', '20:00', '22:00', 2, N'Confirmada', u.Id
+    INSERT INTO Reservas (ClienteId, AmbienteId, Fecha, HoraInicio, HoraFin, Personas, Estado, CreadoPorUsuarioId)
+    SELECT c.Id, a.Id, '2027-01-08', '20:00', '22:00', 2, N'Confirmada', u.Id
     FROM Clientes c
-    INNER JOIN Mesas m ON m.Numero = 1
+    INNER JOIN Ambientes a ON a.Nombre = N'Ambiente 1'
     INNER JOIN Usuarios u ON u.Email = N'cliente@patioelolvidado.local'
     WHERE c.Email = N'cliente@patioelolvidado.local';
 
-    INSERT INTO Reservas (ClienteId, MesaId, Fecha, HoraInicio, HoraFin, Personas, Estado, CreadoPorUsuarioId)
-    SELECT c.Id, m.Id, '2027-01-09', '21:00', '23:00', 5, N'Confirmada', u.Id
+    INSERT INTO Reservas (ClienteId, AmbienteId, Fecha, HoraInicio, HoraFin, Personas, Estado, CreadoPorUsuarioId)
+    SELECT c.Id, a.Id, '2027-01-09', '21:00', '23:00', 5, N'Confirmada', u.Id
     FROM Clientes c
-    INNER JOIN Mesas m ON m.Numero = 4
+    INNER JOIN Ambientes a ON a.Nombre = N'Ambiente 1'
     INNER JOIN Usuarios u ON u.Email = N'admin@patioelolvidado.local'
     WHERE c.Email = N'ana.benitez@mail.local';
 
-    INSERT INTO Reservas (ClienteId, MesaId, Fecha, HoraInicio, HoraFin, Personas, Estado, CreadoPorUsuarioId)
-    SELECT c.Id, m.Id, '2027-01-10', '13:00', '15:00', 8, N'Confirmada', u.Id
+    INSERT INTO Reservas (ClienteId, AmbienteId, Fecha, HoraInicio, HoraFin, Personas, Estado, CreadoPorUsuarioId)
+    SELECT c.Id, a.Id, '2027-01-10', '13:00', '15:00', 8, N'Confirmada', u.Id
     FROM Clientes c
-    INNER JOIN Mesas m ON m.Numero = 2
+    INNER JOIN Ambientes a ON a.Nombre = N'Ambiente 1'
     INNER JOIN Usuarios u ON u.Email = N'empleado@patioelolvidado.local'
     WHERE c.Email = N'pedro.sosa@mail.local';
 
-    INSERT INTO Reservas (ClienteId, MesaId, Fecha, HoraInicio, HoraFin, Personas, Estado, CreadoPorUsuarioId)
-    SELECT c.Id, m.Id, '2027-01-11', '20:00', '22:00', 4, N'Confirmada', u.Id
+    INSERT INTO Reservas (ClienteId, AmbienteId, Fecha, HoraInicio, HoraFin, Personas, Estado, CreadoPorUsuarioId)
+    SELECT c.Id, a.Id, '2027-01-11', '20:00', '22:00', 4, N'Confirmada', u.Id
     FROM Clientes c
-    INNER JOIN Mesas m ON m.Numero = 6
+    INNER JOIN Ambientes a ON a.Nombre = N'Ambiente 2'
     INNER JOIN Usuarios u ON u.Email = N'admin@patioelolvidado.local'
     WHERE c.Nombre = N'Walk-in Mostrador';
 
-    INSERT INTO Reservas (ClienteId, MesaId, Fecha, HoraInicio, HoraFin, Personas, Estado, CreadoPorUsuarioId)
-    SELECT c.Id, m.Id, '2026-12-15', '20:00', '22:00', 2, N'Finalizada', u.Id
+    INSERT INTO Reservas (ClienteId, AmbienteId, Fecha, HoraInicio, HoraFin, Personas, Estado, CreadoPorUsuarioId)
+    SELECT c.Id, a.Id, '2026-12-15', '20:00', '22:00', 2, N'Finalizada', u.Id
     FROM Clientes c
-    INNER JOIN Mesas m ON m.Numero = 1
+    INNER JOIN Ambientes a ON a.Nombre = N'Ambiente 1'
     INNER JOIN Usuarios u ON u.Email = N'admin@patioelolvidado.local'
     WHERE c.Email = N'cliente@patioelolvidado.local';
-
-    INSERT INTO ReservaMesas (ReservaId, MesaId)
-    SELECT r.Id, r.MesaId FROM Reservas r;
-
-    INSERT INTO ReservaMesas (ReservaId, MesaId)
-    SELECT r.Id, m.Id
-    FROM Reservas r
-    INNER JOIN Clientes c ON c.Id = r.ClienteId
-    INNER JOIN Mesas m ON m.Numero = 3
-    WHERE c.Email = N'pedro.sosa@mail.local' AND r.Fecha = '2027-01-10';
 END
 
 IF NOT EXISTS (SELECT 1 FROM Eventos)
@@ -1106,20 +1083,6 @@ BEGIN
     INNER JOIN Ambientes a ON a.Nombre = N'Ambiente 2'
     INNER JOIN Usuarios u ON u.Email = N'empleado@patioelolvidado.local'
     WHERE c.Email = N'ana.benitez@mail.local';
-
-    INSERT INTO EventoMesas (EventoId, MesaId)
-    SELECT e.Id, m.Id
-    FROM Eventos e
-    INNER JOIN Clientes c ON c.Id = e.ClienteId
-    INNER JOIN Mesas m ON m.Numero IN (3, 4)
-    WHERE c.Email = N'familia.ruiz@mail.local' AND e.Fecha = '2027-01-16';
-
-    INSERT INTO EventoMesas (EventoId, MesaId)
-    SELECT e.Id, m.Id
-    FROM Eventos e
-    INNER JOIN Clientes c ON c.Id = e.ClienteId
-    INNER JOIN Mesas m ON m.Numero IN (6, 7)
-    WHERE c.Email = N'ana.benitez@mail.local' AND e.Fecha = '2027-01-17';
 END
 
 IF NOT EXISTS (SELECT 1 FROM Pedidos)

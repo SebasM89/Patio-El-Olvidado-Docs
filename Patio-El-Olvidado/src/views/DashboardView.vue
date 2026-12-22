@@ -108,7 +108,7 @@ const gruposAdmin = computed(() => [
       {
         to: '/eventos',
         titulo: 'Eventos',
-        desc: 'Personas y ambiente; las mesas se asignan solas',
+        desc: 'Personas y ambiente; el cupo es la capacidad libre',
       },
       {
         to: '/menu',
@@ -180,7 +180,7 @@ const gruposEmpleado = computed(() => [
       {
         to: '/eventos',
         titulo: 'Eventos',
-        desc: 'Personas y ambiente; las mesas se asignan solas',
+        desc: 'Personas y ambiente; el cupo es la capacidad libre',
       },
       {
         to: '/menu',

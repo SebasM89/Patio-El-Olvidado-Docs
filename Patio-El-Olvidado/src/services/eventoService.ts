@@ -1,6 +1,6 @@
 import api from './api'
-import type { Ambiente, AsignacionEventoQuery, Evento, EventoFilter, EventoPayload } from '../types/evento'
-import type { AsignacionMesas } from '../types/reserva'
+import type { Ambiente, DisponibilidadEventoQuery, Evento, EventoFilter, EventoPayload } from '../types/evento'
+import type { DisponibilidadAmbiente } from '../types/reserva'
 
 export const ambienteService = {
   list() {
@@ -15,8 +15,8 @@ export const eventoService = {
   getById(id: number) {
     return api.get<Evento>(`/api/eventos/${id}`)
   },
-  asignacion(query: AsignacionEventoQuery) {
-    return api.get<AsignacionMesas>('/api/eventos/asignacion', { params: query })
+  disponibilidad(query: DisponibilidadEventoQuery) {
+    return api.get<DisponibilidadAmbiente>('/api/eventos/disponibilidad', { params: query })
   },
   create(payload: EventoPayload) {
     return api.post<Evento>('/api/eventos', payload)

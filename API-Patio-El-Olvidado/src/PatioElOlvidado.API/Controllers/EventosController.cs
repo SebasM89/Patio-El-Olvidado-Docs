@@ -2,6 +2,7 @@ using System.Security.Claims;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using PatioElOlvidado.Application.DTOs.Ambientes;
 using PatioElOlvidado.Application.DTOs.Eventos;
 using PatioElOlvidado.Application.Interfaces;
 using PatioElOlvidado.Domain.Enums;
@@ -49,12 +50,11 @@ public class EventosController : ControllerBase
         return Ok(result);
     }
 
-    [HttpGet("asignacion")]
-    [ProducesResponseType(typeof(AsignacionMesasDto), StatusCodes.Status200OK)]
+    [HttpGet("disponibilidad")]
+    [ProducesResponseType(typeof(DisponibilidadAmbienteDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<AsignacionMesasDto>> Asignacion(
+    public async Task<ActionResult<DisponibilidadAmbienteDto>> Disponibilidad(
         [FromQuery] int ambienteId,
         [FromQuery] int personas,
         [FromQuery] DateOnly fecha,
@@ -64,7 +64,7 @@ public class EventosController : ControllerBase
         CancellationToken cancellationToken)
     {
         var (_, rol) = GetActor();
-        var result = await _eventoService.PrevisualizarAsignacionAsync(
+        var result = await _eventoService.ConsultarDisponibilidadAsync(
             ambienteId,
             personas,
             fecha,

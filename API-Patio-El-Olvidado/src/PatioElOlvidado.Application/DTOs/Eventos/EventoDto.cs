@@ -9,8 +9,6 @@ public class EventoDto
     public string AmbienteNombre { get; set; } = string.Empty;
     public int AmbienteCapacidadMaxima { get; set; }
     public int Personas { get; set; }
-    public IReadOnlyList<MesaEnEventoDto> Mesas { get; set; } = Array.Empty<MesaEnEventoDto>();
-    public int CapacidadTotal { get; set; }
     public DateOnly Fecha { get; set; }
     public TimeOnly HoraInicio { get; set; }
     public TimeOnly HoraFin { get; set; }

@@ -31,29 +31,20 @@ public class EventoRepository : IEventoRepository
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<Evento>> ListByMesaYFechaAsync(
-        int mesaId,
+    public async Task<IReadOnlyList<Evento>> ListByAmbienteYFechaAsync(
+        int ambienteId,
         DateOnly fecha,
         CancellationToken cancellationToken = default)
         => await _db.Eventos
-            .Where(e => e.Fecha == fecha && e.EventoMesas.Any(em => em.MesaId == mesaId))
+            .Where(e => e.AmbienteId == ambienteId && e.Fecha == fecha)
             .OrderBy(e => e.HoraInicio)
+            .ThenBy(e => e.Id)
             .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<Evento>> ListConfirmadasAsync(
         CancellationToken cancellationToken = default)
         => await _db.Eventos
             .Where(e => e.Estado == EstadoReserva.Confirmada)
-            .ToListAsync(cancellationToken);
-
-    public async Task<IReadOnlyList<Evento>> ListConfirmadasPorMesaAsync(
-        int mesaId,
-        CancellationToken cancellationToken = default)
-        => await _db.Eventos
-            .Include(e => e.EventoMesas)
-            .ThenInclude(em => em.Mesa)
-            .Where(e => e.Estado == EstadoReserva.Confirmada
-                && e.EventoMesas.Any(em => em.MesaId == mesaId))
             .ToListAsync(cancellationToken);
 
     public async Task AddAsync(Evento evento, CancellationToken cancellationToken = default)
@@ -70,7 +61,5 @@ public class EventoRepository : IEventoRepository
     private IQueryable<Evento> QueryConDetalle()
         => _db.Eventos
             .Include(e => e.Cliente)
-            .Include(e => e.Ambiente)
-            .Include(e => e.EventoMesas)
-            .ThenInclude(em => em.Mesa);
+            .Include(e => e.Ambiente);
 }

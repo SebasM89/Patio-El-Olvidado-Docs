@@ -2,29 +2,27 @@ using PatioElOlvidado.Domain.Entities;
 
 namespace PatioElOlvidado.Application.Interfaces;
 
-/// <summary>Persistencia de Reservas. El solapamiento (RN-06) no vive acá.</summary>
+/// <summary>Persistencia de Reservas. El cupo por ambiente (RN-06) no vive acá.</summary>
 public interface IReservaRepository
 {
     Task<Reserva?> GetByIdAsync(int id, CancellationToken cancellationToken = default);
-    /// <summary>Filas del índice (MesaId, Fecha). Sin filtrar por estado.</summary>
-    Task<IReadOnlyList<Reserva>> ListByMesaYFechaAsync(
-        int mesaId,
+    /// <summary>Filas del índice (AmbienteId, Fecha). Sin filtrar por estado.</summary>
+    Task<IReadOnlyList<Reserva>> ListByAmbienteYFechaAsync(
+        int ambienteId,
         DateOnly fecha,
         CancellationToken cancellationToken = default);
-    /// <summary>Agenda del día. <paramref name="mesaId"/> y <paramref name="clienteId"/> opcionales. Sin filtrar por estado. El recorte por horas vive en el servicio.</summary>
+    /// <summary>Agenda del día. <paramref name="ambienteId"/> y <paramref name="clienteId"/> opcionales. Sin filtrar por estado. El recorte por horas vive en el servicio.</summary>
     Task<IReadOnlyList<Reserva>> ListByFechaAsync(
         DateOnly fecha,
-        int? mesaId,
+        int? ambienteId,
         int? clienteId = null,
         CancellationToken cancellationToken = default);
     /// <summary>Reservas del cliente, cualquier fecha y estado.</summary>
     Task<IReadOnlyList<Reserva>> ListByClienteIdAsync(
         int clienteId,
         CancellationToken cancellationToken = default);
-    /// <summary>Confirmadas, cualquier mesa y fecha. El barrido de vencimiento vive en el servicio.</summary>
+    /// <summary>Confirmadas, cualquier ambiente y fecha. El barrido de vencimiento vive en el servicio.</summary>
     Task<IReadOnlyList<Reserva>> ListConfirmadasAsync(CancellationToken cancellationToken = default);
-    /// <summary>Confirmadas que incluyen la mesa, como ancla o dentro del grupo.</summary>
-    Task<IReadOnlyList<Reserva>> ListConfirmadasPorMesaAsync(int mesaId, CancellationToken cancellationToken = default);
     Task AddAsync(Reserva reserva, CancellationToken cancellationToken = default);
     Task UpdateAsync(Reserva reserva, CancellationToken cancellationToken = default);
 }

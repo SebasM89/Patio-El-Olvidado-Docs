@@ -24,10 +24,7 @@ public class EventoServiceTests
         int ClienteAId,
         int ClienteInactivoId,
         int Ambiente1Id,
-        int Ambiente2Id,
-        int MesaAmbiente1Cap2Id,
-        int MesaAmbiente1Cap4Id,
-        int MesaAmbiente2Cap6Id);
+        int Ambiente2Id);
 
     private sealed class MutableClock : TimeProvider
     {
@@ -74,27 +71,32 @@ public class EventoServiceTests
         db.Ambientes.AddRange(ambiente1, ambiente2);
         db.SaveChanges();
 
-        var mesa2 = new Mesa { Numero = 1, Capacidad = 2, AmbienteId = ambiente1.Id };
-        var mesa4 = new Mesa { Numero = 2, Capacidad = 4, AmbienteId = ambiente1.Id };
-        var mesa6 = new Mesa { Numero = 5, Capacidad = 6, AmbienteId = ambiente2.Id };
-        db.Mesas.AddRange(mesa2, mesa4, mesa6);
+        db.Mesas.AddRange(
+            new Mesa { Numero = 1, Capacidad = 2, AmbienteId = ambiente1.Id },
+            new Mesa { Numero = 2, Capacidad = 4, AmbienteId = ambiente1.Id },
+            new Mesa { Numero = 3, Capacidad = 4, AmbienteId = ambiente1.Id },
+            new Mesa { Numero = 4, Capacidad = 6, AmbienteId = ambiente1.Id },
+            new Mesa { Numero = 5, Capacidad = 8, AmbienteId = ambiente1.Id });
         db.SaveChanges();
 
         var clock = new MutableClock { UtcNow = UtcDeLocal(Fecha, new TimeOnly(9, 0)) };
+        var eventosRepo = new EventoRepository(db);
+        var reservasRepo = new ReservaRepository(db);
+        var disponibilidad = new DisponibilidadAmbienteService(reservasRepo, eventosRepo);
         var eventos = new EventoService(
-            new EventoRepository(db),
-            new ReservaRepository(db),
-            new MesaRepository(db),
+            eventosRepo,
+            reservasRepo,
             new AmbienteRepository(db),
             new ClienteRepository(db),
+            disponibilidad,
             new UnitOfWork(db),
             clock);
         var reservas = new ReservaService(
-            new ReservaRepository(db),
-            new EventoRepository(db),
-            new MesaRepository(db),
+            reservasRepo,
+            eventosRepo,
             new AmbienteRepository(db),
             new ClienteRepository(db),
+            disponibilidad,
             new UnitOfWork(db),
             clock);
 
@@ -103,16 +105,13 @@ public class EventoServiceTests
             clienteA.Id,
             inactivo.Id,
             ambiente1.Id,
-            ambiente2.Id,
-            mesa2.Id,
-            mesa4.Id,
-            mesa6.Id);
+            ambiente2.Id);
 
         return (eventos, reservas, db, seed, clock);
     }
 
     [Fact]
-    public async Task Alta_PersonasAmbienteYMesas_ConfirmadaSinFilaReserva()
+    public async Task Alta_PersonasYAmbiente_ConfirmadaSinFilaReserva()
     {
         var (service, _, db, data, _) = CreateSut();
 
@@ -122,9 +121,22 @@ public class EventoServiceTests
         Assert.Equal(data.Ambiente1Id, creado.AmbienteId);
         Assert.Equal("Ambiente 1", creado.AmbienteNombre);
         Assert.Equal(100, creado.AmbienteCapacidadMaxima);
-        Assert.Equal(4, creado.CapacidadTotal);
+        Assert.Equal(4, creado.Personas);
         Assert.Equal(1, await db.Eventos.CountAsync());
         Assert.Equal(0, await db.Reservas.CountAsync());
+    }
+
+    [Fact]
+    public async Task Alta_26Personas_AunqueMesasSumenMenos_OkSiCupoAlcanza()
+    {
+        var (service, _, db, data, _) = CreateSut();
+        var sumaMesas = await db.Mesas.Where(m => m.AmbienteId == data.Ambiente1Id).SumAsync(m => m.Capacidad);
+        Assert.True(sumaMesas < 26);
+
+        var creado = await service.CreateAsync(Request(data, Doce, Trece, 26), data.AdminId, RolesSistema.Admin);
+
+        Assert.Equal(26, creado.Personas);
+        Assert.Equal(nameof(EstadoReserva.Confirmada), creado.Estado);
     }
 
     [Fact]
@@ -139,32 +151,16 @@ public class EventoServiceTests
     }
 
     [Fact]
-    public async Task Alta_PersonasMayorQueSumaMesas_409()
+    public async Task Alta_AmbienteSinMesas_Ok()
     {
         var (service, _, _, data, _) = CreateSut();
+        var request = Request(data, Doce, Trece, 10);
+        request.AmbienteId = data.Ambiente2Id;
 
-        var ex = await Assert.ThrowsAsync<AppException>(() =>
-            service.CreateAsync(Request(data, Doce, Trece, 7), data.AdminId, RolesSistema.Admin));
+        var creado = await service.CreateAsync(request, data.AdminId, RolesSistema.Admin);
 
-        Assert.Equal(409, ex.StatusCode);
-        Assert.Contains("No hay mesas libres", ex.Message);
-    }
-
-    [Fact]
-    public async Task Alta_AmbienteSinMesas_400()
-    {
-        var (service, _, db, data, _) = CreateSut();
-        var vacio = new Ambiente { Nombre = "Ambiente vacío", CapacidadMaxima = 100 };
-        db.Ambientes.Add(vacio);
-        await db.SaveChangesAsync();
-        var request = Request(data, Doce, Trece, 4);
-        request.AmbienteId = vacio.Id;
-
-        var ex = await Assert.ThrowsAsync<AppException>(() =>
-            service.CreateAsync(request, data.AdminId, RolesSistema.Admin));
-
-        Assert.Equal(400, ex.StatusCode);
-        Assert.Contains("no tiene mesas", ex.Message);
+        Assert.Equal(data.Ambiente2Id, creado.AmbienteId);
+        Assert.Equal(nameof(EstadoReserva.Confirmada), creado.Estado);
     }
 
     [Fact]
@@ -192,23 +188,36 @@ public class EventoServiceTests
     }
 
     [Fact]
-    public async Task Solape_MismaMesaConOtroEvento_409()
+    public async Task Solape_60Mas41_409()
     {
         var (service, _, db, data, _) = CreateSut();
-        await service.CreateAsync(Request(data, Doce, Trece, 6), data.AdminId, RolesSistema.Admin);
+        await service.CreateAsync(Request(data, Doce, Trece, 60), data.AdminId, RolesSistema.Admin);
 
         var ex = await Assert.ThrowsAsync<AppException>(() =>
             service.CreateAsync(
-                Request(data, new TimeOnly(12, 30), TreceMedia, 2),
+                Request(data, new TimeOnly(12, 30), TreceMedia, 41),
                 data.AdminId,
                 RolesSistema.Admin));
 
         Assert.Equal(409, ex.StatusCode);
+        Assert.Equal(
+            "No hay capacidad libre en Ambiente 1 para 41 personas en ese horario. Quedan 40.",
+            ex.Message);
         Assert.Equal(1, await db.Eventos.CountAsync());
     }
 
     [Fact]
-    public async Task Solape_MismaMesaConReservaConfirmada_409()
+    public async Task Solape_60Mas40_Ok()
+    {
+        var (service, _, _, data, _) = CreateSut();
+        await service.CreateAsync(Request(data, Doce, Trece, 60), data.AdminId, RolesSistema.Admin);
+        var otro = await service.CreateAsync(Request(data, Doce, Trece, 40), data.AdminId, RolesSistema.Admin);
+
+        Assert.Equal(nameof(EstadoReserva.Confirmada), otro.Estado);
+    }
+
+    [Fact]
+    public async Task Solape_ReservaConfirmadaSinCupo_409()
     {
         var (service, reservas, db, data, _) = CreateSut();
         await reservas.CreateAsync(
@@ -218,7 +227,7 @@ public class EventoServiceTests
                 Fecha = Fecha,
                 HoraInicio = Doce,
                 HoraFin = Trece,
-                Personas = 6,
+                Personas = 70,
                 ClienteId = data.ClienteAId
             },
             data.AdminId,
@@ -226,7 +235,7 @@ public class EventoServiceTests
 
         var ex = await Assert.ThrowsAsync<AppException>(() =>
             service.CreateAsync(
-                Request(data, new TimeOnly(12, 30), TreceMedia, 2),
+                Request(data, new TimeOnly(12, 30), TreceMedia, 31),
                 data.AdminId,
                 RolesSistema.Admin));
 
@@ -238,9 +247,9 @@ public class EventoServiceTests
     public async Task ExtremosEnContacto_NoSolapa_Ok()
     {
         var (service, _, _, data, _) = CreateSut();
-        await service.CreateAsync(Request(data, Doce, Trece, 3), data.AdminId, RolesSistema.Admin);
+        await service.CreateAsync(Request(data, Doce, Trece, 80), data.AdminId, RolesSistema.Admin);
         var siguiente = await service.CreateAsync(
-            Request(data, Trece, Catorce, 3),
+            Request(data, Trece, Catorce, 80),
             data.AdminId,
             RolesSistema.Admin);
 
@@ -248,16 +257,42 @@ public class EventoServiceTests
     }
 
     [Fact]
-    public async Task OtraMesaDelMismoAmbiente_MismaHora_Ok()
+    public async Task Pico_NoSumaIngenua_60Cabe_61No()
+    {
+        var (service, _, db, data, _) = CreateSut();
+        await service.CreateAsync(Request(data, Doce, Trece, 40), data.AdminId, RolesSistema.Admin);
+        await service.CreateAsync(Request(data, Trece, Catorce, 40), data.AdminId, RolesSistema.Admin);
+
+        var cabe = await service.CreateAsync(Request(data, Doce, Catorce, 60), data.AdminId, RolesSistema.Admin);
+        Assert.Equal(60, cabe.Personas);
+        Assert.Equal(3, await db.Eventos.CountAsync());
+    }
+
+    [Fact]
+    public async Task Pico_NoSumaIngenua_61NoCabe()
+    {
+        var (service, _, db, data, _) = CreateSut();
+        await service.CreateAsync(Request(data, Doce, Trece, 40), data.AdminId, RolesSistema.Admin);
+        await service.CreateAsync(Request(data, Trece, Catorce, 40), data.AdminId, RolesSistema.Admin);
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            service.CreateAsync(Request(data, Doce, Catorce, 61), data.AdminId, RolesSistema.Admin));
+        Assert.Equal(409, ex.StatusCode);
+        Assert.Equal(2, await db.Eventos.CountAsync());
+    }
+
+    [Fact]
+    public async Task Cancelada_NoOcupa_Ok()
     {
         var (service, _, _, data, _) = CreateSut();
-        await service.CreateAsync(Request(data, Doce, Trece, 2), data.AdminId, RolesSistema.Admin);
-        var otro = await service.CreateAsync(
-            Request(data, Doce, Trece, 3),
-            data.AdminId,
+        var original = await service.CreateAsync(Request(data, Doce, Trece, 80), data.AdminId, RolesSistema.Admin);
+        await service.CambiarEstadoAsync(
+            original.Id,
+            new CambiarEstadoEventoRequest { Estado = nameof(EstadoReserva.Cancelada) },
             RolesSistema.Admin);
 
-        Assert.Equal(nameof(EstadoReserva.Confirmada), otro.Estado);
+        var nueva = await service.CreateAsync(Request(data, Doce, Trece, 80), data.AdminId, RolesSistema.Admin);
+        Assert.Equal(nameof(EstadoReserva.Confirmada), nueva.Estado);
     }
 
     [Fact]
@@ -294,6 +329,21 @@ public class EventoServiceTests
     }
 
     [Fact]
+    public async Task Editar_MismoHorarioPropio_ExcluyeLaPropia()
+    {
+        var (service, _, _, data, _) = CreateSut();
+        var creado = await service.CreateAsync(Request(data, Doce, Trece, 80), data.AdminId, RolesSistema.Admin);
+
+        var editado = await service.UpdateAsync(
+            creado.Id,
+            UpdateFrom(Request(data, Doce, Trece, 90)),
+            RolesSistema.Admin);
+
+        Assert.Equal(90, editado.Personas);
+        Assert.Equal(creado.Id, editado.Id);
+    }
+
+    [Fact]
     public async Task Barrido_HoraFinCumplida_PasaAFinalizada()
     {
         var (service, _, db, data, clock) = CreateSut();
@@ -319,6 +369,22 @@ public class EventoServiceTests
             service.CreateAsync(Request(data, Doce, Trece, 3), data.AdminId, RolesSistema.Admin));
 
         Assert.Equal(400, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task Disponibilidad_Staff_AlcanzaYCliente403()
+    {
+        var (service, _, _, data, _) = CreateSut();
+        await service.CreateAsync(Request(data, Doce, Trece, 60), data.AdminId, RolesSistema.Admin);
+
+        var preview = await service.ConsultarDisponibilidadAsync(
+            data.Ambiente1Id, 40, Fecha, Doce, Trece, excluirEventoId: null, RolesSistema.Admin);
+        Assert.True(preview.Alcanza);
+
+        var cliente = await Assert.ThrowsAsync<AppException>(() =>
+            service.ConsultarDisponibilidadAsync(
+                data.Ambiente1Id, 40, Fecha, Doce, Trece, excluirEventoId: null, RolesSistema.Cliente));
+        Assert.Equal(403, cliente.StatusCode);
     }
 
     private static CreateEventoRequest Request(Seed data, TimeOnly inicio, TimeOnly fin, int personas)

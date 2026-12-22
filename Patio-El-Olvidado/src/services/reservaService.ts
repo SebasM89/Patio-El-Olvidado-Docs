@@ -1,7 +1,7 @@
 import api from './api'
 import type {
-  AsignacionMesas,
-  AsignacionReservaQuery,
+  DisponibilidadAmbiente,
+  DisponibilidadReservaQuery,
   Mesa,
   MesaPayload,
   Reserva,
@@ -31,8 +31,8 @@ export const reservaService = {
   getById(id: number) {
     return api.get<Reserva>(`/api/reservas/${id}`)
   },
-  asignacion(query: AsignacionReservaQuery) {
-    return api.get<AsignacionMesas>('/api/reservas/asignacion', { params: query })
+  disponibilidad(query: DisponibilidadReservaQuery) {
+    return api.get<DisponibilidadAmbiente>('/api/reservas/disponibilidad', { params: query })
   },
   create(payload: ReservaPayload) {
     return api.post<Reserva>('/api/reservas', payload)

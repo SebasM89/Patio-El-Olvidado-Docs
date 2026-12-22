@@ -8,5 +8,6 @@ public class Ambiente
     public int CapacidadMaxima { get; set; }
 
     public ICollection<Mesa> Mesas { get; set; } = new List<Mesa>();
+    public ICollection<Reserva> Reservas { get; set; } = new List<Reserva>();
     public ICollection<Evento> Eventos { get; set; } = new List<Evento>();
 }

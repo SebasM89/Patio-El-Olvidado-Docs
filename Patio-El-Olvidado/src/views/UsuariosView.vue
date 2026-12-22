@@ -1191,8 +1191,8 @@ onUnmounted(() => {
             <h3>Reservas recientes</h3>
             <ul class="resumen-list">
               <li v-for="r in resumen.reservas.recientes" :key="r.id">
-                #{{ r.id }} · {{ formatFechaCivil(r.fecha) }} {{ formatHora(r.horaInicio) }} · mesa
-                {{ r.mesaNumero }} · {{ r.estado }} · {{ r.personas }} pers. · {{ r.clienteNombre }}
+                #{{ r.id }} · {{ formatFechaCivil(r.fecha) }} {{ formatHora(r.horaInicio) }} ·
+                {{ r.ambienteNombre }} · {{ r.estado }} · {{ r.personas }} pers. · {{ r.clienteNombre }}
               </li>
             </ul>
           </section>

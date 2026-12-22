@@ -21,6 +21,7 @@ public static class DependencyInjection
         services.AddScoped<IMesaService, MesaService>();
         services.AddScoped<IAmbienteService, AmbienteService>();
         services.AddSingleton(TimeProvider.System);
+        services.AddScoped<IDisponibilidadAmbienteService, DisponibilidadAmbienteService>();
         services.AddScoped<IReservaService, ReservaService>();
         services.AddScoped<IEventoService, EventoService>();
         services.AddScoped<IUsuarioService, UsuarioService>();

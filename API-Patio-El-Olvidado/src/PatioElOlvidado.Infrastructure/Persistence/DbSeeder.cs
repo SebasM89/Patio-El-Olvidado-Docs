@@ -730,7 +730,7 @@ public static class DbSeeder
                     CREATE TABLE [Reservas] (
                         [Id] INT NOT NULL IDENTITY(1,1),
                         [ClienteId] INT NOT NULL,
-                        [MesaId] INT NOT NULL,
+                        [AmbienteId] INT NOT NULL,
                         [Fecha] DATE NOT NULL,
                         [HoraInicio] TIME NOT NULL,
                         [HoraFin] TIME NOT NULL,
@@ -740,33 +740,14 @@ public static class DbSeeder
                         [FechaCreacion] DATETIME2 NOT NULL CONSTRAINT [DF_Reservas_FechaCreacion] DEFAULT (SYSUTCDATETIME()),
                         CONSTRAINT [PK_Reservas] PRIMARY KEY ([Id]),
                         CONSTRAINT [FK_Reservas_Clientes] FOREIGN KEY ([ClienteId]) REFERENCES [Clientes]([Id]) ON DELETE NO ACTION,
-                        CONSTRAINT [FK_Reservas_Mesas] FOREIGN KEY ([MesaId]) REFERENCES [Mesas]([Id]) ON DELETE NO ACTION,
+                        CONSTRAINT [FK_Reservas_Ambientes] FOREIGN KEY ([AmbienteId]) REFERENCES [Ambientes]([Id]) ON DELETE NO ACTION,
                         CONSTRAINT [FK_Reservas_Usuarios] FOREIGN KEY ([CreadoPorUsuarioId]) REFERENCES [Usuarios]([Id]) ON DELETE NO ACTION,
                         CONSTRAINT [CK_Reservas_HoraFin] CHECK ([HoraFin] > [HoraInicio]),
                         CONSTRAINT [CK_Reservas_Personas] CHECK ([Personas] > 0 AND [Personas] <= 100)
                     );
-                    CREATE INDEX [IX_Reservas_MesaId_Fecha] ON [Reservas]([MesaId], [Fecha]);
+                    CREATE INDEX [IX_Reservas_AmbienteId_Fecha] ON [Reservas]([AmbienteId], [Fecha]);
                     CREATE INDEX [IX_Reservas_ClienteId] ON [Reservas]([ClienteId]);
                 END
-
-                IF OBJECT_ID(N'dbo.ReservaMesas', N'U') IS NULL
-                BEGIN
-                    CREATE TABLE [ReservaMesas] (
-                        [ReservaId] INT NOT NULL,
-                        [MesaId] INT NOT NULL,
-                        CONSTRAINT [PK_ReservaMesas] PRIMARY KEY ([ReservaId], [MesaId]),
-                        CONSTRAINT [FK_ReservaMesas_Reservas] FOREIGN KEY ([ReservaId]) REFERENCES [Reservas]([Id]) ON DELETE CASCADE,
-                        CONSTRAINT [FK_ReservaMesas_Mesas] FOREIGN KEY ([MesaId]) REFERENCES [Mesas]([Id]) ON DELETE NO ACTION
-                    );
-                    CREATE INDEX [IX_ReservaMesas_MesaId] ON [ReservaMesas]([MesaId]);
-                END
-
-                INSERT INTO [ReservaMesas] ([ReservaId], [MesaId])
-                SELECT r.[Id], r.[MesaId]
-                FROM [Reservas] r
-                WHERE NOT EXISTS (
-                    SELECT 1 FROM [ReservaMesas] rm
-                    WHERE rm.[ReservaId] = r.[Id] AND rm.[MesaId] = r.[MesaId]);
                 """);
 
             // Mesas.AmbienteId. Orden: columna → backfill Ambiente 1 → NOT NULL → FK → índice.
@@ -821,7 +802,7 @@ public static class DbSeeder
                     ');
                 """);
 
-            // Eventos / EventoMesas. Sin ReservaId. Sin DELETE físico de Eventos.
+            // Eventos. Sin ReservaId. Sin DELETE físico de Eventos. Sin EventoMesas.
             await db.Database.ExecuteSqlRawAsync("""
                 IF OBJECT_ID(N'dbo.Eventos', N'U') IS NULL
                    AND OBJECT_ID(N'dbo.Clientes', N'U') IS NOT NULL
@@ -851,19 +832,148 @@ public static class DbSeeder
                     CREATE INDEX [IX_Eventos_AmbienteId_Fecha] ON [Eventos]([AmbienteId], [Fecha]);
                     CREATE INDEX [IX_Eventos_ClienteId] ON [Eventos]([ClienteId]);
                 END
+                """);
 
-                IF OBJECT_ID(N'dbo.EventoMesas', N'U') IS NULL
-                   AND OBJECT_ID(N'dbo.Eventos', N'U') IS NOT NULL
+            // Reservas.AmbienteId. Orden: ADD NULL → backfill MesaId → backfill ReservaMesas
+            // → abortar si queda NULL → NOT NULL + FK + índice → DROP ReservaMesas, EventoMesas y MesaId.
+            // No borra filas de Reservas, Eventos, Mesas ni Pedidos. Idempotente.
+            await db.Database.ExecuteSqlRawAsync("""
+                IF OBJECT_ID(N'dbo.Reservas', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Reservas', N'AmbienteId') IS NULL
+                    ALTER TABLE [dbo].[Reservas] ADD [AmbienteId] INT NULL;
+
+                IF OBJECT_ID(N'dbo.Reservas', N'U') IS NOT NULL
                    AND OBJECT_ID(N'dbo.Mesas', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Reservas', N'AmbienteId') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Reservas', N'MesaId') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Mesas', N'AmbienteId') IS NOT NULL
+                    EXEC(N'
+                        UPDATE r
+                        SET r.[AmbienteId] = m.[AmbienteId]
+                        FROM [dbo].[Reservas] r
+                        INNER JOIN [dbo].[Mesas] m ON m.[Id] = r.[MesaId]
+                        WHERE r.[AmbienteId] IS NULL
+                          AND m.[AmbienteId] IS NOT NULL;
+                    ');
+
+                IF OBJECT_ID(N'dbo.Reservas', N'U') IS NOT NULL
+                   AND OBJECT_ID(N'dbo.ReservaMesas', N'U') IS NOT NULL
+                   AND OBJECT_ID(N'dbo.Mesas', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Reservas', N'AmbienteId') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Mesas', N'AmbienteId') IS NOT NULL
+                    EXEC(N'
+                        UPDATE r
+                        SET r.[AmbienteId] = x.[AmbienteId]
+                        FROM [dbo].[Reservas] r
+                        INNER JOIN (
+                            SELECT rm.[ReservaId], MIN(m.[AmbienteId]) AS [AmbienteId]
+                            FROM [dbo].[ReservaMesas] rm
+                            INNER JOIN [dbo].[Mesas] m ON m.[Id] = rm.[MesaId]
+                            WHERE m.[AmbienteId] IS NOT NULL
+                            GROUP BY rm.[ReservaId]
+                        ) x ON x.[ReservaId] = r.[Id]
+                        WHERE r.[AmbienteId] IS NULL;
+                    ');
+
+                IF OBJECT_ID(N'dbo.Reservas', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Reservas', N'AmbienteId') IS NOT NULL
+                    EXEC(N'
+                        IF EXISTS (SELECT 1 FROM [dbo].[Reservas] WHERE [AmbienteId] IS NULL)
+                            THROW 50001, N''Reservas.AmbienteId quedó NULL; no se dropean MesaId ni tablas puente.'', 1;
+                    ');
+
+                IF OBJECT_ID(N'dbo.Reservas', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Reservas', N'AmbienteId') IS NOT NULL
+                    EXEC(N'
+                        IF EXISTS (
+                            SELECT 1 FROM sys.columns
+                            WHERE object_id = OBJECT_ID(N''dbo.Reservas'')
+                              AND name = N''AmbienteId''
+                              AND is_nullable = 1)
+                           AND NOT EXISTS (
+                                SELECT 1 FROM [dbo].[Reservas] WHERE [AmbienteId] IS NULL)
+                            ALTER TABLE [dbo].[Reservas] ALTER COLUMN [AmbienteId] INT NOT NULL;
+                    ');
+
+                IF OBJECT_ID(N'dbo.Reservas', N'U') IS NOT NULL
+                   AND OBJECT_ID(N'dbo.Ambientes', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Reservas', N'AmbienteId') IS NOT NULL
+                   AND OBJECT_ID(N'dbo.FK_Reservas_Ambientes', N'F') IS NULL
+                    EXEC(N'
+                        ALTER TABLE [dbo].[Reservas] WITH CHECK
+                        ADD CONSTRAINT [FK_Reservas_Ambientes]
+                            FOREIGN KEY ([AmbienteId]) REFERENCES [dbo].[Ambientes]([Id]) ON DELETE NO ACTION;
+                    ');
+
+                IF OBJECT_ID(N'dbo.Reservas', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Reservas', N'AmbienteId') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.indexes
+                        WHERE name = N'IX_Reservas_AmbienteId_Fecha'
+                          AND object_id = OBJECT_ID(N'dbo.Reservas'))
+                    EXEC(N'
+                        CREATE INDEX [IX_Reservas_AmbienteId_Fecha]
+                            ON [dbo].[Reservas]([AmbienteId], [Fecha]);
+                    ');
+
+                IF OBJECT_ID(N'dbo.Reservas', N'U') IS NOT NULL
+                   AND EXISTS (
+                        SELECT 1 FROM sys.check_constraints
+                        WHERE name = N'CK_Reservas_Personas'
+                          AND parent_object_id = OBJECT_ID(N'dbo.Reservas')
+                          AND definition NOT LIKE N'%100%')
+                    ALTER TABLE [dbo].[Reservas] DROP CONSTRAINT [CK_Reservas_Personas];
+
+                IF OBJECT_ID(N'dbo.Reservas', N'U') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.check_constraints
+                        WHERE name = N'CK_Reservas_Personas'
+                          AND parent_object_id = OBJECT_ID(N'dbo.Reservas'))
+                    ALTER TABLE [dbo].[Reservas] ADD CONSTRAINT [CK_Reservas_Personas]
+                        CHECK ([Personas] > 0 AND [Personas] <= 100);
+
+                IF OBJECT_ID(N'dbo.Reservas', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Reservas', N'AmbienteId') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.columns
+                        WHERE object_id = OBJECT_ID(N'dbo.Reservas')
+                          AND name = N'AmbienteId'
+                          AND is_nullable = 1)
+                   AND OBJECT_ID(N'dbo.FK_Reservas_Ambientes', N'F') IS NOT NULL
+                   AND EXISTS (
+                        SELECT 1 FROM sys.indexes
+                        WHERE name = N'IX_Reservas_AmbienteId_Fecha'
+                          AND object_id = OBJECT_ID(N'dbo.Reservas'))
                 BEGIN
-                    CREATE TABLE [EventoMesas] (
-                        [EventoId] INT NOT NULL,
-                        [MesaId] INT NOT NULL,
-                        CONSTRAINT [PK_EventoMesas] PRIMARY KEY ([EventoId], [MesaId]),
-                        CONSTRAINT [FK_EventoMesas_Eventos] FOREIGN KEY ([EventoId]) REFERENCES [Eventos]([Id]) ON DELETE CASCADE,
-                        CONSTRAINT [FK_EventoMesas_Mesas] FOREIGN KEY ([MesaId]) REFERENCES [Mesas]([Id]) ON DELETE NO ACTION
-                    );
-                    CREATE INDEX [IX_EventoMesas_MesaId] ON [EventoMesas]([MesaId]);
+                    IF OBJECT_ID(N'dbo.ReservaMesas', N'U') IS NOT NULL
+                        DROP TABLE [dbo].[ReservaMesas];
+
+                    IF OBJECT_ID(N'dbo.EventoMesas', N'U') IS NOT NULL
+                        DROP TABLE [dbo].[EventoMesas];
+
+                    IF COL_LENGTH(N'dbo.Reservas', N'MesaId') IS NOT NULL
+                    BEGIN
+                        IF EXISTS (
+                            SELECT 1 FROM sys.indexes
+                            WHERE name = N'IX_Reservas_MesaId_Fecha'
+                              AND object_id = OBJECT_ID(N'dbo.Reservas'))
+                            DROP INDEX [IX_Reservas_MesaId_Fecha] ON [dbo].[Reservas];
+
+                        IF OBJECT_ID(N'dbo.FK_Reservas_Mesas', N'F') IS NOT NULL
+                            ALTER TABLE [dbo].[Reservas] DROP CONSTRAINT [FK_Reservas_Mesas];
+
+                        DECLARE @dfMesaId sysname;
+                        SELECT @dfMesaId = dc.[name]
+                        FROM sys.default_constraints dc
+                        INNER JOIN sys.columns c
+                            ON c.[default_object_id] = dc.[object_id]
+                        WHERE dc.[parent_object_id] = OBJECT_ID(N'dbo.Reservas')
+                          AND c.[name] = N'MesaId';
+                        IF @dfMesaId IS NOT NULL
+                            EXEC(N'ALTER TABLE [dbo].[Reservas] DROP CONSTRAINT [' + @dfMesaId + N']');
+
+                        ALTER TABLE [dbo].[Reservas] DROP COLUMN [MesaId];
+                    END
                 END
                 """);
 

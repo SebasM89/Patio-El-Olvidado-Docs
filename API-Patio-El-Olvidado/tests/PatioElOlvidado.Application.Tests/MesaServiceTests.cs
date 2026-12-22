@@ -26,8 +26,6 @@ public class MesaServiceTests
         var service = new MesaService(
             new MesaRepository(db),
             new AmbienteRepository(db),
-            new ReservaRepository(db),
-            new EventoRepository(db),
             new UnitOfWork(db));
         return (service, db, ambiente1.Id, ambiente2.Id);
     }
@@ -95,10 +93,43 @@ public class MesaServiceTests
     }
 
     [Fact]
-    public async Task Editar_BajarCapacidadBajoReservaConfirmada_409()
+    public async Task Editar_BajarCapacidadConReservaConfirmada_Ok()
     {
         var (service, db, ambiente1Id, _) = CreateSut();
         var mesa = await db.Mesas.SingleAsync();
+        await SembrarReservaConfirmadaAsync(db, ambiente1Id);
+
+        var editada = await service.UpdateAsync(mesa.Id, new UpdateMesaRequest
+        {
+            Numero = 1,
+            Capacidad = 1,
+            AmbienteId = ambiente1Id
+        });
+
+        Assert.Equal(1, editada.Capacidad);
+        Assert.Equal(1, (await db.Mesas.SingleAsync()).Capacidad);
+    }
+
+    [Fact]
+    public async Task Editar_CambiarAmbienteConEventoConfirmado_Ok()
+    {
+        var (service, db, ambiente1Id, ambiente2Id) = CreateSut();
+        var mesa = await db.Mesas.SingleAsync();
+        await SembrarEventoConfirmadoAsync(db, ambiente1Id);
+
+        var editada = await service.UpdateAsync(mesa.Id, new UpdateMesaRequest
+        {
+            Numero = 1,
+            Capacidad = 2,
+            AmbienteId = ambiente2Id
+        });
+
+        Assert.Equal(ambiente2Id, editada.AmbienteId);
+        Assert.Equal(ambiente2Id, (await db.Mesas.SingleAsync()).AmbienteId);
+    }
+
+    private static async Task SembrarReservaConfirmadaAsync(AppDbContext db, int ambienteId)
+    {
         var rol = new Rol { Nombre = "Admin", Descripcion = "Admin" };
         db.Roles.Add(rol);
         await db.SaveChangesAsync();
@@ -117,7 +148,7 @@ public class MesaServiceTests
         db.Reservas.Add(new Reserva
         {
             ClienteId = cliente.Id,
-            MesaId = mesa.Id,
+            AmbienteId = ambienteId,
             Fecha = new DateOnly(2026, 12, 22),
             HoraInicio = new TimeOnly(20, 0),
             HoraFin = new TimeOnly(21, 0),
@@ -127,16 +158,37 @@ public class MesaServiceTests
             FechaCreacion = DateTime.UtcNow
         });
         await db.SaveChangesAsync();
+    }
 
-        var ex = await Assert.ThrowsAsync<AppException>(() =>
-            service.UpdateAsync(mesa.Id, new UpdateMesaRequest
-            {
-                Numero = 1,
-                Capacidad = 1,
-                AmbienteId = ambiente1Id
-            }));
-
-        Assert.Equal(409, ex.StatusCode);
-        Assert.Equal(2, (await db.Mesas.SingleAsync()).Capacidad);
+    private static async Task SembrarEventoConfirmadoAsync(AppDbContext db, int ambienteId)
+    {
+        var rol = new Rol { Nombre = "Admin", Descripcion = "Admin" };
+        db.Roles.Add(rol);
+        await db.SaveChangesAsync();
+        var usuario = new Usuario
+        {
+            Nombre = "Admin",
+            Email = "admin-evento@test.local",
+            PasswordHash = "x",
+            RolId = rol.Id,
+            Estado = UsuarioEstado.Activo
+        };
+        db.Usuarios.Add(usuario);
+        var cliente = new Cliente { Nombre = "Ana", Telefono = "111", Activo = true };
+        db.Clientes.Add(cliente);
+        await db.SaveChangesAsync();
+        db.Eventos.Add(new Evento
+        {
+            ClienteId = cliente.Id,
+            AmbienteId = ambienteId,
+            Fecha = new DateOnly(2026, 12, 22),
+            HoraInicio = new TimeOnly(20, 0),
+            HoraFin = new TimeOnly(23, 0),
+            Personas = 10,
+            Estado = EstadoReserva.Confirmada,
+            CreadoPorUsuarioId = usuario.Id,
+            FechaCreacion = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
     }
 }

@@ -6,12 +6,6 @@ export interface Ambiente {
 
 export type EstadoEvento = 'Confirmada' | 'Cancelada' | 'Finalizada'
 
-export interface MesaEnEvento {
-  id: number
-  numero: number
-  capacidad: number
-}
-
 export interface Evento {
   id: number
   clienteId: number
@@ -20,8 +14,6 @@ export interface Evento {
   ambienteNombre: string
   ambienteCapacidadMaxima: number
   personas: number
-  mesas: MesaEnEvento[]
-  capacidadTotal: number
   fecha: string
   horaInicio: string
   horaFin: string
@@ -39,7 +31,7 @@ export interface EventoPayload {
   horaFin: string
 }
 
-export interface AsignacionEventoQuery {
+export interface DisponibilidadEventoQuery {
   ambienteId: number
   personas: number
   fecha: string

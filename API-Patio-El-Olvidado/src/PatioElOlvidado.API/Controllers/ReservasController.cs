@@ -2,14 +2,14 @@ using System.Security.Claims;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using PatioElOlvidado.Application.DTOs.Eventos;
+using PatioElOlvidado.Application.DTOs.Ambientes;
 using PatioElOlvidado.Application.DTOs.Reservas;
 using PatioElOlvidado.Application.Interfaces;
 using PatioElOlvidado.Domain.Enums;
 
 namespace PatioElOlvidado.API.Controllers;
 
-/// <summary>CU08 / RN-06 — reservas básicas de mesa.</summary>
+/// <summary>CU08 / RN-06 — reservas por capacidad del ambiente.</summary>
 [ApiController]
 [Route("api/reservas")]
 [Authorize(Roles = $"{RolesSistema.Admin},{RolesSistema.Empleado},{RolesSistema.Cliente}")]
@@ -38,7 +38,7 @@ public class ReservasController : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<IReadOnlyList<ReservaDto>>> List(
         [FromQuery] DateOnly? fecha,
-        [FromQuery] int? mesaId,
+        [FromQuery] int? ambienteId,
         [FromQuery] int? clienteId,
         [FromQuery] TimeOnly? horaDesde,
         [FromQuery] TimeOnly? horaHasta,
@@ -49,7 +49,7 @@ public class ReservasController : ControllerBase
             new ReservaFilterQuery
             {
                 Fecha = fecha,
-                MesaId = mesaId,
+                AmbienteId = ambienteId,
                 ClienteId = clienteId,
                 HoraDesde = horaDesde,
                 HoraHasta = horaHasta
@@ -60,11 +60,10 @@ public class ReservasController : ControllerBase
         return Ok(result);
     }
 
-    [HttpGet("asignacion")]
-    [ProducesResponseType(typeof(AsignacionMesasDto), StatusCodes.Status200OK)]
+    [HttpGet("disponibilidad")]
+    [ProducesResponseType(typeof(DisponibilidadAmbienteDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<AsignacionMesasDto>> Asignacion(
+    public async Task<ActionResult<DisponibilidadAmbienteDto>> Disponibilidad(
         [FromQuery] int ambienteId,
         [FromQuery] int personas,
         [FromQuery] DateOnly fecha,
@@ -73,7 +72,7 @@ public class ReservasController : ControllerBase
         [FromQuery] int? reservaId,
         CancellationToken cancellationToken)
     {
-        var result = await _reservaService.PrevisualizarAsignacionAsync(
+        var result = await _reservaService.ConsultarDisponibilidadAsync(
             ambienteId,
             personas,
             fecha,
