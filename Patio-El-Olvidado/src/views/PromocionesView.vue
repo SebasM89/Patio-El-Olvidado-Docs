@@ -348,12 +348,12 @@ onMounted(async () => {
             <span class="nav-title">{{ item.nombre }}</span>
             <p class="promo-desc">{{ item.descripcion }}</p>
             <span class="nav-desc">
-              {{ item.tipo }}<template v-if="nombresComida(item)"> · {{ nombresComida(item) }}</template>
-              <template v-if="item.alcance === 'General'"> · para todos</template>
+              <template v-if="item.alcance === 'General'">Para cualquier cliente</template>
+              <template v-else-if="item.comprasCada === 1">
+                Llevás {{ item.comprasAlActivar }} pedidos cobrados
+              </template>
               <template v-else>
-                · cada {{ item.comprasCada }}
-                {{ item.comprasCada === 1 ? 'compra' : 'compras' }}
-                · activa con {{ item.comprasAlActivar }}
+                Cada {{ item.comprasCada }} compras · llevás {{ item.comprasAlActivar }} pedidos cobrados
               </template>
               · {{ formatFecha(item.vigenteDesde) }} a {{ formatFecha(item.vigenteHasta) }}
             </span>
