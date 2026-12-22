@@ -214,7 +214,7 @@
 - Baja lógica: Activo = 0. No hay DELETE físico en el esquema.
 - El pedido puede guardar PromocionId. No cambia subtotal, total ni visitas.
 - Filas ya existentes sin tipo quedan Tipo = Comida y ComprasCada = 5. No se borran.
-- Semilla de desarrollo (si el nombre no existe): «Cada 5 compras: comida» (Comida, 5), «Cada compra: bebida» (Bebida, 1) y «Cada 3 compras: picada» (Picada, 3). Vigencia 2026-01-01 a 2028-12-31, activas. No crea clientes ni pedidos. Con al menos un pedido Cobrado, cliente@patioelolvidado.local ve la de bebida; la de comida en 5, 10, 15… y la de picada en 3, 6, 9…
+- Semilla de desarrollo (si el nombre no existe; si quedó el nombre viejo, se renombra): «Cada 5 compras: comida» (Comida, 5), «Por cada compra» (Bebida, 1), «Cada 3 compras: picada» (Picada, 3), «Cortesía de la casa» (General, Comida y bebida) y «Menú de la casa» (General, Comida). Vigencia 2026-01-01 a 2028-12-31, activas. No crea clientes ni pedidos. Con al menos un pedido Cobrado, el cliente ve «Por cada compra»; la de comida en 5, 10, 15… y la de picada en 3, 6, 9… Las dos generales se ven siempre.
 
 ## PromocionProducto (tabla PromocionProductos)
 - promocionId INT NOT NULL, FK Promociones ON DELETE NO ACTION (FK_PromocionProductos_Promociones)

@@ -1394,7 +1394,7 @@ public static class DbSeeder
     /// <summary>
     /// Promociones de ejemplo. No crea clientes ni pedidos.
     /// Generales: las ve cualquier pedido. Exclusivas: solo si la ficha cumple el múltiplo.
-    /// cliente@patioelolvidado.local ve la de bebida con al menos un pedido Cobrado
+    /// cliente@patioelolvidado.local ve «Por cada compra» con al menos un pedido Cobrado
     /// (todo entero mayor o igual a 1 es múltiplo de 1). Comida en 5, 10, 15… Picada en 3, 6, 9…
     /// </summary>
     private static async Task SeedPromocionesEjemploAsync(AppDbContext db, ILogger logger)
@@ -1414,8 +1414,8 @@ public static class DbSeeder
             },
             new Promocion
             {
-                Nombre = "Cada compra: bebida",
-                Descripcion = "Se activa en cada pedido cobrado, en el salón o para llevar. No cambia el total del pedido.",
+                Nombre = "Por cada compra",
+                Descripcion = "Te corresponde cada vez que el local te cobra un pedido, en el salón o para llevar. El precio del pedido sigue igual.",
                 Tipo = PromocionTipo.Bebida,
                 Alcance = PromocionAlcance.Cliente,
                 ComprasCada = 1,
@@ -1436,8 +1436,8 @@ public static class DbSeeder
             },
             new Promocion
             {
-                Nombre = "Para todos: cortesía",
-                Descripcion = "Aplica a cualquier pedido, con o sin cliente. No cambia el total.",
+                Nombre = "Cortesía de la casa",
+                Descripcion = "El local la ofrece a cualquier cliente, sea tu primera visita o ya hayas comprado. Queda anotada en el pedido y el precio sigue igual.",
                 Tipo = PromocionTipo.ComidaYBebida,
                 Alcance = PromocionAlcance.General,
                 ComprasCada = 1,
@@ -1447,8 +1447,8 @@ public static class DbSeeder
             },
             new Promocion
             {
-                Nombre = "Para todos: menú de la casa",
-                Descripcion = "Promoción general. La ve quien no cumple un múltiplo y también quien sí. No cambia el total.",
+                Nombre = "Menú de la casa",
+                Descripcion = "También es para cualquier cliente. La ves aunque todavía no te corresponda una por cantidad de compras. El precio del pedido sigue igual.",
                 Tipo = PromocionTipo.Comida,
                 Alcance = PromocionAlcance.General,
                 ComprasCada = 1,
@@ -1457,6 +1457,26 @@ public static class DbSeeder
                 Activo = true
             }
         };
+
+        var textosViejos = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Por cada compra"] = "Cada compra: bebida",
+            ["Cortesía de la casa"] = "Para todos: cortesía",
+            ["Menú de la casa"] = "Para todos: menú de la casa"
+        };
+
+        var alineadas = 0;
+        foreach (var ejemplo in ejemplos)
+        {
+            if (!textosViejos.TryGetValue(ejemplo.Nombre, out var nombreViejo))
+                continue;
+            var existente = await db.Promociones.FirstOrDefaultAsync(p => p.Nombre == nombreViejo);
+            if (existente == null)
+                continue;
+            existente.Nombre = ejemplo.Nombre;
+            existente.Descripcion = ejemplo.Descripcion;
+            alineadas++;
+        }
 
         var agregadas = 0;
         foreach (var ejemplo in ejemplos)
@@ -1467,12 +1487,13 @@ public static class DbSeeder
             agregadas++;
         }
 
-        if (agregadas == 0)
+        if (agregadas == 0 && alineadas == 0)
             return;
 
         await db.SaveChangesAsync();
         logger.LogInformation(
-            "Promociones de ejemplo Development: {Cantidad} nuevas (comida cada 5, bebida cada 1, picada cada 3, general).",
-            agregadas);
+            "Promociones de ejemplo Development: {Nuevas} nuevas, {Alineadas} textos alineados.",
+            agregadas,
+            alineadas);
     }
 }
