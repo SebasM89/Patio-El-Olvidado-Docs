@@ -23,7 +23,9 @@ const auth = useAuthStore()
 const route = useRoute()
 const isStaff = computed(() => auth.rol === 'Admin' || auth.rol === 'Empleado')
 const isCliente = computed(() => auth.rol === 'Cliente')
-const esHistorialCliente = computed(() => isCliente.value && route.name === 'reservas-historial')
+const esHistorial = computed(() => route.name === 'reservas-historial')
+const esHistorialCliente = computed(() => isCliente.value && esHistorial.value)
+const esHistorialStaff = computed(() => isStaff.value && esHistorial.value)
 
 const ambientes = ref<Ambiente[]>([])
 const clientes = ref<Cliente[]>([])
@@ -79,6 +81,7 @@ const form = reactive({
 const disponibilidad = ref<DisponibilidadAmbiente | null>(null)
 const previewError = ref<string | null>(null)
 const cupoDisponibilidad = ref<DisponibilidadAmbiente | null>(null)
+const cupoPorAmbientes = ref<DisponibilidadAmbiente[]>([])
 const cupoAviso = ref<string | null>(null)
 const cupoError = ref<string | null>(null)
 
@@ -109,6 +112,19 @@ const filtroAmbienteOptions = computed(() => [
 const ambienteElegido = computed(() => ambientes.value.find((a) => a.id === form.ambienteId) ?? null)
 const topeAmbiente = computed(() => ambienteElegido.value?.capacidadMaxima ?? 100)
 
+const totalPersonasEnLocal = computed(() =>
+  cupoPorAmbientes.value.reduce((suma, item) => suma + item.personasOcupadas, 0),
+)
+
+const cupoAmbienteAlternativo = computed(() => {
+  if (!cupoDisponibilidad.value?.alcanza && cupo.ambienteId) {
+    return cupoPorAmbientes.value.find(
+      (item) => item.ambienteId !== cupo.ambienteId && item.alcanza,
+    )
+  }
+  return undefined
+})
+
 function todayIso() {
   return hoyIso()
 }
@@ -136,8 +152,11 @@ function reservaSigueVigente(reserva: Reserva, now = new Date()) {
 }
 
 const reservasVisibles = computed(() => {
-  if (isCliente.value && !esHistorialCliente.value) {
+  if (!esHistorial.value && (isCliente.value || isStaff.value)) {
     return reservas.value.filter((r) => reservaSigueVigente(r))
+  }
+  if (esHistorialStaff.value) {
+    return reservas.value.filter((r) => !reservaSigueVigente(r))
   }
   return reservas.value
 })
@@ -283,6 +302,7 @@ function barraCupoListaParaCopiar() {
 async function consultarCupoCliente() {
   const seq = ++cupoSeq
   cupoDisponibilidad.value = null
+  cupoPorAmbientes.value = []
   cupoError.value = null
   if (!isCliente.value) return
   if (cupoIncompleto()) {
@@ -293,21 +313,36 @@ async function consultarCupoCliente() {
     cupoAviso.value = 'Hora hasta debe ser posterior a Hora desde.'
     return
   }
-  if (!cupo.ambienteId || !cupo.personas || cupo.personas < 1 || cupo.personas > 100) {
+  if (!cupo.personas || cupo.personas < 1 || cupo.personas > 100) {
+    cupoAviso.value = null
+    return
+  }
+  if (!ambientes.value.length) {
     cupoAviso.value = null
     return
   }
   cupoAviso.value = null
   try {
-    const { data } = await reservaService.disponibilidad({
-      ambienteId: cupo.ambienteId,
+    const queryBase = {
       personas: cupo.personas,
       fecha: cupo.fecha,
       horaInicio: toApiTime(cupo.horaDesde),
       horaFin: toApiTime(cupo.horaHasta),
-    })
+    }
+    const results = await Promise.all(
+      ambientes.value.map((ambiente) =>
+        reservaService
+          .disponibilidad({ ...queryBase, ambienteId: ambiente.id })
+          .then((response) => response.data),
+      ),
+    )
     if (seq !== cupoSeq) return
-    cupoDisponibilidad.value = data
+    cupoPorAmbientes.value = results
+    if (!cupo.ambienteId && ambientes.value[0]) {
+      cupo.ambienteId = ambientes.value[0].id
+    }
+    cupoDisponibilidad.value =
+      results.find((item) => item.ambienteId === cupo.ambienteId) ?? results[0] ?? null
   } catch (e: unknown) {
     if (seq !== cupoSeq) return
     cupoError.value = apiMessage(e, 'No se pudo consultar el cupo del ambiente.')
@@ -329,6 +364,7 @@ async function limpiarFiltros() {
     cupoAviso.value = null
     cupoError.value = null
     cupoDisponibilidad.value = null
+    cupoPorAmbientes.value = []
     await nextTick()
     skipCupoWatch = false
     cupoAviso.value = 'Completá el día y el horario para ver el cupo.'
@@ -401,6 +437,10 @@ function validarFormulario(): string | null {
   if (!form.horaInicio || !form.horaFin) return 'Completá el horario.'
   if (form.horaFin <= form.horaInicio) return 'La hora de fin debe ser posterior a la de inicio.'
   if (previewError.value) return previewError.value
+  if (disponibilidad.value && !disponibilidad.value.alcanza) {
+    const nombre = ambienteElegido.value?.nombre ?? 'ese ambiente'
+    return `No hay capacidad libre en ${nombre} para ${form.personas} personas en ese horario. Quedan ${disponibilidad.value.capacidadDisponible}.`
+  }
   if (isStaff.value && !form.clienteId) return 'Elegí un cliente activo.'
   return null
 }
@@ -408,6 +448,7 @@ function validarFormulario(): string | null {
 async function save() {
   error.value = null
   success.value = null
+  await previsualizarDisponibilidad()
   const local = validarFormulario()
   if (local) {
     error.value = local
@@ -552,24 +593,30 @@ onMounted(async () => {
 
 <template>
   <div class="menu-page reservas-page">
-    <EncabezadoPagina :titulo="esHistorialCliente ? 'Historial de reservas' : 'Reservas'">
+    <EncabezadoPagina :titulo="esHistorial ? 'Historial de reservas' : 'Reservas'">
       <template #descripcion>
         <p>
           {{
             esHistorialCliente
               ? 'Todas tus reservas'
-              : isCliente
-                ? 'Reservas confirmadas que todavía no vencieron. Podés consultar el cupo antes de reservar.'
-                : 'Agenda del día. Indicá personas y ambiente: el cupo es la capacidad libre del ambiente, sin pasar el tope de 100.'
+              : esHistorialStaff
+                ? 'Reservas canceladas, finalizadas o confirmadas ya vencidas para la fecha y filtros elegidos.'
+                : isCliente
+                  ? 'Reservas confirmadas que todavía no vencieron. Podés consultar el cupo antes de reservar.'
+                  : 'Agenda del día: solo reservas confirmadas vigentes. Indicá personas y ambiente; el cupo es la capacidad libre del ambiente, sin pasar el tope de 100.'
           }}
         </p>
       </template>
-      <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
-      <RouterLink v-if="esHistorialCliente" to="/reservas" class="back-link">← Reservas</RouterLink>
-      <RouterLink v-if="isCliente && !esHistorialCliente" to="/reservas/historial" class="back-link">
-        Ver historial
-      </RouterLink>
-      <Button class="btn-nuevo-reserva" label="Nueva reserva" icon="pi pi-plus" @click="openCreate" />
+      <template #nav>
+        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
+        <RouterLink v-if="esHistorial" to="/reservas" class="back-link">← Reservas</RouterLink>
+        <RouterLink v-if="!esHistorial && (isCliente || isStaff)" to="/reservas/historial" class="back-link">
+          Ver historial
+        </RouterLink>
+      </template>
+      <template #primary>
+        <Button class="btn-nuevo-reserva" label="Nueva reserva" icon="pi pi-plus" @click="openCreate" />
+      </template>
     </EncabezadoPagina>
 
     <Message v-if="error && !dialogVisible" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
@@ -687,13 +734,39 @@ onMounted(async () => {
         />
       </div>
     </section>
-    <p v-if="isCliente && !esHistorialCliente && cupoDisponibilidad" class="hint">
-      Tope del ambiente: {{ cupoDisponibilidad.capacidadMaxima }}.
-      Cupo libre: {{ cupoDisponibilidad.capacidadDisponible }}.
-      {{
-        cupoDisponibilidad.alcanza ? 'Alcanza para esta reserva.' : 'No alcanza para esta reserva.'
-      }}
-    </p>
+    <div v-if="isCliente && !esHistorialCliente && cupoPorAmbientes.length" class="cupo-resumen">
+      <p class="hint">
+        En este horario hay
+        <strong>{{ totalPersonasEnLocal }}</strong>
+        personas confirmadas en total en el local (pico por ambiente).
+      </p>
+      <p
+        v-for="item in cupoPorAmbientes"
+        :key="item.ambienteId"
+        class="hint"
+        :class="{ 'cupo-ambiente-seleccionado': item.ambienteId === cupo.ambienteId }"
+      >
+        <strong>{{ item.ambienteNombre }}:</strong>
+        {{ item.personasOcupadas }} personas ya reservadas/evento · tope
+        {{ item.capacidadMaxima }} · cupo libre {{ item.capacidadDisponible }} ·
+        {{
+          item.alcanza
+            ? `alcanza para ${cupo.personas} personas.`
+            : `no alcanza para ${cupo.personas} personas.`
+        }}
+      </p>
+      <p v-if="cupoDisponibilidad && !cupoDisponibilidad.alcanza && cupoAmbienteAlternativo" class="hint">
+        Probá
+        <Button
+          type="button"
+          link
+          class="btn-ambiente-alternativo"
+          :label="cupoAmbienteAlternativo.ambienteNombre"
+          @click="cupo.ambienteId = cupoAmbienteAlternativo!.ambienteId"
+        />
+        (cupo libre {{ cupoAmbienteAlternativo.capacidadDisponible }}).
+      </p>
+    </div>
 
     <TablaListado :value="reservasVisibles" :loading="loading" data-key="id">
       <Column field="ambienteNombre" header="Ambiente" />
@@ -743,9 +816,11 @@ onMounted(async () => {
         {{
           esHistorialCliente
             ? 'Todavía no tenés reservas.'
-            : isCliente
-              ? 'No tenés reservas confirmadas pendientes.'
-              : 'No hay reservas para esa fecha.'
+            : esHistorialStaff
+              ? 'No hay reservas en el historial para esa fecha y filtros.'
+              : isCliente
+                ? 'No tenés reservas confirmadas pendientes.'
+                : 'No hay reservas confirmadas vigentes para esa fecha.'
         }}
       </template>
     </TablaListado>
@@ -796,7 +871,8 @@ onMounted(async () => {
         <p class="hint">
           Vienen {{ form.personas || 0 }}. Tope del ambiente: {{ topeAmbiente }}.
           <template v-if="disponibilidad">
-            Cupo libre: {{ disponibilidad.capacidadDisponible }}.
+            En este horario ya hay {{ disponibilidad.personasOcupadas }} personas confirmadas en
+            {{ disponibilidad.ambienteNombre }}. Cupo libre: {{ disponibilidad.capacidadDisponible }}.
             {{ disponibilidad.alcanza ? 'Alcanza para esta reserva.' : 'No alcanza para esta reserva.' }}
           </template>
         </p>
@@ -844,3 +920,19 @@ onMounted(async () => {
     </Dialog>
   </div>
 </template>
+
+<style scoped>
+.cupo-resumen .hint {
+  margin: 0.35rem 0;
+}
+
+.cupo-ambiente-seleccionado {
+  border-left: 3px solid var(--p-primary-color, #b8860b);
+  padding-left: 0.5rem;
+}
+
+.reservas-page :deep(.btn-ambiente-alternativo) {
+  padding: 0;
+  vertical-align: baseline;
+}
+</style>

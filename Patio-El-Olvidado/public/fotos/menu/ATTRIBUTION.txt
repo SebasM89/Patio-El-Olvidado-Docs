@@ -1,0 +1,28 @@
+Fotos descargadas para productos sin imagen local.
+Solo fuentes de licencia libre. Las fotos originales del restaurante no se listan aqui.
+
+cafe.jpg
+  Fuente: https://commons.wikimedia.org/wiki/File:A_small_cup_of_coffee.JPG
+  Autor: Julius Schorzman
+  Licencia: CC BY-SA 2.0 https://creativecommons.org/licenses/by-sa/2.0
+
+limonada.jpg
+  Fuente: https://commons.wikimedia.org/wiki/File:Mint_lemonade_(Homemade).jpg
+  Autor: Sadiikul
+  Licencia: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Nota: limonada casera con menta; no es botella Aquarius.
+
+provoleta.jpg
+  Fuente: https://commons.wikimedia.org/wiki/File:Provoleta_argentina.jpg
+  Autor: Horacio Cambeiro
+  Licencia: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+
+ensalada-mixta.jpg
+  Fuente: https://www.pexels.com/photo/fresh-salad-bowl-with-greens-and-tomatoes-29843061/
+  Autor: Valeria Boltneva
+  Licencia: Pexels License https://www.pexels.com/license/
+
+bife-chorizo.jpg
+  Fuente: https://commons.wikimedia.org/wiki/File:Bife_de_chorizo_a_punto_01.jpg
+  Autor: Patricio Calvo
+  Licencia: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0

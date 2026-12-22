@@ -849,8 +849,32 @@ BEGIN
     INSERT INTO dbo.HistoriaRestaurante (Id, Titulo, Texto, ActualizadoUtc, ActualizadoPorUsuarioId)
     VALUES (
         1,
-        N'Patio El Olvidado',
-        N'Patio El Olvidado es el restaurante que este sistema administra. El administrador puede reemplazar este texto.',
+        N'Patio El Olvidado — Tradición cordobesa',
+        N'# Nuestros orígenes
+
+Patio El Olvidado nació con la idea de recuperar la cocina casera argentina en un espacio que invite a quedarse: mesas largas, charla despacito y el aroma del asado o el locro según la estación.
+
+# El patio, corazón del local
+
+El nombre no es casualidad. Rodeado de madera y luces cálidas, el patio concentra lo mejor de las noches cordobesas: buena comida, mates y cerveza bien fría después del trabajo.
+
+[img:/fotos/Patio.jpg|Vista del patio]
+
+[img:/fotos/Patio2.jpg|Mesas bajo las luces]
+
+# Cuando cae la noche
+
+Al anochecer el ambiente cambia: las luces prenden, sube la música baja y el patio se llena de familias, amigos y vecinos que vuelven una y otra vez.
+
+[img:/fotos/Patio-noche.jpg|El patio de noche]
+
+# Cocina de autor, sabor de siempre
+
+Preparamos empanadas, milanesas, pastas, pizzas y platos de parrilla con ingredientes frescos y recetas que pasan de generación en generación. Cada plato busca el equilibrio entre lo tradicional y lo que hoy esperás encontrar en un restaurante de barrio con calidad.
+
+# Te esperamos
+
+Reservá tu mesa, hacé tu pedido desde la carta digital o pasá sin avisar: en Patio El Olvidado siempre hay un lugar para quien quiere comer bien y sentirse en casa.',
         NULL,
         NULL);
 END
@@ -952,20 +976,123 @@ WHERE NOT EXISTS (SELECT 1 FROM Mesas m WHERE m.Numero = v.Numero);
 INSERT INTO Productos (Nombre, Descripcion, Precio, Categoria, Imagen, Etiquetas, Activo)
 SELECT v.Nombre, v.Descripcion, v.Precio, v.Categoria, v.Imagen, v.Etiquetas, 1
 FROM (VALUES
-    (N'Empanada de carne', N'Empanada criolla al horno', 1200.00, N'Entradas', N'https://placehold.co/400x300?text=Empanada', N'clasico,horno'),
-    (N'Milanesa napolitana', N'Con papas fritas', 8500.00, N'Platos', N'https://placehold.co/400x300?text=Milanesa', N'clasico'),
-    (N'Limonada', N'Natural con menta', 2500.00, N'Bebidas', N'https://placehold.co/400x300?text=Limonada', N'fresco,sin alcohol'),
-    (N'Provoleta', N'A la parrilla con oregano', 4500.00, N'Entradas', N'https://placehold.co/400x300?text=Provoleta', N'parrilla,vegetariano'),
-    (N'Tabla de quesos', N'Quesos y fiambres para compartir', 7800.00, N'Entradas', N'https://placehold.co/400x300?text=Tabla', N'compartir'),
-    (N'Bife de chorizo', N'Con guarnicion a eleccion', 12500.00, N'Platos', N'https://placehold.co/400x300?text=Bife', N'parrilla'),
-    (N'Noquis con tuco', N'Pasta casera con salsa de tomate', 7200.00, N'Platos', N'https://placehold.co/400x300?text=Noquis', N'pasta'),
-    (N'Ensalada mixta', N'Lechuga, tomate y cebolla', 4800.00, N'Platos', N'https://placehold.co/400x300?text=Ensalada', N'fresco,vegetariano'),
-    (N'Flan casero', N'Con dulce de leche y crema', 2800.00, N'Postres', N'https://placehold.co/400x300?text=Flan', N'dulce'),
-    (N'Cafe', N'Espresso', 1800.00, N'Bebidas', N'https://placehold.co/400x300?text=Cafe', N'caliente'),
-    (N'Fernet con cola', N'Vaso largo', 4200.00, N'Bebidas', N'https://placehold.co/400x300?text=Fernet', N'alcohol'),
-    (N'Cerveza rubia', N'Lata 473 ml', 3200.00, N'Bebidas', N'https://placehold.co/400x300?text=Cerveza', N'alcohol')
+    (N'Empanada de carne', N'Empanada criolla al horno', 2200.00, N'Entradas', N'/fotos/menu/empanadas.jpg', N'clasico,horno'),
+    (N'Milanesa napolitana', N'Con papas fritas', 9800.00, N'Platos', N'/fotos/menu/mila-napo.jpg', N'clasico'),
+    (N'Limonada', N'Natural con menta', 3500.00, N'Bebidas', N'/fotos/menu/limonada.jpg', N'fresco,sin alcohol'),
+    (N'Provoleta', N'A la parrilla con oregano', 5200.00, N'Entradas', N'/fotos/menu/provoleta.jpg', N'parrilla,vegetariano'),
+    (N'Tabla de quesos', N'Quesos y fiambres para compartir', 8200.00, N'Entradas', N'/fotos/menu/picada.jpg', N'compartir'),
+    (N'Bife de chorizo', N'Con guarnicion a eleccion', 15800.00, N'Platos', N'/fotos/menu/bife-chorizo.jpg', N'parrilla'),
+    (N'Noquis con tuco', N'Pasta casera con salsa de tomate', 8900.00, N'Platos', N'/fotos/menu/noquis.jpg', N'pasta'),
+    (N'Ensalada mixta', N'Lechuga, tomate y cebolla', 6200.00, N'Platos', N'/fotos/menu/ensalada-mixta.jpg', N'fresco,vegetariano'),
+    (N'Flan casero', N'Con dulce de leche y crema', 3600.00, N'Postres', N'/fotos/menu/flan-casero.jpg', N'dulce'),
+    (N'Cafe', N'Espresso', 2200.00, N'Bebidas', N'/fotos/menu/cafe.jpg', N'caliente'),
+    (N'Fernet con cola', N'Vaso largo', 5200.00, N'Bebidas', N'/fotos/menu/jarra-fernet.webp', N'alcohol'),
+    (N'Cerveza rubia', N'Lata 473 ml', 4000.00, N'Bebidas', N'/fotos/menu/lata-brahma.jpg', N'alcohol'),
+    (N'Milanesa a caballo', N'Con papas fritas y huevo frito', 10800.00, N'Platos', N'/fotos/menu/mila-caballo.jpg', N'clasico'),
+    (N'Milanesa con pure', N'Con pure casero', 10200.00, N'Platos', N'/fotos/menu/mila-pure.jpg', N'clasico'),
+    (N'Asado', N'Parrilla de cortes varios', 17200.00, N'Platos', N'/fotos/menu/asado.jpg', N'parrilla,compartir'),
+    (N'Locro', N'Locro tradicional', 9800.00, N'Platos', N'/fotos/menu/locro.jpg', N'clasico'),
+    (N'Hamburguesa', N'Hamburguesa completa', 8200.00, N'Platos', N'/fotos/menu/hamburguesa.jpg', N'clasico'),
+    (N'Pizza muzzarella', N'Pizza a la piedra', 10800.00, N'Platos', N'/fotos/menu/pizza.jpg', N'clasico'),
+    (N'Pizza re loca', N'Especial de la casa', 11200.00, N'Platos', N'/fotos/menu/pizza-re-loca.jpg', N'clasico'),
+    (N'Pizza re loca 2 sabores', N'Dos gustos a eleccion', 12800.00, N'Platos', N'/fotos/menu/pizza-re-loca-2.jpg', N'clasico'),
+    (N'Pizza re loca 4 sabores', N'Cuatro gustos a eleccion', 14800.00, N'Platos', N'/fotos/menu/pizza-re-loca-4.jpg', N'clasico'),
+    (N'Sandwich de milanesa', N'En pan francés', 6800.00, N'Platos', N'/fotos/menu/sandwich-milanesa.jpg', N'clasico'),
+    (N'Sandwich de lomo', N'Con tomate y lechuga', 8500.00, N'Platos', N'/fotos/menu/sandwich-lomo.jpg', N'clasico'),
+    (N'Budin de pan', N'Casero con dulce', 3200.00, N'Postres', N'/fotos/menu/budin-pan.jpg', N'dulce'),
+    (N'Helado', N'Porcion de helado', 4000.00, N'Postres', N'/fotos/menu/helado.jpg', N'dulce'),
+    (N'Jarra Gancia', N'Jarra para compartir', 8500.00, N'Bebidas', N'/fotos/menu/jarra-gancia.jpg', N'alcohol'),
+    (N'Jarra Sky', N'Jarra para compartir', 8500.00, N'Bebidas', N'/fotos/menu/jarra-sky.jpg', N'alcohol'),
+    (N'Brahma', N'Cerveza rubia 1 L', 4800.00, N'Bebidas', N'/fotos/menu/brahma.jpg', N'alcohol'),
+    (N'Cerveza Santa Fe', N'Lata o botella', 4200.00, N'Bebidas', N'/fotos/menu/santa-fe.jpg', N'alcohol'),
+    (N'Sangria', N'Copa de sangria', 5800.00, N'Bebidas', N'/fotos/menu/sangria.jpg', N'alcohol'),
+    (N'Whisky', N'Vaso', 6800.00, N'Bebidas', N'/fotos/menu/whisky.jpg', N'alcohol'),
+    (N'Soda', N'Sifon o botella', 2400.00, N'Bebidas', N'/fotos/menu/soda.jpg', N'sin alcohol'),
+    (N'Agua mineral 500 ml', N'Botella', 1800.00, N'Bebidas', N'/fotos/menu/agua-500.jpg', N'sin alcohol'),
+    (N'Agua mineral 1,5 L', N'Botella', 2600.00, N'Bebidas', N'/fotos/menu/agua-1-5l.jpg', N'sin alcohol'),
+    (N'Aquarius limonada 1,5 L', N'Gaseosa sabor limonada', 3400.00, N'Bebidas', N'/fotos/menu/aquarius-limonada.jpg', N'sin alcohol'),
+    (N'Aquarius manzana 1,5 L', N'Gaseosa sabor manzana', 3400.00, N'Bebidas', N'/fotos/menu/aquarius-manzana.jpg', N'sin alcohol'),
+    (N'Aquarius naranja 1,5 L', N'Gaseosa sabor naranja', 3400.00, N'Bebidas', N'/fotos/menu/aquarius-naranja.jpg', N'sin alcohol'),
+    (N'Aquarius pera 1,5 L', N'Gaseosa sabor pera', 3400.00, N'Bebidas', N'/fotos/menu/aquarius-pera.jpg', N'sin alcohol'),
+    (N'Aquarius pomelo 1,5 L', N'Gaseosa sabor pomelo', 3400.00, N'Bebidas', N'/fotos/menu/aquarius-pomelo.jpg', N'sin alcohol'),
+    (N'Aquarius uva 1,5 L', N'Gaseosa sabor uva', 3400.00, N'Bebidas', N'/fotos/menu/aquarius-uva.jpg', N'sin alcohol'),
+    (N'Coca-Cola 1,25 L', N'Gaseosa', 3600.00, N'Bebidas', N'/fotos/menu/coca-1-25.jpg', N'sin alcohol'),
+    (N'Coca-Cola 1,5 L', N'Gaseosa', 4000.00, N'Bebidas', N'/fotos/menu/coca-1-5.jpg', N'sin alcohol'),
+    (N'Coca-Cola Zero 1,5 L', N'Gaseosa sin azucar', 4000.00, N'Bebidas', N'/fotos/menu/coca-zero-1-5.jpg', N'sin alcohol'),
+    (N'Fanta 1,25 L', N'Gaseosa sabor naranja', 3600.00, N'Bebidas', N'/fotos/menu/fanta-1-25.webp', N'sin alcohol'),
+    (N'Sprite 1,25 L', N'Gaseosa lima-limon', 3600.00, N'Bebidas', N'/fotos/menu/sprite-1-25.webp', N'sin alcohol'),
+    (N'Sprite 1,5 L', N'Gaseosa lima-limon', 4000.00, N'Bebidas', N'/fotos/menu/sprite-1-5.jpg', N'sin alcohol'),
+    (N'Vino Estancia Mendoza 750 ml', N'Tinto', 10800.00, N'Bebidas', N'/fotos/menu/vino-estancia-mendoza.jpg', N'alcohol'),
+    (N'Vino Estate Malbec 750 ml', N'Malbec', 11800.00, N'Bebidas', N'/fotos/menu/vino-estate-malbec.jpg', N'alcohol'),
+    (N'Vino Rutini Malbec 750 ml', N'Malbec premium', 15200.00, N'Bebidas', N'/fotos/menu/vino-rutini-malbec.jpg', N'alcohol'),
+    (N'Vino dulce Alma Mora', N'Tinto dulce', 9200.00, N'Bebidas', N'/fotos/menu/vino-alma-mora.jpg', N'alcohol'),
+    (N'Vino dulce Santa Julia', N'Tinto dulce', 8800.00, N'Bebidas', N'/fotos/menu/vino-santa-julia.jpg', N'alcohol'),
+    (N'Espumante Estancia Mendoza', N'Brut', 10200.00, N'Bebidas', N'/fotos/menu/espumante-estancia-mendoza.jpg', N'alcohol')
 ) AS v(Nombre, Descripcion, Precio, Categoria, Imagen, Etiquetas)
 WHERE NOT EXISTS (SELECT 1 FROM Productos p WHERE p.Nombre = v.Nombre);
+
+SET QUOTED_IDENTIFIER ON;
+
+UPDATE p
+SET p.Imagen = v.Imagen
+FROM Productos p
+INNER JOIN (VALUES
+    (N'Empanada de carne', N'/fotos/menu/empanadas.jpg'),
+    (N'Milanesa napolitana', N'/fotos/menu/mila-napo.jpg'),
+    (N'Limonada', N'/fotos/menu/limonada.jpg'),
+    (N'Provoleta', N'/fotos/menu/provoleta.jpg'),
+    (N'Tabla de quesos', N'/fotos/menu/picada.jpg'),
+    (N'Bife de chorizo', N'/fotos/menu/bife-chorizo.jpg'),
+    (N'Noquis con tuco', N'/fotos/menu/noquis.jpg'),
+    (N'Ensalada mixta', N'/fotos/menu/ensalada-mixta.jpg'),
+    (N'Flan casero', N'/fotos/menu/flan-casero.jpg'),
+    (N'Cafe', N'/fotos/menu/cafe.jpg'),
+    (N'Fernet con cola', N'/fotos/menu/jarra-fernet.webp'),
+    (N'Cerveza rubia', N'/fotos/menu/lata-brahma.jpg'),
+    (N'Milanesa a caballo', N'/fotos/menu/mila-caballo.jpg'),
+    (N'Milanesa con pure', N'/fotos/menu/mila-pure.jpg'),
+    (N'Asado', N'/fotos/menu/asado.jpg'),
+    (N'Locro', N'/fotos/menu/locro.jpg'),
+    (N'Hamburguesa', N'/fotos/menu/hamburguesa.jpg'),
+    (N'Pizza muzzarella', N'/fotos/menu/pizza.jpg'),
+    (N'Pizza re loca', N'/fotos/menu/pizza-re-loca.jpg'),
+    (N'Pizza re loca 2 sabores', N'/fotos/menu/pizza-re-loca-2.jpg'),
+    (N'Pizza re loca 4 sabores', N'/fotos/menu/pizza-re-loca-4.jpg'),
+    (N'Sandwich de milanesa', N'/fotos/menu/sandwich-milanesa.jpg'),
+    (N'Sandwich de lomo', N'/fotos/menu/sandwich-lomo.jpg'),
+    (N'Budin de pan', N'/fotos/menu/budin-pan.jpg'),
+    (N'Helado', N'/fotos/menu/helado.jpg'),
+    (N'Jarra Gancia', N'/fotos/menu/jarra-gancia.jpg'),
+    (N'Jarra Sky', N'/fotos/menu/jarra-sky.jpg'),
+    (N'Brahma', N'/fotos/menu/brahma.jpg'),
+    (N'Cerveza Santa Fe', N'/fotos/menu/santa-fe.jpg'),
+    (N'Sangria', N'/fotos/menu/sangria.jpg'),
+    (N'Whisky', N'/fotos/menu/whisky.jpg'),
+    (N'Soda', N'/fotos/menu/soda.jpg'),
+    (N'Agua mineral 500 ml', N'/fotos/menu/agua-500.jpg'),
+    (N'Agua mineral 1,5 L', N'/fotos/menu/agua-1-5l.jpg'),
+    (N'Aquarius limonada 1,5 L', N'/fotos/menu/aquarius-limonada.jpg'),
+    (N'Aquarius manzana 1,5 L', N'/fotos/menu/aquarius-manzana.jpg'),
+    (N'Aquarius naranja 1,5 L', N'/fotos/menu/aquarius-naranja.jpg'),
+    (N'Aquarius pera 1,5 L', N'/fotos/menu/aquarius-pera.jpg'),
+    (N'Aquarius pomelo 1,5 L', N'/fotos/menu/aquarius-pomelo.jpg'),
+    (N'Aquarius uva 1,5 L', N'/fotos/menu/aquarius-uva.jpg'),
+    (N'Coca-Cola 1,25 L', N'/fotos/menu/coca-1-25.jpg'),
+    (N'Coca-Cola 1,5 L', N'/fotos/menu/coca-1-5.jpg'),
+    (N'Coca-Cola Zero 1,5 L', N'/fotos/menu/coca-zero-1-5.jpg'),
+    (N'Fanta 1,25 L', N'/fotos/menu/fanta-1-25.webp'),
+    (N'Sprite 1,25 L', N'/fotos/menu/sprite-1-25.webp'),
+    (N'Sprite 1,5 L', N'/fotos/menu/sprite-1-5.jpg'),
+    (N'Vino Estancia Mendoza 750 ml', N'/fotos/menu/vino-estancia-mendoza.jpg'),
+    (N'Vino Estate Malbec 750 ml', N'/fotos/menu/vino-estate-malbec.jpg'),
+    (N'Vino Rutini Malbec 750 ml', N'/fotos/menu/vino-rutini-malbec.jpg'),
+    (N'Vino dulce Alma Mora', N'/fotos/menu/vino-alma-mora.jpg'),
+    (N'Vino dulce Santa Julia', N'/fotos/menu/vino-santa-julia.jpg'),
+    (N'Espumante Estancia Mendoza', N'/fotos/menu/espumante-estancia-mendoza.jpg')
+) AS v(Nombre, Imagen) ON p.Nombre = v.Nombre
+WHERE p.Activo = 1
+  AND p.Nombre NOT LIKE N'TESTER-%'
+  AND (p.Imagen IS NULL OR p.Imagen NOT LIKE N'/fotos/menu/%');
 
 INSERT INTO Promociones (Nombre, Descripcion, Tipo, ComprasCada, VigenteDesde, VigenteHasta, Activo, Alcance)
 SELECT v.Nombre, v.Descripcion, v.Tipo, v.ComprasCada, '2026-01-01', '2028-12-31', 1, v.Alcance
@@ -1055,6 +1182,133 @@ FROM (VALUES
 ) AS v(Nombre, Descripcion, Unidad, CantidadActual, StockMinimo, Proveedor, PrecioCompra)
 LEFT JOIN Proveedores pr ON pr.Nombre = v.Proveedor
 WHERE NOT EXISTS (SELECT 1 FROM StockItems s WHERE s.Nombre = v.Nombre);
+
+SET QUOTED_IDENTIFIER ON;
+
+UPDATE s
+SET s.ProveedorId = pr.Id,
+    s.PrecioCompra = COALESCE(s.PrecioCompra, v.PrecioCompra)
+FROM StockItems s
+INNER JOIN (VALUES
+    (N'Fernet', N'Bebidas Rosario SA', 8500.00),
+    (N'Gancia', N'Bebidas Rosario SA', 6200.00),
+    (N'Vodka', N'Bebidas Rosario SA', 7800.00),
+    (N'Gin', N'Bebidas Rosario SA', 9100.00),
+    (N'Ron', N'Bebidas Rosario SA', 7400.00),
+    (N'Cerveza rubia', N'Bebidas Rosario SA', 900.00),
+    (N'Cerveza IPA', N'Bebidas Rosario SA', 1400.00),
+    (N'Cerveza barril', N'Bebidas Rosario SA', 85000.00),
+    (N'Vino tinto', N'Bebidas Rosario SA', 4500.00),
+    (N'Vino blanco', N'Bebidas Rosario SA', 4200.00),
+    (N'Gaseosa cola', N'Bebidas Rosario SA', 700.00),
+    (N'Gaseosa lima limon', N'Bebidas Rosario SA', 700.00),
+    (N'Agua mineral', N'Bebidas Rosario SA', 500.00),
+    (N'Agua con gas', N'Bebidas Rosario SA', 550.00),
+    (N'Jugo de naranja', N'Almacen Central', 1800.00),
+    (N'Jarabe de goma', N'Almacen Central', 2.50),
+    (N'Hielo', N'Distribuidora del Litoral', 400.00),
+    (N'Limon', N'Distribuidora del Litoral', 1800.00),
+    (N'Azucar', N'Almacen Central', 1.20),
+    (N'Aceitunas', N'Almacen Central', 4.50),
+    (N'Mani', N'Almacen Central', 3.80),
+    (N'Energetica', N'Bebidas Rosario SA', 1600.00),
+    (N'Servilletas', N'Descartables del Patio', 2200.00),
+    (N'Vasos descartables', N'Descartables del Patio', 900.00),
+    (N'Sorbetes', N'Descartables del Patio', 15.00),
+    (N'Carne picada', N'Distribuidora del Litoral', 6200.00),
+    (N'Tapa de nalga', N'Distribuidora del Litoral', 7800.00),
+    (N'Pan rallado', N'Almacen Central', 1500.00),
+    (N'Huevos', N'Almacen Central', 2800.00),
+    (N'Papa', N'Distribuidora del Litoral', 900.00),
+    (N'Harina', N'Almacen Central', 1100.00),
+    (N'Aceite', N'Almacen Central', 2400.00),
+    (N'Queso mozzarella', N'Distribuidora del Litoral', 7200.00),
+    (N'Jamon cocido', N'Distribuidora del Litoral', 8900.00),
+    (N'Tomate', N'Distribuidora del Litoral', 1600.00),
+    (N'Menta', N'Distribuidora del Litoral', 3500.00),
+    (N'Cafe molido', N'Almacen Central', 9800.00),
+    (N'Leche', N'Almacen Central', 1400.00),
+    (N'Yerba', N'Almacen Central', 3200.00)
+) AS v(Nombre, Proveedor, PrecioCompra) ON s.Nombre = v.Nombre
+INNER JOIN Proveedores pr ON pr.Nombre = v.Proveedor AND pr.Activo = 1
+WHERE s.Nombre NOT LIKE N'TESTER-%'
+  AND s.ProveedorId IS NULL;
+
+INSERT INTO StockItems (Nombre, Descripcion, Unidad, CantidadActual, StockMinimo, Activo, ProveedorId, PrecioCompra)
+SELECT v.Nombre, v.Descripcion, v.Unidad, v.CantidadActual, v.StockMinimo, 1, pr.Id, v.PrecioCompra
+FROM (VALUES
+    (N'Empanada de carne', N'Porciones para el menu', N'Unidad', 40.000, 12.000, N'Distribuidora del Litoral', 600.00),
+    (N'Milanesa napolitana', N'Porciones para el menu', N'Unidad', 20.000, 6.000, N'Distribuidora del Litoral', 4200.00),
+    (N'Limonada', N'Insumos de limonada natural', N'L', 10.000, 3.000, N'Distribuidora del Litoral', 900.00),
+    (N'Provoleta', N'Hormas para parrilla', N'Unidad', 16.000, 6.000, N'Distribuidora del Litoral', 2200.00),
+    (N'Tabla de quesos', N'Picadas armadas', N'Unidad', 10.000, 3.000, N'Distribuidora del Litoral', 3800.00),
+    (N'Bife de chorizo', N'Cortes para parrilla', N'Kg', 12.000, 4.000, N'Distribuidora del Litoral', 7800.00),
+    (N'Noquis con tuco', N'Porciones para el menu', N'Unidad', 18.000, 6.000, N'Almacen Central', 2800.00),
+    (N'Ensalada mixta', N'Porciones para el menu', N'Unidad', 16.000, 5.000, N'Distribuidora del Litoral', 1800.00),
+    (N'Flan casero', N'Porciones para el menu', N'Unidad', 20.000, 6.000, N'Almacen Central', 1100.00),
+    (N'Cafe', N'Cafe para espresso', N'Kg', 3.000, 1.000, N'Almacen Central', 9800.00),
+    (N'Fernet con cola', N'Insumos de barra', N'Unidad', 24.000, 8.000, N'Bebidas Rosario SA', 1800.00),
+    (N'Milanesa a caballo', N'Porciones para el menu', N'Unidad', 16.000, 5.000, N'Distribuidora del Litoral', 4500.00),
+    (N'Milanesa con pure', N'Porciones para el menu', N'Unidad', 16.000, 5.000, N'Distribuidora del Litoral', 4300.00),
+    (N'Asado', N'Porciones de parrilla', N'Kg', 15.000, 5.000, N'Distribuidora del Litoral', 8200.00),
+    (N'Locro', N'Porciones para el menu', N'Unidad', 14.000, 4.000, N'Distribuidora del Litoral', 3200.00),
+    (N'Hamburguesa', N'Porciones para el menu', N'Unidad', 20.000, 6.000, N'Distribuidora del Litoral', 2800.00),
+    (N'Pizza muzzarella', N'Pizzas para el menu', N'Unidad', 12.000, 4.000, N'Distribuidora del Litoral', 4200.00),
+    (N'Pizza re loca', N'Pizzas para el menu', N'Unidad', 10.000, 3.000, N'Distribuidora del Litoral', 4500.00),
+    (N'Pizza re loca 2 sabores', N'Pizzas para el menu', N'Unidad', 10.000, 3.000, N'Distribuidora del Litoral', 4800.00),
+    (N'Pizza re loca 4 sabores', N'Pizzas para el menu', N'Unidad', 8.000, 3.000, N'Distribuidora del Litoral', 5400.00),
+    (N'Sandwich de milanesa', N'Porciones para el menu', N'Unidad', 16.000, 5.000, N'Distribuidora del Litoral', 2500.00),
+    (N'Sandwich de lomo', N'Porciones para el menu', N'Unidad', 14.000, 4.000, N'Distribuidora del Litoral', 3200.00),
+    (N'Budin de pan', N'Porciones para el menu', N'Unidad', 12.000, 4.000, N'Almacen Central', 1000.00),
+    (N'Helado', N'Porciones para el menu', N'Unidad', 18.000, 6.000, N'Almacen Central', 1400.00),
+    (N'Jarra Gancia', N'Jarras para compartir', N'Unidad', 10.000, 3.000, N'Bebidas Rosario SA', 2800.00),
+    (N'Jarra Sky', N'Jarras para compartir', N'Unidad', 10.000, 3.000, N'Bebidas Rosario SA', 2800.00),
+    (N'Brahma', N'Cerveza 1 L', N'Botella', 24.000, 8.000, N'Bebidas Rosario SA', 1600.00),
+    (N'Cerveza Santa Fe', N'Cerveza rubia', N'Botella', 24.000, 8.000, N'Bebidas Rosario SA', 1500.00),
+    (N'Sangria', N'Porciones de barra', N'L', 8.000, 3.000, N'Bebidas Rosario SA', 1800.00),
+    (N'Whisky', N'Botella 750 ml', N'Botella', 6.000, 2.000, N'Bebidas Rosario SA', 9800.00),
+    (N'Soda', N'Sifon o botella', N'Botella', 18.000, 6.000, N'Bebidas Rosario SA', 700.00),
+    (N'Agua mineral 500 ml', N'Botella', N'Botella', 36.000, 12.000, N'Bebidas Rosario SA', 500.00),
+    (N'Agua mineral 1,5 L', N'Botella', N'Botella', 24.000, 8.000, N'Bebidas Rosario SA', 800.00),
+    (N'Aquarius limonada 1,5 L', N'Gaseosa', N'Botella', 12.000, 4.000, N'Bebidas Rosario SA', 1200.00),
+    (N'Aquarius manzana 1,5 L', N'Gaseosa', N'Botella', 12.000, 4.000, N'Bebidas Rosario SA', 1200.00),
+    (N'Aquarius naranja 1,5 L', N'Gaseosa', N'Botella', 12.000, 4.000, N'Bebidas Rosario SA', 1200.00),
+    (N'Aquarius pera 1,5 L', N'Gaseosa', N'Botella', 12.000, 4.000, N'Bebidas Rosario SA', 1200.00),
+    (N'Aquarius pomelo 1,5 L', N'Gaseosa', N'Botella', 12.000, 4.000, N'Bebidas Rosario SA', 1200.00),
+    (N'Aquarius uva 1,5 L', N'Gaseosa', N'Botella', 12.000, 4.000, N'Bebidas Rosario SA', 1200.00),
+    (N'Coca-Cola 1,25 L', N'Gaseosa', N'Botella', 18.000, 6.000, N'Bebidas Rosario SA', 1400.00),
+    (N'Coca-Cola 1,5 L', N'Gaseosa', N'Botella', 18.000, 6.000, N'Bebidas Rosario SA', 1600.00),
+    (N'Coca-Cola Zero 1,5 L', N'Gaseosa', N'Botella', 12.000, 4.000, N'Bebidas Rosario SA', 1600.00),
+    (N'Fanta 1,25 L', N'Gaseosa', N'Botella', 12.000, 4.000, N'Bebidas Rosario SA', 1400.00),
+    (N'Sprite 1,25 L', N'Gaseosa', N'Botella', 12.000, 4.000, N'Bebidas Rosario SA', 1400.00),
+    (N'Sprite 1,5 L', N'Gaseosa', N'Botella', 12.000, 4.000, N'Bebidas Rosario SA', 1600.00),
+    (N'Vino Estancia Mendoza 750 ml', N'Tinto', N'Botella', 10.000, 4.000, N'Bebidas Rosario SA', 3200.00),
+    (N'Vino Estate Malbec 750 ml', N'Malbec', N'Botella', 8.000, 3.000, N'Bebidas Rosario SA', 3800.00),
+    (N'Vino Rutini Malbec 750 ml', N'Malbec premium', N'Botella', 6.000, 2.000, N'Bebidas Rosario SA', 5200.00),
+    (N'Vino dulce Alma Mora', N'Tinto dulce', N'Botella', 8.000, 3.000, N'Bebidas Rosario SA', 2800.00),
+    (N'Vino dulce Santa Julia', N'Tinto dulce', N'Botella', 8.000, 3.000, N'Bebidas Rosario SA', 2600.00),
+    (N'Espumante Estancia Mendoza', N'Brut', N'Botella', 8.000, 3.000, N'Bebidas Rosario SA', 3000.00)
+) AS v(Nombre, Descripcion, Unidad, CantidadActual, StockMinimo, Proveedor, PrecioCompra)
+LEFT JOIN Proveedores pr ON pr.Nombre = v.Proveedor
+WHERE NOT EXISTS (SELECT 1 FROM StockItems s WHERE s.Nombre = v.Nombre);
+
+INSERT INTO MovimientosStock (StockItemId, Tipo, Cantidad, Motivo, FechaUtc, RegistradoPorUsuarioId, ProveedorId, PrecioCompra)
+SELECT s.Id, N'Entrada', s.CantidadActual, N'Alta inicial', SYSUTCDATETIME(), u.Id, s.ProveedorId, s.PrecioCompra
+FROM StockItems s
+INNER JOIN Usuarios u ON u.Email = N'admin@patioelolvidado.local'
+WHERE s.Nombre IN (
+    N'Empanada de carne', N'Milanesa napolitana', N'Limonada', N'Provoleta', N'Tabla de quesos',
+    N'Bife de chorizo', N'Noquis con tuco', N'Ensalada mixta', N'Flan casero', N'Cafe',
+    N'Fernet con cola', N'Milanesa a caballo', N'Milanesa con pure', N'Asado', N'Locro',
+    N'Hamburguesa', N'Pizza muzzarella', N'Pizza re loca', N'Pizza re loca 2 sabores', N'Pizza re loca 4 sabores',
+    N'Sandwich de milanesa', N'Sandwich de lomo', N'Budin de pan', N'Helado', N'Jarra Gancia', N'Jarra Sky',
+    N'Brahma', N'Cerveza Santa Fe', N'Sangria', N'Whisky', N'Soda', N'Agua mineral 500 ml', N'Agua mineral 1,5 L',
+    N'Aquarius limonada 1,5 L', N'Aquarius manzana 1,5 L', N'Aquarius naranja 1,5 L', N'Aquarius pera 1,5 L',
+    N'Aquarius pomelo 1,5 L', N'Aquarius uva 1,5 L', N'Coca-Cola 1,25 L', N'Coca-Cola 1,5 L', N'Coca-Cola Zero 1,5 L',
+    N'Fanta 1,25 L', N'Sprite 1,25 L', N'Sprite 1,5 L', N'Vino Estancia Mendoza 750 ml', N'Vino Estate Malbec 750 ml',
+    N'Vino Rutini Malbec 750 ml', N'Vino dulce Alma Mora', N'Vino dulce Santa Julia', N'Espumante Estancia Mendoza'
+)
+AND NOT EXISTS (SELECT 1 FROM MovimientosStock m WHERE m.StockItemId = s.Id);
 
 IF NOT EXISTS (SELECT 1 FROM MovimientosStock)
 BEGIN

@@ -301,9 +301,9 @@
 - Texto NVARCHAR(4000) NOT NULL. CHECK CK_HistoriaRestaurante_Texto (LEN(Texto) BETWEEN 1 AND 4000)
 - ActualizadoUtc DATETIME2 NULL (NULL en la semilla)
 - ActualizadoPorUsuarioId INT NULL, FK FK_HistoriaRestaurante_Usuarios → Usuarios(Id) ON DELETE NO ACTION (NULL en la semilla)
-- Semilla solo si no existe Id = 1. Si la fila ya existe, no se actualizan título ni texto:
+- Semilla solo si no existe Id = 1. Si la fila ya existe, no se actualizan título ni texto. El texto demo usa secciones (`# título`), párrafos y marcadores `[img:/fotos/archivo.jpg|leyenda]` que el front interpreta en `/historia`.
   - Id = 1
-  - Titulo = N'Patio El Olvidado'
-  - Texto = N'Patio El Olvidado es el restaurante que este sistema administra. El administrador puede reemplazar este texto.'
+  - Titulo = N'Patio El Olvidado — Tradición cordobesa'
+  - Texto = narrativa cordobesa con imágenes bajo `/fotos/` (ver `Script-BD-Patio-El-Olvidado.sql` y `.cursor/scripts/apply-historia-semilla.sql` para actualizar placeholders existentes)
   - ActualizadoUtc y ActualizadoPorUsuarioId NULL
 - No agrega columnas a Usuarios ni a otras tablas.

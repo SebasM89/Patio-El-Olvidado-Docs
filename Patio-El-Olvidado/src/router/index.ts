@@ -83,7 +83,7 @@ const router = createRouter({
       component: () => import('../views/ReservasView.vue'),
       meta: {
         requiresAuth: true,
-        roles: ['Cliente'],
+        roles: ['Admin', 'Empleado', 'Cliente'],
       },
     },
     {

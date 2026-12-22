@@ -1488,17 +1488,12 @@ public static class DbSeeder
                 END
                 """);
 
-            await db.Database.ExecuteSqlRawAsync("""
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
                 IF OBJECT_ID(N'dbo.HistoriaRestaurante', N'U') IS NOT NULL
                    AND NOT EXISTS (SELECT 1 FROM dbo.HistoriaRestaurante WHERE Id = 1)
                 BEGIN
                     INSERT INTO dbo.HistoriaRestaurante (Id, Titulo, Texto, ActualizadoUtc, ActualizadoPorUsuarioId)
-                    VALUES (
-                        1,
-                        N'Patio El Olvidado',
-                        N'Patio El Olvidado es el restaurante que este sistema administra. El administrador puede reemplazar este texto.',
-                        NULL,
-                        NULL);
+                    VALUES (1, {HistoriaSemillaTitulo}, {HistoriaSemillaTexto}, NULL, NULL);
                 END
                 """);
         }
@@ -1696,41 +1691,9 @@ public static class DbSeeder
                 DevEmpleadoEmail);
         }
 
-        if (env.IsDevelopment() && !await db.Productos.AnyAsync())
+        if (env.IsDevelopment())
         {
-            db.Productos.AddRange(
-                new Producto
-                {
-                    Nombre = "Empanada de carne",
-                    Descripcion = "Empanada criolla al horno",
-                    Precio = 1200m,
-                    Categoria = "Entradas",
-                    Imagen = "https://placehold.co/400x300?text=Empanada",
-                    Etiquetas = "clasico,horno",
-                    Activo = true
-                },
-                new Producto
-                {
-                    Nombre = "Milanesa napolitana",
-                    Descripcion = "Con papas fritas",
-                    Precio = 8500m,
-                    Categoria = "Platos",
-                    Imagen = "https://placehold.co/400x300?text=Milanesa",
-                    Etiquetas = "clasico",
-                    Activo = true
-                },
-                new Producto
-                {
-                    Nombre = "Limonada",
-                    Descripcion = "Natural con menta",
-                    Precio = 2500m,
-                    Categoria = "Bebidas",
-                    Imagen = "https://placehold.co/400x300?text=Limonada",
-                    Etiquetas = "fresco,sin alcohol",
-                    Activo = true
-                });
-            await db.SaveChangesAsync();
-            logger.LogInformation("Productos seed Development aplicados (3 ítems)");
+            await SeedProductosMenuAsync(db, logger);
         }
 
         if (env.IsDevelopment())
@@ -1743,6 +1706,124 @@ public static class DbSeeder
     /// cliente@patioelolvidado.local ve «Por cada compra» con al menos un pedido Cobrado
     /// (todo entero mayor o igual a 1 es múltiplo de 1). Comida en 5, 10, 15… Picada en 3, 6, 9…
     /// </summary>
+    /// <summary>Catálogo de menú alineado a Script-BD-Patio-El-Olvidado.sql (imágenes en /fotos/menu).</summary>
+    private static async Task SeedProductosMenuAsync(AppDbContext db, ILogger logger)
+    {
+        var filas = new (string Nombre, string Descripcion, decimal Precio, string Categoria, string? Imagen, string Etiquetas)[]
+        {
+            ("Empanada de carne", "Empanada criolla al horno", 2200m, "Entradas", "/fotos/menu/empanadas.jpg", "clasico,horno"),
+            ("Milanesa napolitana", "Con papas fritas", 9800m, "Platos", "/fotos/menu/mila-napo.jpg", "clasico"),
+            ("Limonada", "Natural con menta", 3500m, "Bebidas", "/fotos/menu/limonada.jpg", "fresco,sin alcohol"),
+            ("Provoleta", "A la parrilla con oregano", 5200m, "Entradas", "/fotos/menu/provoleta.jpg", "parrilla,vegetariano"),
+            ("Tabla de quesos", "Quesos y fiambres para compartir", 8200m, "Entradas", "/fotos/menu/picada.jpg", "compartir"),
+            ("Bife de chorizo", "Con guarnicion a eleccion", 15800m, "Platos", "/fotos/menu/bife-chorizo.jpg", "parrilla"),
+            ("Noquis con tuco", "Pasta casera con salsa de tomate", 8900m, "Platos", "/fotos/menu/noquis.jpg", "pasta"),
+            ("Ensalada mixta", "Lechuga, tomate y cebolla", 6200m, "Platos", "/fotos/menu/ensalada-mixta.jpg", "fresco,vegetariano"),
+            ("Flan casero", "Con dulce de leche y crema", 3600m, "Postres", "/fotos/menu/flan-casero.jpg", "dulce"),
+            ("Cafe", "Espresso", 2200m, "Bebidas", "/fotos/menu/cafe.jpg", "caliente"),
+            ("Fernet con cola", "Vaso largo", 5200m, "Bebidas", "/fotos/menu/jarra-fernet.webp", "alcohol"),
+            ("Cerveza rubia", "Lata 473 ml", 4000m, "Bebidas", "/fotos/menu/lata-brahma.jpg", "alcohol"),
+            ("Milanesa a caballo", "Con papas fritas y huevo frito", 10800m, "Platos", "/fotos/menu/mila-caballo.jpg", "clasico"),
+            ("Milanesa con pure", "Con pure casero", 10200m, "Platos", "/fotos/menu/mila-pure.jpg", "clasico"),
+            ("Asado", "Parrilla de cortes varios", 17200m, "Platos", "/fotos/menu/asado.jpg", "parrilla,compartir"),
+            ("Locro", "Locro tradicional", 9800m, "Platos", "/fotos/menu/locro.jpg", "clasico"),
+            ("Hamburguesa", "Hamburguesa completa", 8200m, "Platos", "/fotos/menu/hamburguesa.jpg", "clasico"),
+            ("Pizza muzzarella", "Pizza a la piedra", 10800m, "Platos", "/fotos/menu/pizza.jpg", "clasico"),
+            ("Pizza re loca", "Especial de la casa", 11200m, "Platos", "/fotos/menu/pizza-re-loca.jpg", "clasico"),
+            ("Pizza re loca 2 sabores", "Dos gustos a eleccion", 12800m, "Platos", "/fotos/menu/pizza-re-loca-2.jpg", "clasico"),
+            ("Pizza re loca 4 sabores", "Cuatro gustos a eleccion", 14800m, "Platos", "/fotos/menu/pizza-re-loca-4.jpg", "clasico"),
+            ("Sandwich de milanesa", "En pan francés", 6800m, "Platos", "/fotos/menu/sandwich-milanesa.jpg", "clasico"),
+            ("Sandwich de lomo", "Con tomate y lechuga", 8500m, "Platos", "/fotos/menu/sandwich-lomo.jpg", "clasico"),
+            ("Budin de pan", "Casero con dulce", 3200m, "Postres", "/fotos/menu/budin-pan.jpg", "dulce"),
+            ("Helado", "Porcion de helado", 4000m, "Postres", "/fotos/menu/helado.jpg", "dulce"),
+            ("Jarra Gancia", "Jarra para compartir", 8500m, "Bebidas", "/fotos/menu/jarra-gancia.jpg", "alcohol"),
+            ("Jarra Sky", "Jarra para compartir", 8500m, "Bebidas", "/fotos/menu/jarra-sky.jpg", "alcohol"),
+            ("Brahma", "Cerveza rubia 1 L", 4800m, "Bebidas", "/fotos/menu/brahma.jpg", "alcohol"),
+            ("Cerveza Santa Fe", "Lata o botella", 4200m, "Bebidas", "/fotos/menu/santa-fe.jpg", "alcohol"),
+            ("Sangria", "Copa de sangria", 5800m, "Bebidas", "/fotos/menu/sangria.jpg", "alcohol"),
+            ("Whisky", "Vaso", 6800m, "Bebidas", "/fotos/menu/whisky.jpg", "alcohol"),
+            ("Soda", "Sifon o botella", 2400m, "Bebidas", "/fotos/menu/soda.jpg", "sin alcohol"),
+            ("Agua mineral 500 ml", "Botella", 1800m, "Bebidas", "/fotos/menu/agua-500.jpg", "sin alcohol"),
+            ("Agua mineral 1,5 L", "Botella", 2600m, "Bebidas", "/fotos/menu/agua-1-5l.jpg", "sin alcohol"),
+            ("Aquarius limonada 1,5 L", "Gaseosa sabor limonada", 3400m, "Bebidas", "/fotos/menu/aquarius-limonada.jpg", "sin alcohol"),
+            ("Aquarius manzana 1,5 L", "Gaseosa sabor manzana", 3400m, "Bebidas", "/fotos/menu/aquarius-manzana.jpg", "sin alcohol"),
+            ("Aquarius naranja 1,5 L", "Gaseosa sabor naranja", 3400m, "Bebidas", "/fotos/menu/aquarius-naranja.jpg", "sin alcohol"),
+            ("Aquarius pera 1,5 L", "Gaseosa sabor pera", 3400m, "Bebidas", "/fotos/menu/aquarius-pera.jpg", "sin alcohol"),
+            ("Aquarius pomelo 1,5 L", "Gaseosa sabor pomelo", 3400m, "Bebidas", "/fotos/menu/aquarius-pomelo.jpg", "sin alcohol"),
+            ("Aquarius uva 1,5 L", "Gaseosa sabor uva", 3400m, "Bebidas", "/fotos/menu/aquarius-uva.jpg", "sin alcohol"),
+            ("Coca-Cola 1,25 L", "Gaseosa", 3600m, "Bebidas", "/fotos/menu/coca-1-25.jpg", "sin alcohol"),
+            ("Coca-Cola 1,5 L", "Gaseosa", 4000m, "Bebidas", "/fotos/menu/coca-1-5.jpg", "sin alcohol"),
+            ("Coca-Cola Zero 1,5 L", "Gaseosa sin azucar", 4000m, "Bebidas", "/fotos/menu/coca-zero-1-5.jpg", "sin alcohol"),
+            ("Fanta 1,25 L", "Gaseosa sabor naranja", 3600m, "Bebidas", "/fotos/menu/fanta-1-25.webp", "sin alcohol"),
+            ("Sprite 1,25 L", "Gaseosa lima-limon", 3600m, "Bebidas", "/fotos/menu/sprite-1-25.webp", "sin alcohol"),
+            ("Sprite 1,5 L", "Gaseosa lima-limon", 4000m, "Bebidas", "/fotos/menu/sprite-1-5.jpg", "sin alcohol"),
+            ("Vino Estancia Mendoza 750 ml", "Tinto", 10800m, "Bebidas", "/fotos/menu/vino-estancia-mendoza.jpg", "alcohol"),
+            ("Vino Estate Malbec 750 ml", "Malbec", 11800m, "Bebidas", "/fotos/menu/vino-estate-malbec.jpg", "alcohol"),
+            ("Vino Rutini Malbec 750 ml", "Malbec premium", 15200m, "Bebidas", "/fotos/menu/vino-rutini-malbec.jpg", "alcohol"),
+            ("Vino dulce Alma Mora", "Tinto dulce", 9200m, "Bebidas", "/fotos/menu/vino-alma-mora.jpg", "alcohol"),
+            ("Vino dulce Santa Julia", "Tinto dulce", 8800m, "Bebidas", "/fotos/menu/vino-santa-julia.jpg", "alcohol"),
+            ("Espumante Estancia Mendoza", "Brut", 10200m, "Bebidas", "/fotos/menu/espumante-estancia-mendoza.jpg", "alcohol"),
+        };
+
+        var existentes = await db.Productos.ToListAsync();
+        var porNombre = existentes
+            .GroupBy(p => p.Nombre, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        var altas = 0;
+        var fotos = 0;
+        var precios = 0;
+        foreach (var f in filas)
+        {
+            if (f.Nombre.StartsWith("TESTER-", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (!porNombre.TryGetValue(f.Nombre, out var actual))
+            {
+                db.Productos.Add(new Producto
+                {
+                    Nombre = f.Nombre,
+                    Descripcion = f.Descripcion,
+                    Precio = f.Precio,
+                    Categoria = f.Categoria,
+                    Imagen = f.Imagen,
+                    Etiquetas = f.Etiquetas,
+                    Activo = true
+                });
+                altas++;
+                continue;
+            }
+
+            if (!actual.Activo)
+                continue;
+
+            if (actual.Precio != f.Precio)
+            {
+                actual.Precio = f.Precio;
+                precios++;
+            }
+
+            var imagenActual = actual.Imagen ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(imagenActual)
+                || imagenActual.Contains("placehold.co", StringComparison.OrdinalIgnoreCase)
+                || !imagenActual.StartsWith("/fotos/menu/", StringComparison.OrdinalIgnoreCase))
+            {
+                actual.Imagen = f.Imagen;
+                fotos++;
+            }
+        }
+
+        if (altas > 0 || fotos > 0 || precios > 0)
+            await db.SaveChangesAsync();
+
+        logger.LogInformation(
+            "Productos seed Development: {Altas} altas, {Precios} precios, {Fotos} imágenes, catálogo {Count} ítems",
+            altas,
+            precios,
+            fotos,
+            filas.Length);
+    }
+
     private static async Task SeedPromocionesEjemploAsync(AppDbContext db, ILogger logger)
     {
         var ejemplos = new[]
@@ -1842,4 +1923,34 @@ public static class DbSeeder
             agregadas,
             alineadas);
     }
+
+    private const string HistoriaSemillaTitulo = "Patio El Olvidado — Tradición cordobesa";
+
+    private const string HistoriaSemillaTexto = """
+# Nuestros orígenes
+
+Patio El Olvidado nació con la idea de recuperar la cocina casera argentina en un espacio que invite a quedarse: mesas largas, charla despacito y el aroma del asado o el locro según la estación.
+
+# El patio, corazón del local
+
+El nombre no es casualidad. Rodeado de madera y luces cálidas, el patio concentra lo mejor de las noches cordobesas: buena comida, mates y cerveza bien fría después del trabajo.
+
+[img:/fotos/Patio.jpg|Vista del patio]
+
+[img:/fotos/Patio2.jpg|Mesas bajo las luces]
+
+# Cuando cae la noche
+
+Al anochecer el ambiente cambia: las luces prenden, sube la música baja y el patio se llena de familias, amigos y vecinos que vuelven una y otra vez.
+
+[img:/fotos/Patio-noche.jpg|El patio de noche]
+
+# Cocina de autor, sabor de siempre
+
+Preparamos empanadas, milanesas, pastas, pizzas y platos de parrilla con ingredientes frescos y recetas que pasan de generación en generación. Cada plato busca el equilibrio entre lo tradicional y lo que hoy esperás encontrar en un restaurante de barrio con calidad.
+
+# Te esperamos
+
+Reservá tu mesa, hacé tu pedido desde la carta digital o pasá sin avisar: en Patio El Olvidado siempre hay un lugar para quien quiere comer bien y sentirse en casa.
+""";
 }
