@@ -70,6 +70,11 @@ const dialogTitle = computed(() => (editingId.value ? 'Editar producto' : 'Nuevo
 
 function pedirProducto(p: Producto) {
   if (!isCliente.value || !p.activo) return
+  if (carrito.promocionReclamada) {
+    error.value =
+      'Tenés una promoción pendiente. Confirmala o quitá el reclamo en Promociones antes de agregar productos al carrito.'
+    return
+  }
   carrito.agregar(p)
 }
 
@@ -334,6 +339,14 @@ onUnmounted(() => {
       />
     </EncabezadoPagina>
 
+    <Message
+      v-if="isCliente && carrito.promocionReclamada"
+      severity="warn"
+      :closable="false"
+    >
+      Tenés la promoción «{{ carrito.promocionReclamada.nombre }}» pendiente. Confirmala en
+      <RouterLink to="/promociones">Promociones</RouterLink> antes de pedir del menú.
+    </Message>
     <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
     <Message v-if="success" severity="success" :closable="true" @close="success = null">{{
       success

@@ -2497,6 +2497,34 @@ body[data-modulo] .p-button.btn-agregar-pedido:not(.p-button-outlined):not(.p-bu
   font-size: 1.02rem;
 }
 
+.carrito-promo {
+  margin: 0.5rem 0 0;
+  padding: 0.65rem 0.85rem;
+  background: #f5efe2;
+  border: 1px solid #a99b72;
+  border-radius: 10px;
+}
+
+.carrito-promo-titulo {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #27382d;
+}
+
+.carrito-promo-nombre {
+  margin: 0.25rem 0 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #27382d;
+}
+
+.carrito-promo-hint {
+  margin: 0.35rem 0 0.15rem;
+}
+
 .carrito-panel .subtotal-preview {
   margin: 0.35rem 0 0;
   font-size: 1.15rem;

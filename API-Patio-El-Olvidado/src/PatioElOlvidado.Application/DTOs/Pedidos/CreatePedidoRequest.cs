@@ -9,7 +9,7 @@ public class CreatePedidoRequest
     public int? MesaId { get; set; }
     /// <summary>Local: entero 1..100. ParaLlevar se persiste null aunque el body las traiga.</summary>
     public int? Personas { get; set; }
-    /// <summary>Opcional. Solo personal. No cambia el total.</summary>
+    /// <summary>Opcional. Staff en pedidos con líneas; Cliente en pedido solo-promo (sin detalles). No cambia el total.</summary>
     public int? PromocionId { get; set; }
     public List<DetallePedidoLineRequest> Detalles { get; set; } = new();
 }

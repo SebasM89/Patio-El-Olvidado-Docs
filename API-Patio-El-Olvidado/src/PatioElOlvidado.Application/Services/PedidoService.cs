@@ -127,8 +127,19 @@ public class PedidoService : IPedidoService
         var cliente = await ResolveClienteActivoAsync(clienteId, cancellationToken);
         var promocion = await ResolvePromocionSeleccionadaAsync(
             request.PromocionId, clienteId, rol, cancellationToken);
+        var tieneLineas = request.Detalles.Count > 0;
+        if (IsCliente(rol) && promocion is not null && tieneLineas)
+            throw new AppException(
+                "La promoción reclamada debe confirmarse en un pedido aparte, sin productos del menú.",
+                StatusCodes.Status400BadRequest);
+        if (!tieneLineas && promocion is null)
+            throw new AppException(
+                "El pedido debe tener al menos una línea o una promoción.",
+                StatusCodes.Status400BadRequest);
         var personas = ResolvePersonas(tipo, request.Personas);
-        var lineas = await BuildDetallesAsync(request.Detalles, cancellationToken);
+        var lineas = tieneLineas
+            ? await BuildDetallesAsync(request.Detalles, cancellationToken)
+            : [];
         var (subtotal, total) = CalcularTotales(lineas, cliente?.Visitas);
 
         var pedido = new Pedido
@@ -335,8 +346,9 @@ public class PedidoService : IPedidoService
     }
 
     /// <summary>
-    /// Staff elige una promoción vigente: general, o de la ficha si sus pedidos Cobrado
-    /// son múltiplo positivo de ComprasCada. No cambia subtotal ni total.
+    /// Promoción vigente en el pedido: general, o de la ficha si sus pedidos Cobrado
+    /// son múltiplo positivo de ComprasCada. Staff la elige en el alta/edición; el Cliente
+    /// solo puede enviarla tras reclamarla en /promociones (próximo pedido). No cambia subtotal ni total.
     /// </summary>
     private async Task<Promocion?> ResolvePromocionSeleccionadaAsync(
         int? promocionId,
@@ -346,11 +358,6 @@ public class PedidoService : IPedidoService
     {
         if (!promocionId.HasValue)
             return null;
-
-        if (IsCliente(rol))
-            throw new AppException(
-                "El cliente no asigna promociones al pedido.",
-                StatusCodes.Status403Forbidden);
 
         await DesactivarPromocionesSinComidaActivaAsync(cancellationToken);
 

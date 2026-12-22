@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { useCarritoStore } from '../stores/carrito'
+import { pedidoService } from '../services/pedidoService'
 import { promocionService } from '../services/promocionService'
 import { productoService } from '../services/productoService'
 import { escucharCatalogoCambio } from '../utils/catalogoSync'
@@ -13,7 +16,9 @@ import Checkbox from 'primevue/checkbox'
 import Select from 'primevue/select'
 import MultiSelect from 'primevue/multiselect'
 import Dialog from 'primevue/dialog'
+import InputNumber from 'primevue/inputnumber'
 import Message from 'primevue/message'
+import type { PedidoTipo } from '../types/pedido'
 import TablaListado from '../components/TablaListado.vue'
 import LeyendaAcciones from '../components/LeyendaAcciones.vue'
 import Column from 'primevue/column'
@@ -21,7 +26,23 @@ import Tag from 'primevue/tag'
 import EncabezadoPagina from '../components/EncabezadoPagina.vue'
 
 const auth = useAuthStore()
+const carrito = useCarritoStore()
+const router = useRouter()
 const isAdmin = computed(() => auth.rol === 'Admin')
+const isCliente = computed(() => auth.rol === 'Cliente')
+const tipoPedidoOptions = [
+  { label: 'Local', value: 'Local' as PedidoTipo },
+  { label: 'Para llevar', value: 'ParaLlevar' as PedidoTipo },
+]
+const promoCarritoAvisoVisible = ref(false)
+const promoPendiente = ref<Promocion | null>(null)
+const promoCheckoutVisible = ref(false)
+const promoCheckoutBusy = ref(false)
+const promoCheckoutError = ref<string | null>(null)
+const promoCheckout = reactive({
+  tipo: 'Local' as PedidoTipo,
+  personas: 2,
+})
 const pestana = ref<'activas' | 'todas'>('activas')
 const esTodas = computed(() => isAdmin.value && pestana.value === 'todas')
 const leyendaAcciones = [
@@ -146,6 +167,100 @@ function activacionCliente(item: Promocion) {
   if (!esPorCompras(item)) return ''
   if (item.comprasCada > 1) return `Se activa cada ${item.comprasCada} pedidos comprados.`
   return 'Se activa con tus pedidos comprados.'
+}
+
+function promoReclamadaId() {
+  return carrito.promocionReclamada?.id ?? null
+}
+
+function estaReclamada(item: Promocion) {
+  return promoReclamadaId() === item.id
+}
+
+function pedidoError(e: unknown, fallback: string) {
+  return (
+    (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? fallback
+  )
+}
+
+function abrirCheckoutPromo(item: Promocion) {
+  carrito.reclamarPromocion({ id: item.id, nombre: item.nombre })
+  promoCheckout.tipo = carrito.tipo
+  promoCheckout.personas = carrito.personas
+  promoCheckoutError.value = null
+  promoCheckoutVisible.value = true
+}
+
+function reclamarPromocion(item: Promocion) {
+  if (!isCliente.value) return
+  if (!carrito.vacio) {
+    promoPendiente.value = item
+    promoCarritoAvisoVisible.value = true
+    return
+  }
+  abrirCheckoutPromo(item)
+}
+
+function confirmarReclamoConCarrito() {
+  const item = promoPendiente.value
+  promoCarritoAvisoVisible.value = false
+  promoPendiente.value = null
+  if (!item) return
+  abrirCheckoutPromo(item)
+}
+
+function cancelarReclamoConCarrito() {
+  promoCarritoAvisoVisible.value = false
+  promoPendiente.value = null
+}
+
+function buildPromoPedidoPayload() {
+  const promo = carrito.promocionReclamada
+  if (!promo) {
+    promoCheckoutError.value = 'No hay promoción reclamada.'
+    return null
+  }
+  if (promoCheckout.tipo === 'Local') {
+    if (promoCheckout.personas < 1 || promoCheckout.personas > 100) {
+      promoCheckoutError.value = 'Personas debe estar entre 1 y 100.'
+      return null
+    }
+    return {
+      tipo: promoCheckout.tipo,
+      personas: promoCheckout.personas,
+      promocionId: promo.id,
+      detalles: [] as { productoId: number; cantidad: number }[],
+    }
+  }
+  return {
+    tipo: promoCheckout.tipo,
+    promocionId: promo.id,
+    detalles: [] as { productoId: number; cantidad: number }[],
+  }
+}
+
+async function confirmarPedidoPromo() {
+  if (!isCliente.value) return
+  const payload = buildPromoPedidoPayload()
+  if (!payload) return
+  promoCheckoutBusy.value = true
+  promoCheckoutError.value = null
+  try {
+    await pedidoService.create(payload)
+    carrito.quitarPromocionReclamada()
+    promoCheckoutVisible.value = false
+    await router.push({ path: '/pedidos', query: { aviso: 'confirmado' } })
+  } catch (e: unknown) {
+    promoCheckoutError.value = pedidoError(e, 'No se pudo confirmar el pedido de promoción.')
+  } finally {
+    promoCheckoutBusy.value = false
+  }
+}
+
+function quitarReclamo(item: Promocion) {
+  if (promoReclamadaId() !== item.id) return
+  carrito.quitarPromocionReclamada()
+  success.value = 'Se quitó la promoción reclamada.'
 }
 
 function apiMessage(e: unknown, fallback: string) {
@@ -430,7 +545,10 @@ onUnmounted(() => {
           Cada promoción se activa para el cliente al cumplir múltiplos de compras cobradas. No modifica el total.
           En esta pestaña se listan solo las activas.
         </p>
-        <p v-else>Las que se te activaron por tus pedidos comprados, en el salón o para llevar.</p>
+        <p v-else>
+          Promociones de la casa y las que se activan por tus pedidos comprados, en el salón o para llevar.
+          Reclamá una para confirmar un pedido aparte (solo cortesía anotada; no mezcla con el carrito de menú).
+        </p>
       </template>
       <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
       <Button v-if="isAdmin" label="Nueva promoción" icon="pi pi-plus" @click="openCreate" />
@@ -597,6 +715,33 @@ onUnmounted(() => {
           <footer class="promo-card-meta">
             <span>Vigente del {{ formatFecha(item.vigenteDesde) }} al {{ formatFecha(item.vigenteHasta) }}</span>
           </footer>
+          <div v-if="isCliente" class="promo-card-actions">
+            <template v-if="estaReclamada(item)">
+              <Button
+                type="button"
+                label="Confirmar pedido de promoción"
+                icon="pi pi-check"
+                class="promo-btn-reclamar"
+                @click="abrirCheckoutPromo(item)"
+              />
+              <Button
+                type="button"
+                label="Quitar reclamo"
+                severity="secondary"
+                outlined
+                class="promo-btn-reclamada"
+                @click="quitarReclamo(item)"
+              />
+            </template>
+            <Button
+              v-else
+              type="button"
+              label="Reclamar promoción"
+              icon="pi pi-gift"
+              class="promo-btn-reclamar"
+              @click="reclamarPromocion(item)"
+            />
+          </div>
         </li>
       </ul>
     </section>
@@ -693,6 +838,86 @@ onUnmounted(() => {
           <Button type="submit" label="Guardar" />
         </div>
       </form>
+    </Dialog>
+
+    <Dialog
+      v-model:visible="promoCarritoAvisoVisible"
+      header="Pedido aparte"
+      modal
+      class="promo-dialog"
+      :style="{ width: 'min(440px, 95vw)' }"
+      @hide="cancelarReclamoConCarrito"
+    >
+      <p class="confirm-copy">
+        Tenés productos en el carrito de menú. La promoción se confirma en un pedido aparte, sin mezclar
+        productos. Tu carrito de menú no se modifica.
+      </p>
+      <div class="form-actions product-form-actions">
+        <Button
+          type="button"
+          label="Cancelar"
+          severity="secondary"
+          class="btn-cancelar"
+          @click="cancelarReclamoConCarrito"
+        />
+        <Button type="button" label="Continuar" @click="confirmarReclamoConCarrito" />
+      </div>
+    </Dialog>
+
+    <Dialog
+      v-model:visible="promoCheckoutVisible"
+      header="Pedido con promoción"
+      modal
+      class="promo-dialog"
+      :style="{ width: 'min(480px, 95vw)' }"
+    >
+      <div v-if="carrito.promocionReclamada" class="promo-checkout">
+        <Message v-if="promoCheckoutError" severity="error" :closable="true" @close="promoCheckoutError = null">
+          {{ promoCheckoutError }}
+        </Message>
+        <p class="promo-checkout-nombre">{{ carrito.promocionReclamada.nombre }}</p>
+        <p class="hint">
+          Pedido solo con la cortesía anotada. Total $0: no se cobra en línea; el local registra el beneficio.
+        </p>
+        <label for="tipoPromo">Tipo</label>
+        <Select
+          id="tipoPromo"
+          v-model="promoCheckout.tipo"
+          :options="tipoPedidoOptions"
+          option-label="label"
+          option-value="value"
+          class="w-full"
+        />
+        <template v-if="promoCheckout.tipo === 'Local'">
+          <label for="personasPromo">Personas</label>
+          <InputNumber
+            id="personasPromo"
+            v-model="promoCheckout.personas"
+            :min="1"
+            :max="100"
+            show-buttons
+            class="w-full"
+          />
+        </template>
+        <div class="form-actions product-form-actions">
+          <Button
+            type="button"
+            label="Cancelar"
+            severity="secondary"
+            text
+            class="btn-cancelar"
+            :disabled="promoCheckoutBusy"
+            @click="promoCheckoutVisible = false"
+          />
+          <Button
+            type="button"
+            label="Confirmar pedido"
+            :disabled="promoCheckoutBusy"
+            :loading="promoCheckoutBusy"
+            @click="confirmarPedidoPromo"
+          />
+        </div>
+      </div>
     </Dialog>
 
     <Dialog
@@ -863,6 +1088,59 @@ onUnmounted(() => {
 
 .promo-card-compras .promo-card-meta {
   border-top-color: #c4a15a;
+}
+
+.promo-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  padding-top: 0.15rem;
+}
+
+.promo-checkout {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.promo-checkout-nombre {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #27382d;
+}
+
+.promo-card-actions :deep(.promo-btn-reclamar) {
+  background: #27382d;
+  border-color: #27382d;
+  color: #f5efe2;
+  font-weight: 800;
+}
+
+.promo-card-actions :deep(.promo-btn-reclamar:hover) {
+  background: #1f2d24;
+  border-color: #1f2d24;
+}
+
+.promo-card-actions :deep(.promo-btn-reclamada) {
+  background: #e8dcc4;
+  border-color: #a99b72;
+  color: #27382d;
+  font-weight: 800;
+  opacity: 1;
+}
+
+.promo-card-actions :deep(.promo-btn-reclamada .p-button-label),
+.promo-card-actions :deep(.promo-btn-reclamada .p-button-icon) {
+  color: #27382d;
+}
+
+.promo-card-actions :deep(.promo-btn-reclamada:hover) {
+  background: #ddd0b8;
+  border-color: #8f8260;
+  color: #1f2d24;
 }
 
 .promo-card-head {

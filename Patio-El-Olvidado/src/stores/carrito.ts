@@ -10,10 +10,16 @@ export interface CarritoLinea {
   cantidad: number
 }
 
+export interface PromocionReclamada {
+  id: number
+  nombre: string
+}
+
 interface CarritoPersistido {
   lineas: CarritoLinea[]
   tipo: PedidoTipo
   personas: number
+  promocionReclamada?: PromocionReclamada | null
 }
 
 const KEY_PREFIX = 'patio.carrito.v1.'
@@ -57,6 +63,7 @@ export const useCarritoStore = defineStore('carrito', () => {
   const lineas = ref<CarritoLinea[]>([])
   const tipo = ref<PedidoTipo>('Local')
   const personas = ref(2)
+  const promocionReclamada = ref<PromocionReclamada | null>(null)
 
   const cantidadItems = computed(() => lineas.value.reduce((acc, l) => acc + l.cantidad, 0))
   const subtotal = computed(() =>
@@ -76,6 +83,7 @@ export const useCarritoStore = defineStore('carrito', () => {
       lineas: lineas.value,
       tipo: tipo.value,
       personas: personas.value,
+      promocionReclamada: promocionReclamada.value,
     }
     sessionStorage.setItem(storageKey(id), JSON.stringify(payload))
   }
@@ -84,6 +92,7 @@ export const useCarritoStore = defineStore('carrito', () => {
     lineas.value = []
     tipo.value = 'Local'
     personas.value = 2
+    promocionReclamada.value = null
   }
 
   function load() {
@@ -102,6 +111,20 @@ export const useCarritoStore = defineStore('carrito', () => {
       lineas.value = sanitizeLineas(parsed.lineas)
       tipo.value = parsed.tipo === 'ParaLlevar' ? 'ParaLlevar' : 'Local'
       personas.value = clampPersonas(parsed.personas)
+      const promo = parsed.promocionReclamada
+      if (
+        promo &&
+        typeof promo === 'object' &&
+        Number.isFinite(Number((promo as PromocionReclamada).id)) &&
+        typeof (promo as PromocionReclamada).nombre === 'string'
+      ) {
+        promocionReclamada.value = {
+          id: Math.trunc(Number((promo as PromocionReclamada).id)),
+          nombre: (promo as PromocionReclamada).nombre,
+        }
+      } else {
+        promocionReclamada.value = null
+      }
     } catch {
       resetLocal()
     }
@@ -112,7 +135,7 @@ export const useCarritoStore = defineStore('carrito', () => {
   }
 
   function agregar(producto: { id: number; nombre: string; precio: number; activo: boolean }) {
-    if (!usuarioClienteId() || !producto.activo) return
+    if (!usuarioClienteId() || !producto.activo || promocionReclamada.value) return
     const existente = lineas.value.find((l) => l.productoId === producto.id)
     if (existente) {
       existente.cantidad += 1
@@ -167,6 +190,21 @@ export const useCarritoStore = defineStore('carrito', () => {
     if (auth.usuario?.id === usuarioId) resetLocal()
   }
 
+  function reclamarPromocion(promo: PromocionReclamada) {
+    if (!usuarioClienteId()) return
+    promocionReclamada.value = {
+      id: Math.trunc(promo.id),
+      nombre: promo.nombre.trim(),
+    }
+    persist()
+  }
+
+  function quitarPromocionReclamada() {
+    if (!usuarioClienteId()) return
+    promocionReclamada.value = null
+    persist()
+  }
+
   watch(
     () => [auth.usuario?.id, auth.rol] as const,
     () => load(),
@@ -189,5 +227,8 @@ export const useCarritoStore = defineStore('carrito', () => {
     vaciar,
     vaciarUsuario,
     load,
+    promocionReclamada,
+    reclamarPromocion,
+    quitarPromocionReclamada,
   }
 })
