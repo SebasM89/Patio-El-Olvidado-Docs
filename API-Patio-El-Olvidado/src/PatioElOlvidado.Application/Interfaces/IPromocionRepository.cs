@@ -17,9 +17,10 @@ public interface IPromocionRepository
     Task<int> CountComprasCompletadasAsync(int clienteId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// RN-13: el cliente ya confirmó un pedido con esa promoción.
-    /// Cuenta cualquier estado, incluido Cancelado. Usa Pedidos.PromocionId
-    /// y CreadoPorUsuarioId (el reclamo lo crea el propio Cliente).
+    /// RN-13: el cliente ya tiene un pedido vigente con esa promoción.
+    /// Cuenta EnPreparacion, Listo, Entregado y Cobrado. Cancelado no consume
+    /// el reclamo. Usa Pedidos.PromocionId y CreadoPorUsuarioId
+    /// (el reclamo lo crea el propio Cliente).
     /// </summary>
     Task<bool> ClienteYaReclamoPromocionAsync(
         int usuarioId,
@@ -27,7 +28,8 @@ public interface IPromocionRepository
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Ids de promociones que el usuario Cliente ya reclamó (pedido propio con PromocionId).
+    /// Ids de promociones que el usuario Cliente ya reclamó
+    /// (pedido propio con PromocionId y estado distinto de Cancelado).
     /// </summary>
     Task<IReadOnlyList<int>> ListPromocionIdsReclamadasPorUsuarioAsync(
         int usuarioId,

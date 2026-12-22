@@ -30,14 +30,19 @@ public class PromocionRepository : IPromocionRepository
         int promocionId,
         CancellationToken cancellationToken = default)
         => _db.Pedidos.AnyAsync(
-            p => p.PromocionId == promocionId && p.CreadoPorUsuarioId == usuarioId,
+            p => p.PromocionId == promocionId
+                 && p.CreadoPorUsuarioId == usuarioId
+                 && p.Estado != PedidoEstado.Cancelado,
             cancellationToken);
 
     public async Task<IReadOnlyList<int>> ListPromocionIdsReclamadasPorUsuarioAsync(
         int usuarioId,
         CancellationToken cancellationToken = default)
         => await _db.Pedidos
-            .Where(p => p.PromocionId != null && p.CreadoPorUsuarioId == usuarioId)
+            .Where(p =>
+                p.PromocionId != null
+                && p.CreadoPorUsuarioId == usuarioId
+                && p.Estado != PedidoEstado.Cancelado)
             .Select(p => p.PromocionId!.Value)
             .Distinct()
             .ToListAsync(cancellationToken);

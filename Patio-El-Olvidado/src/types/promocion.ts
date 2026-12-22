@@ -17,6 +17,7 @@ export interface Promocion {
   activo: boolean
   comprasCompletadas?: number | null
   comprasAlActivar?: number | null
+  /** True si hay un pedido propio no cancelado con esta promo. Cancelado libera el reclamo. */
   yaReclamada?: boolean
   /** Por si el JSON llega en PascalCase. */
   YaReclamada?: boolean

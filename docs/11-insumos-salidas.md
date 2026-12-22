@@ -17,7 +17,7 @@ Salidas
 - Reportes (Desde/Hasta/Día UTC; Limpiar filtros; ranking de productos cobrados en Ventas; Select Producto con Todos; Caja y Nómina de a 15 filas por página; PDF/CSV del rango completo)
 - Caja diaria (totales por método; `productos[]` y `ventas[]` de pedidos Cobrado del día UTC; en `/caja` ventas cobradas hasta 5 ítems y Ver todo en pestaña nueva de a 10; PDF/CSV solo totales)
 - Historial de clientes (Admin en Usuarios si hay `clienteId`, sin columna #; Cliente en `/mi-historial` sin columnas # ni Subtotal; visitas acumuladas destacadas)
-- Promociones del cliente: solo las activas por múltiplo de pedidos Cobrado; vínculo en ClientePromociones; pedido aparte cobra con descuento RN-13; cada promoción se reclama una sola vez por cliente (`yaReclamada` si ya hay un pedido creado por ese usuario con ese PromocionId; la anotación de staff no cuenta)
+- Promociones del cliente: solo las activas por múltiplo de pedidos Cobrado; vínculo en ClientePromociones; pedido aparte cobra con descuento RN-13; cada promoción se reclama una sola vez por cliente mientras el reclamo sigue vigente (`yaReclamada` si hay un pedido creado por ese usuario con ese PromocionId y estado distinto de Cancelado; Cancelado no consume el reclamo; la anotación de staff no cuenta)
 - Perfil de Cliente (`GET/PUT /api/auth/me`; UI `/mi-perfil`)
 - Liquidaciones
 - Catálogo de puestos

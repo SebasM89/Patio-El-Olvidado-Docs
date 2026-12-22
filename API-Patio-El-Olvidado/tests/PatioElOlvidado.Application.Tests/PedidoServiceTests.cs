@@ -1437,7 +1437,7 @@ public class PedidoServiceTests
     }
 
     [Fact]
-    public async Task Create_Cliente_PromocionCancelada_SigueSinPoderReclamarDeNuevo()
+    public async Task Create_Cliente_PromocionCancelada_PermiteReclamarDeNuevo()
     {
         var (service, db, activo, _, _) = CreateSut();
         var ficha = await AddClienteAsync(db, "Ana", "11", visitas: 0);
@@ -1458,6 +1458,39 @@ public class PedidoServiceTests
             usuarioId: 20,
             rol: RolesSistema.Cliente);
 
+        var segundo = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.ParaLlevar,
+            PromocionId = general.Id,
+            Detalles = []
+        }, creadoPorUsuarioId: 20, rol: RolesSistema.Cliente);
+
+        Assert.Equal(general.Id, segundo.PromocionId);
+        Assert.NotEqual(primero.Id, segundo.Id);
+        Assert.Equal(2, await db.Pedidos.CountAsync(p => p.PromocionId == general.Id));
+        Assert.Equal(PedidoEstado.EnPreparacion, segundo.Estado);
+    }
+
+    [Fact]
+    public async Task Create_Cliente_PromocionCobrada_SigueSinPoderReclamarDeNuevo()
+    {
+        var (service, db, activo, _, _) = CreateSut();
+        var ficha = await AddClienteAsync(db, "Ana", "11", visitas: 0);
+        ficha.UsuarioId = 20;
+        await db.SaveChangesAsync();
+        var general = AddPromo(db, "Cortesía", PromocionAlcance.General, 1, activo.Id);
+
+        var primero = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.ParaLlevar,
+            PromocionId = general.Id,
+            Detalles = []
+        }, creadoPorUsuarioId: 20, rol: RolesSistema.Cliente);
+
+        var pedido = await db.Pedidos.SingleAsync(p => p.Id == primero.Id);
+        pedido.Estado = PedidoEstado.Cobrado;
+        await db.SaveChangesAsync();
+
         var ex = await Assert.ThrowsAsync<AppException>(() =>
             service.CreateAsync(new CreatePedidoRequest
             {
@@ -1468,6 +1501,7 @@ public class PedidoServiceTests
 
         Assert.Equal(400, ex.StatusCode);
         Assert.Equal("Ya reclamaste esta promoción.", ex.Message);
+        Assert.Equal(1, await db.Pedidos.CountAsync(p => p.PromocionId == general.Id));
     }
 
     [Fact]

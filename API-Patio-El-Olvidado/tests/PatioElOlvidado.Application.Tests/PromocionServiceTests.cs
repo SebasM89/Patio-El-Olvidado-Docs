@@ -349,7 +349,7 @@ public class PromocionServiceTests
     }
 
     [Fact]
-    public async Task Cliente_PedidoCanceladoConPromocion_SigueYaReclamada()
+    public async Task Cliente_PedidoCanceladoConPromocion_LiberaYaReclamada()
     {
         var (service, db) = CreateSut();
         var hoy = Hoy();
@@ -363,6 +363,38 @@ public class PromocionServiceTests
         {
             Tipo = PedidoTipo.ParaLlevar,
             Estado = PedidoEstado.Cancelado,
+            Subtotal = 500m,
+            Total = 250m,
+            ClienteId = cliente.Id,
+            PromocionId = general.Id,
+            CreadoPorUsuarioId = 11,
+            FechaCreacion = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        var lista = await service.ListAsync(new PromocionFilterQuery(), RolesSistema.Cliente, usuarioId: 11);
+        Assert.False(Assert.Single(lista).YaReclamada);
+        Assert.False((await service.GetByIdAsync(general.Id, RolesSistema.Cliente, usuarioId: 11))!.YaReclamada);
+    }
+
+    [Theory]
+    [InlineData(PedidoEstado.Listo)]
+    [InlineData(PedidoEstado.Entregado)]
+    [InlineData(PedidoEstado.Cobrado)]
+    public async Task Cliente_PedidoVigenteConPromocion_MarcaYaReclamada(string estado)
+    {
+        var (service, db) = CreateSut();
+        var hoy = Hoy();
+        var general = await service.CreateAsync(
+            Request("Cortesía", "Para todos", hoy, hoy, alcance: PromocionAlcance.General),
+            RolesSistema.Admin);
+
+        await SeedComprasAsync(db, usuarioId: 11, cobradasLocal: 0);
+        var cliente = await db.Clientes.SingleAsync(c => c.UsuarioId == 11);
+        db.Pedidos.Add(new Pedido
+        {
+            Tipo = PedidoTipo.ParaLlevar,
+            Estado = estado,
             Subtotal = 500m,
             Total = 250m,
             ClienteId = cliente.Id,
