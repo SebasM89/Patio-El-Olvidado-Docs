@@ -341,6 +341,7 @@ public static class DbSeeder
                 IF OBJECT_ID(N'dbo.Pedidos', N'U') IS NOT NULL
                    AND OBJECT_ID(N'dbo.Clientes', N'U') IS NOT NULL
                    AND OBJECT_ID(N'dbo.FK_Pedidos_Clientes', N'F') IS NULL
+                   AND OBJECT_ID(N'dbo.FK_Pedidos_Clientes_ClienteId', N'F') IS NULL
                 BEGIN
                     UPDATE [Pedidos]
                     SET [ClienteId] = NULL
