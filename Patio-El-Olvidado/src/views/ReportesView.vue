@@ -12,6 +12,9 @@ import type {
 import Button from 'primevue/button'
 import Message from 'primevue/message'
 import Select from 'primevue/select'
+import Column from 'primevue/column'
+import EncabezadoPagina from '../components/EncabezadoPagina.vue'
+import TablaListado from '../components/TablaListado.vue'
 
 type ProductoFiltro = 'todos' | number
 
@@ -316,16 +319,13 @@ onMounted(() => {
 
 <template>
   <div class="menu-page">
-    <header class="menu-header">
-      <div>
-        <h1>Reportes</h1>
+    <EncabezadoPagina titulo="Reportes">
+      <template #descripcion>
         <p>Ventas, caja y nómina. Fechas en UTC.</p>
-      </div>
-      <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
-        <Button label="Actualizar" icon="pi pi-refresh" :loading="loading" @click="actualizar" />
-      </div>
-    </header>
+      </template>
+      <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
+      <Button label="Actualizar" icon="pi pi-refresh" :loading="loading" @click="actualizar" />
+    </EncabezadoPagina>
 
     <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
     <Message v-if="avisoRango" severity="warn" :closable="false">{{ avisoRango }}</Message>
@@ -463,33 +463,23 @@ onMounted(() => {
           <dd>{{ money(ventas.total) }}</dd>
         </div>
       </dl>
-      <div class="reportes-table-wrap">
-        <table class="reportes-table">
-          <thead>
-            <tr>
-              <th>Fecha</th>
-              <th>Efectivo</th>
-              <th>Tarjeta</th>
-              <th>Transferencia</th>
-              <th>Total</th>
-              <th>Pagos</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="d in ventas.dias" :key="d.fecha">
-              <td>{{ d.fecha }}</td>
-              <td>{{ money(d.totalEfectivo) }}</td>
-              <td>{{ money(d.totalTarjeta) }}</td>
-              <td>{{ money(d.totalTransferencia) }}</td>
-              <td>{{ money(d.total) }}</td>
-              <td>{{ d.cantidadPagos }}</td>
-            </tr>
-            <tr v-if="!ventas.dias.length">
-              <td colspan="6">Sin pagos completados en el rango.</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <TablaListado :value="ventas.dias" :loading="loading" data-key="fecha">
+        <Column field="fecha" header="Fecha" />
+        <Column header="Efectivo">
+          <template #body="{ data }">{{ money(data.totalEfectivo) }}</template>
+        </Column>
+        <Column header="Tarjeta">
+          <template #body="{ data }">{{ money(data.totalTarjeta) }}</template>
+        </Column>
+        <Column header="Transferencia">
+          <template #body="{ data }">{{ money(data.totalTransferencia) }}</template>
+        </Column>
+        <Column header="Total">
+          <template #body="{ data }">{{ money(data.total) }}</template>
+        </Column>
+        <Column field="cantidadPagos" header="Pagos" />
+        <template #empty>Sin pagos completados en el rango.</template>
+      </TablaListado>
 
       <h2 class="reportes-subtitle">Ranking por producto</h2>
       <p class="reportes-nota">
@@ -497,29 +487,15 @@ onMounted(() => {
         El importe de líneas puede no coincidir con el total cobrado: el descuento RN-05 no se prorratea.
         Cantidad visible: {{ productosCantidadVisible }} · Importe visible: {{ money(productosImporteVisible) }}
       </p>
-      <div class="reportes-table-wrap">
-        <table class="reportes-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Producto</th>
-              <th>Cantidad</th>
-              <th>Importe líneas</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="p in productosVisibles" :key="p.productoId">
-              <td>{{ p.ranking }}</td>
-              <td>{{ p.nombre }}</td>
-              <td>{{ p.cantidadVendida }}</td>
-              <td>{{ money(p.importeLineas) }}</td>
-            </tr>
-            <tr v-if="!productosVisibles.length">
-              <td colspan="4">{{ rankingVacioMensaje }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <TablaListado :value="productosVisibles" :loading="loading" data-key="productoId">
+        <Column field="ranking" header="#" />
+        <Column field="nombre" header="Producto" />
+        <Column field="cantidadVendida" header="Cantidad" />
+        <Column header="Importe líneas">
+          <template #body="{ data }">{{ money(data.importeLineas) }}</template>
+        </Column>
+        <template #empty>{{ rankingVacioMensaje }}</template>
+      </TablaListado>
     </section>
 
     <section v-if="tab === 'caja' && caja" class="caja-resumen">
@@ -544,31 +520,22 @@ onMounted(() => {
           <dd>{{ money(caja.total) }}</dd>
         </div>
       </dl>
-      <div class="reportes-table-wrap">
-        <table class="reportes-table">
-          <thead>
-            <tr>
-              <th>Fecha</th>
-              <th>Efectivo</th>
-              <th>Tarjeta</th>
-              <th>Transferencia</th>
-              <th>Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="d in caja.dias" :key="d.fecha">
-              <td>{{ d.fecha }}</td>
-              <td>{{ money(d.totalEfectivo) }}</td>
-              <td>{{ money(d.totalTarjeta) }}</td>
-              <td>{{ money(d.totalTransferencia) }}</td>
-              <td>{{ money(d.total) }}</td>
-            </tr>
-            <tr v-if="!caja.dias.length">
-              <td colspan="5">Sin filas de caja en el rango.</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <TablaListado :value="caja.dias" :loading="loading" data-key="fecha">
+        <Column field="fecha" header="Fecha" />
+        <Column header="Efectivo">
+          <template #body="{ data }">{{ money(data.totalEfectivo) }}</template>
+        </Column>
+        <Column header="Tarjeta">
+          <template #body="{ data }">{{ money(data.totalTarjeta) }}</template>
+        </Column>
+        <Column header="Transferencia">
+          <template #body="{ data }">{{ money(data.totalTransferencia) }}</template>
+        </Column>
+        <Column header="Total">
+          <template #body="{ data }">{{ money(data.total) }}</template>
+        </Column>
+        <template #empty>Sin filas de caja en el rango.</template>
+      </TablaListado>
     </section>
 
     <section v-if="tab === 'nomina' && nomina" class="caja-resumen">
@@ -576,34 +543,24 @@ onMounted(() => {
         Rango: <strong>{{ nomina.desde }}</strong> → <strong>{{ nomina.hasta }}</strong>
         · Horas: {{ nominaHorasVisibles.toFixed(2) }} · Monto: {{ money(nominaMontoVisible) }}
       </p>
-      <div class="reportes-table-wrap">
-        <table class="reportes-table">
-          <thead>
-            <tr>
-              <th>Empleado</th>
-              <th>Periodo</th>
-              <th>Horas</th>
-              <th>Tarifa</th>
-              <th>Monto</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="l in nominaLineasVisibles" :key="l.id">
-              <td>{{ l.empleadoNombre }}</td>
-              <td>{{ l.periodoDesde }} → {{ l.periodoHasta }}</td>
-              <td>{{ l.horas.toFixed(2) }}</td>
-              <td>{{ money(l.tarifaHoraSnapshot) }}</td>
-              <td>{{ money(l.monto) }}</td>
-            </tr>
-            <tr v-if="!nomina.lineas.length">
-              <td colspan="5">Sin liquidaciones que intersecten el rango.</td>
-            </tr>
-            <tr v-else-if="!nominaLineasVisibles.length">
-              <td colspan="5">No hay liquidaciones para ese empleado.</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <TablaListado :value="nominaLineasVisibles" :loading="loading" data-key="id">
+        <Column field="empleadoNombre" header="Empleado" />
+        <Column header="Periodo">
+          <template #body="{ data }">{{ data.periodoDesde }} → {{ data.periodoHasta }}</template>
+        </Column>
+        <Column header="Horas">
+          <template #body="{ data }">{{ data.horas.toFixed(2) }}</template>
+        </Column>
+        <Column header="Tarifa">
+          <template #body="{ data }">{{ money(data.tarifaHoraSnapshot) }}</template>
+        </Column>
+        <Column header="Monto">
+          <template #body="{ data }">{{ money(data.monto) }}</template>
+        </Column>
+        <template #empty>
+          {{ nomina.lineas.length ? 'No hay liquidaciones para ese empleado.' : 'Sin liquidaciones que intersecten el rango.' }}
+        </template>
+      </TablaListado>
     </section>
   </div>
 </template>

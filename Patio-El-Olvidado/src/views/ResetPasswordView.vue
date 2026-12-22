@@ -6,6 +6,7 @@ import InputText from 'primevue/inputtext'
 import Password from 'primevue/password'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
+import MarcaLocal from '../components/MarcaLocal.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -40,6 +41,7 @@ async function onSubmit() {
 <template>
   <div class="auth-page">
     <form class="auth-form" @submit.prevent="onSubmit">
+      <MarcaLocal variante="marca" tamano="sm" />
       <h1>Nueva contraseña</h1>
       <p class="subtitle">Pegá el token recibido e ingresá la nueva clave.</p>
 

@@ -5,6 +5,10 @@ import type { CajaDiaDetalle, CajaVentaCobrada } from '../types/pago'
 import { formatFechaHora } from '../utils/fechaHora'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
+import Column from 'primevue/column'
+import EncabezadoPagina from '../components/EncabezadoPagina.vue'
+import TablaListado from '../components/TablaListado.vue'
+import PaginacionSimple from '../components/PaginacionSimple.vue'
 
 function todayUtcIso(): string {
   const now = new Date()
@@ -22,6 +26,8 @@ const fecha = ref(todayUtcIso())
 
 const productos = computed(() => caja.value?.productos ?? [])
 const ventas = computed(() => caja.value?.ventas ?? [])
+const ventasFirst = ref(0)
+const ventasPagina = computed(() => ventas.value.slice(ventasFirst.value, ventasFirst.value + 20))
 const sinCobrados = computed(() => productos.value.length === 0 && ventas.value.length === 0)
 
 function money(n: number) {
@@ -46,6 +52,7 @@ async function load() {
   try {
     const { data } = await cajaService.byFecha(fecha.value)
     caja.value = data
+    ventasFirst.value = 0
   } catch (e: unknown) {
     error.value =
       (e as { response?: { data?: { message?: string } } })?.response?.data?.message ??
@@ -84,16 +91,13 @@ onMounted(load)
 
 <template>
   <div class="menu-page">
-    <header class="menu-header">
-      <div>
-        <h1>Caja del día</h1>
+    <EncabezadoPagina titulo="Caja del día">
+      <template #descripcion>
         <p>Resumen diario, productos vendidos y ventas cobradas. Fecha en UTC.</p>
-      </div>
-      <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
-        <Button label="Actualizar" icon="pi pi-refresh" :loading="loading" @click="load" />
-      </div>
-    </header>
+      </template>
+      <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
+      <Button label="Actualizar" icon="pi pi-refresh" :loading="loading" @click="load" />
+    </EncabezadoPagina>
 
     <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
 
@@ -156,30 +160,20 @@ onMounted(load)
           Pedidos Cobrado cuya fecha de cobro (máximo FechaPago Completado) cae en esta fecha UTC.
           El importe de líneas puede no coincidir con el total cobrado: el descuento RN-05 no se prorratea.
         </p>
-        <div class="reportes-table-wrap">
-          <table class="reportes-table">
-            <thead>
-              <tr>
-                <th>Producto</th>
-                <th>Cantidad</th>
-                <th>Importe líneas</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="p in productos" :key="p.productoId">
-                <td>{{ p.nombre }}</td>
-                <td>{{ p.cantidadVendida }}</td>
-                <td>{{ money(p.importeLineas) }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <TablaListado :value="productos" :loading="loading" data-key="productoId">
+          <Column field="nombre" header="Producto" />
+          <Column field="cantidadVendida" header="Cantidad" />
+          <Column header="Importe líneas">
+            <template #body="{ data }">{{ money(data.importeLineas) }}</template>
+          </Column>
+          <template #empty>No hay productos cobrados en esta fecha.</template>
+        </TablaListado>
 
         <h2 class="reportes-subtitle">Ventas cobradas del día</h2>
         <p class="reportes-nota">
           Cada pedido Cobrado con líneas y pagos Completado. Un cobro parcial no entra.
         </p>
-        <article v-for="v in ventas" :key="v.pedidoId" class="caja-venta">
+        <article v-for="v in ventasPagina" :key="v.pedidoId" class="caja-venta">
           <header class="caja-venta-header">
             <strong>Pedido #{{ v.pedidoId }}</strong>
             <span>{{ etiquetaPedido(v) }}</span>
@@ -199,6 +193,7 @@ onMounted(load)
             </li>
           </ul>
         </article>
+        <PaginacionSimple :total="ventas.length" v-model:first="ventasFirst" />
       </template>
     </section>
   </div>

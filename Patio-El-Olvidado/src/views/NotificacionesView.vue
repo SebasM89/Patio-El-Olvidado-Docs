@@ -8,8 +8,9 @@ import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import Message from 'primevue/message'
-import DataTable from 'primevue/datatable'
+import TablaListado from '../components/TablaListado.vue'
 import Column from 'primevue/column'
+import EncabezadoPagina from '../components/EncabezadoPagina.vue'
 import Tag from 'primevue/tag'
 
 const avisos = useNotificacionesStore()
@@ -122,15 +123,12 @@ onMounted(load)
 
 <template>
   <div class="menu-page">
-    <header class="menu-header">
-      <div>
-        <h1>Notificaciones</h1>
+    <EncabezadoPagina titulo="Notificaciones">
+      <template #descripcion>
         <p>Avisos de stock en alerta</p>
-      </div>
-      <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
-      </div>
-    </header>
+      </template>
+      <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
+    </EncabezadoPagina>
 
     <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
     <Message v-if="success" severity="success" :closable="true" @close="success = null">{{ success }}</Message>
@@ -158,7 +156,7 @@ onMounted(load)
       </div>
     </section>
 
-    <DataTable :value="visibles" :loading="loading" striped-rows class="menu-table" data-key="id">
+    <TablaListado :value="visibles" :loading="loading" data-key="id">
       <Column header="Fecha">
         <template #body="{ data }">{{ formatFecha(data.fechaUtc) }}</template>
       </Column>
@@ -189,6 +187,6 @@ onMounted(load)
         </template>
       </Column>
       <template #empty>No hay notificaciones para mostrar.</template>
-    </DataTable>
+    </TablaListado>
   </div>
 </template>

@@ -6,9 +6,10 @@ import { formatFechaHora, hoyIso, inicioMesIso } from '../utils/fechaHora'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
-import DataTable from 'primevue/datatable'
+import TablaListado from '../components/TablaListado.vue'
 import Column from 'primevue/column'
 import Tag from 'primevue/tag'
+import EncabezadoPagina from '../components/EncabezadoPagina.vue'
 
 const perfil = ref<Empleado | null>(null)
 const fichajes = ref<Fichaje[]>([])
@@ -123,15 +124,12 @@ onMounted(load)
 
 <template>
   <div class="menu-page">
-    <header class="menu-header">
-      <div>
-        <h1>Mis horas</h1>
+    <EncabezadoPagina titulo="Mis horas">
+      <template #descripcion>
         <p>Fichaje propio, saldo y liquidaciones</p>
-      </div>
-      <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
-      </div>
-    </header>
+      </template>
+      <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
+    </EncabezadoPagina>
 
     <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
     <Message v-if="success" severity="success" :closable="true" @close="success = null">{{
@@ -192,7 +190,7 @@ onMounted(load)
     </section>
 
     <h3>Mis fichajes</h3>
-    <DataTable :value="fichajes" :loading="loading" striped-rows class="menu-table" data-key="id">
+    <TablaListado :value="fichajes" :loading="loading" data-key="id">
       <Column field="id" header="#" style="width: 4rem" />
       <Column header="Entrada">
         <template #body="{ data }">
@@ -211,10 +209,10 @@ onMounted(load)
         <template #body="{ data }">{{ hours(data.horas) }}</template>
       </Column>
       <template #empty>Todavía no registraste horas.</template>
-    </DataTable>
+    </TablaListado>
 
     <h3>Mis liquidaciones</h3>
-    <DataTable :value="liquidaciones" :loading="loading" striped-rows class="menu-table" data-key="id">
+    <TablaListado :value="liquidaciones" :loading="loading" data-key="id">
       <Column field="id" header="#" style="width: 4rem" />
       <Column header="Período">
         <template #body="{ data }">{{ data.periodoDesde }} → {{ data.periodoHasta }}</template>
@@ -229,7 +227,7 @@ onMounted(load)
         <template #body="{ data }">{{ formatFechaHoraLocal(data.generadaEnUtc) }}</template>
       </Column>
       <template #empty>Sin liquidaciones generadas por administración.</template>
-    </DataTable>
+    </TablaListado>
   </div>
 </template>
 

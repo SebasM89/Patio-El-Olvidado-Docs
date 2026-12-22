@@ -16,9 +16,11 @@ import Textarea from 'primevue/textarea'
 import Checkbox from 'primevue/checkbox'
 import Dialog from 'primevue/dialog'
 import Message from 'primevue/message'
-import DataTable from 'primevue/datatable'
+import TablaListado from '../components/TablaListado.vue'
+import LeyendaAcciones from '../components/LeyendaAcciones.vue'
 import Column from 'primevue/column'
 import Tag from 'primevue/tag'
+import EncabezadoPagina from '../components/EncabezadoPagina.vue'
 import Select from 'primevue/select'
 
 interface FiltroOption {
@@ -33,6 +35,16 @@ const carrito = useCarritoStore()
 const router = useRouter()
 const isAdmin = computed(() => auth.rol === 'Admin')
 const isCliente = computed(() => auth.rol === 'Cliente')
+const leyendaAcciones = computed(() => {
+  if (isAdmin.value) {
+    return [
+      { icon: 'pi pi-pencil', label: 'Editar' },
+      { icon: 'pi pi-trash', label: 'Desactivar' },
+    ]
+  }
+  if (isCliente.value) return [{ icon: 'pi pi-trash', label: 'Quitar' }]
+  return []
+})
 
 const productos = ref<Producto[]>([])
 const catalogoFiltros = ref<Producto[]>([])
@@ -385,26 +397,23 @@ onUnmounted(() => {
 
 <template>
   <div class="menu-page">
-    <header class="menu-header">
-      <div>
-        <h1>Menú</h1>
+    <EncabezadoPagina titulo="Menú">
+      <template #descripcion>
         <p>Catálogo de productos</p>
-      </div>
-      <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
-        <button
-          v-if="isCliente"
-          type="button"
-          class="carrito-btn"
-          aria-label="Abrir carrito"
-          @click="carritoVisible = true"
-        >
-          <i class="pi pi-shopping-cart" />
-          <span v-if="carrito.cantidadItems" class="carrito-badge">{{ carrito.cantidadItems }}</span>
-        </button>
-        <Button v-if="isAdmin" label="Nuevo producto" icon="pi pi-plus" @click="openCreate" />
-      </div>
-    </header>
+      </template>
+      <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
+      <button
+        v-if="isCliente"
+        type="button"
+        class="carrito-btn"
+        aria-label="Abrir carrito"
+        @click="carritoVisible = true"
+      >
+        <i class="pi pi-shopping-cart" />
+        <span v-if="carrito.cantidadItems" class="carrito-badge">{{ carrito.cantidadItems }}</span>
+      </button>
+      <Button v-if="isAdmin" label="Nuevo producto" icon="pi pi-plus" @click="openCreate" />
+    </EncabezadoPagina>
 
     <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
     <Message v-if="success" severity="success" :closable="true" @close="success = null">{{
@@ -449,9 +458,10 @@ onUnmounted(() => {
       <div class="filter-actions">
         <Button label="Limpiar filtro" icon="pi pi-filter-slash" severity="secondary" @click="limpiarFiltro" />
       </div>
+      <LeyendaAcciones :items="leyendaAcciones" />
     </section>
 
-    <DataTable :value="productos" :loading="loading" striped-rows class="menu-table" data-key="id">
+    <TablaListado :value="productos" :loading="loading" data-key="id">
       <Column header="Producto">
         <template #body="{ data }">
           <div class="product-cell">
@@ -533,7 +543,7 @@ onUnmounted(() => {
         </template>
       </Column>
       <template #empty>No hay productos para mostrar.</template>
-    </DataTable>
+    </TablaListado>
 
     <Dialog
       v-model:visible="dialogVisible"

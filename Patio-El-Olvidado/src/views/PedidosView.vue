@@ -17,9 +17,11 @@ import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import Dialog from 'primevue/dialog'
 import Message from 'primevue/message'
-import DataTable from 'primevue/datatable'
+import TablaListado from '../components/TablaListado.vue'
+import LeyendaAcciones from '../components/LeyendaAcciones.vue'
 import Column from 'primevue/column'
 import Tag from 'primevue/tag'
+import EncabezadoPagina from '../components/EncabezadoPagina.vue'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -27,6 +29,7 @@ const router = useRouter()
 const isStaff = computed(() => auth.rol === 'Admin' || auth.rol === 'Empleado')
 const isAdmin = computed(() => auth.rol === 'Admin')
 const isCliente = computed(() => auth.rol === 'Cliente')
+const leyendaAcciones = [{ icon: 'pi pi-pencil', label: 'Editar' }]
 
 const pedidos = ref<Pedido[]>([])
 const productos = ref<Producto[]>([])
@@ -811,17 +814,14 @@ onMounted(async () => {
 
 <template>
   <div class="menu-page pedidos-page">
-    <header class="menu-header">
-      <div>
-        <h1>Pedidos</h1>
+    <EncabezadoPagina titulo="Pedidos">
+      <template #descripcion>
         <p>{{ isCliente ? 'Tus pedidos' : 'Local y para llevar · Cobro' }}</p>
-      </div>
-      <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
-        <RouterLink v-if="isStaff" to="/caja" class="back-link">Caja del día</RouterLink>
-        <Button label="Nuevo pedido" icon="pi pi-plus" @click="onNuevoPedido" />
-      </div>
-    </header>
+      </template>
+      <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
+      <RouterLink v-if="isStaff" to="/caja" class="back-link">Caja del día</RouterLink>
+      <Button label="Nuevo pedido" icon="pi pi-plus" @click="onNuevoPedido" />
+    </EncabezadoPagina>
 
     <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
     <Message v-if="avisoCatalogo" severity="warn" :closable="true" @close="avisoCatalogo = null">{{
@@ -936,9 +936,10 @@ onMounted(async () => {
           @click="toggleOrden"
         />
       </div>
+      <LeyendaAcciones :items="leyendaAcciones" />
     </section>
 
-    <DataTable :value="pedidosVisibles" :loading="loading" striped-rows class="menu-table" data-key="id">
+    <TablaListado :value="pedidosVisibles" :loading="loading" data-key="id">
       <Column v-if="isStaff" field="id" header="#" style="width: 4rem" />
       <Column header="Tipo">
         <template #body="{ data }">
@@ -1042,7 +1043,7 @@ onMounted(async () => {
         </template>
       </Column>
       <template #empty>No hay pedidos para mostrar.</template>
-    </DataTable>
+    </TablaListado>
 
     <p v-if="isCliente" class="hint">
       Como cliente solo ves tus propios pedidos. No podés editarlos: cancelá el pedido y creá uno

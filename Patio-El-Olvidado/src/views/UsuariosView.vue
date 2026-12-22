@@ -14,6 +14,7 @@ import { formatFechaHora } from '../utils/fechaHora'
 import FichaEmpleadoDialog from '../components/FichaEmpleadoDialog.vue'
 import FichaCuentaDialog from '../components/FichaCuentaDialog.vue'
 import FichaProveedorDialog from '../components/FichaProveedorDialog.vue'
+import EncabezadoPagina from '../components/EncabezadoPagina.vue'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
@@ -21,7 +22,8 @@ import Textarea from 'primevue/textarea'
 import Checkbox from 'primevue/checkbox'
 import Dialog from 'primevue/dialog'
 import Message from 'primevue/message'
-import DataTable from 'primevue/datatable'
+import TablaListado from '../components/TablaListado.vue'
+import LeyendaAcciones from '../components/LeyendaAcciones.vue'
 import Column from 'primevue/column'
 import Tag from 'primevue/tag'
 import Select from 'primevue/select'
@@ -29,6 +31,14 @@ import Select from 'primevue/select'
 const TODOS = 'todos'
 const ROL_PROVEEDOR = 'Proveedor'
 const ROL_CLIENTE = 'Cliente'
+
+const leyendaAcciones = [
+  { icon: 'pi pi-id-card', label: 'Ficha' },
+  { icon: 'pi pi-history', label: 'Historial' },
+  { icon: 'pi pi-ban', label: 'Desactivar' },
+  { icon: 'pi pi-check', label: 'Activar' },
+]
+const leyendaFichas = [{ icon: 'pi pi-id-card', label: 'Ficha' }]
 
 type FilaListado = {
   clave: string
@@ -748,11 +758,6 @@ function aplicarFiltroSeccionDesdeQuery() {
   }
 }
 
-function formatVisitas(fila: FilaListado) {
-  if (fila.clienteId == null || fila.visitas == null) return '—'
-  return String(fila.visitas)
-}
-
 async function openHistorial(fila: FilaListado) {
   if (fila.tipo !== 'usuario' || fila.clienteId == null) return
   historialNombre.value = fila.nombre
@@ -841,21 +846,18 @@ onUnmounted(() => {
 
 <template>
   <div class="menu-page">
-    <header class="menu-header">
-      <div>
-        <h1>Usuarios</h1>
-        <p>Cuentas, personal, proveedores, horas y liquidaciones (solo administrador)</p>
-      </div>
-      <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
-        <Button
-          v-if="isAdmin"
-          label="Nuevo usuario"
-          icon="pi pi-plus"
-          @click="openCreate"
-        />
-      </div>
-    </header>
+    <EncabezadoPagina titulo="Usuarios">
+      <template #descripcion>
+        <p>Cuentas, personal, proveedores, horas y liquidaciones</p>
+      </template>
+      <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
+      <Button
+        v-if="isAdmin"
+        label="Nuevo usuario"
+        icon="pi pi-plus"
+        @click="openCreate"
+      />
+    </EncabezadoPagina>
 
     <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
     <Message v-if="success" severity="success" :closable="true" @close="success = null">{{ success }}</Message>
@@ -899,14 +901,13 @@ onUnmounted(() => {
           @click="limpiarFiltros"
         />
       </div>
+      <LeyendaAcciones :items="leyendaAcciones" />
     </section>
 
-    <DataTable
+    <TablaListado
       v-if="isAdmin"
       :value="filas"
       :loading="loading"
-      striped-rows
-      class="menu-table"
       data-key="clave"
     >
       <Column field="nombre" header="Nombre" />
@@ -918,9 +919,6 @@ onUnmounted(() => {
         <template #body="{ data }">
           <Tag :value="data.estado" :severity="estadoSeverity(data.estado)" />
         </template>
-      </Column>
-      <Column header="Visitas" style="width: 6rem">
-        <template #body="{ data }">{{ formatVisitas(data) }}</template>
       </Column>
       <Column header="Acciones" style="width: 14rem">
         <template #body="{ data }">
@@ -965,7 +963,7 @@ onUnmounted(() => {
       <template #empty>
         {{ loading ? 'Cargando…' : 'No hay registros para mostrar.' }}
       </template>
-    </DataTable>
+    </TablaListado>
 
     <section
       v-if="isAdmin && mostrarFichasSinCuenta"
@@ -992,13 +990,12 @@ onUnmounted(() => {
           <label for="fichasSoloActivos">Solo activos</label>
           <Checkbox id="fichasSoloActivos" v-model="fichasFilters.soloActivos" binary />
         </div>
+        <LeyendaAcciones :items="leyendaFichas" />
       </section>
 
-      <DataTable
+      <TablaListado
         :value="fichasSinCuenta"
         :loading="fichasLoading"
-        striped-rows
-        class="menu-table"
         data-key="id"
       >
         <Column field="nombre" header="Nombre" />
@@ -1032,7 +1029,7 @@ onUnmounted(() => {
         <template #empty>
           {{ fichasLoading ? 'Cargando fichas…' : 'No hay fichas sin cuenta para mostrar.' }}
         </template>
-      </DataTable>
+      </TablaListado>
     </section>
 
     <Message v-if="!isAdmin" severity="warn">Solo el administrador gestiona usuarios.</Message>
@@ -1343,7 +1340,7 @@ onUnmounted(() => {
       modal
       :style="{ width: 'min(720px, 95vw)' }"
     >
-      <DataTable :value="historialItems" :loading="historialLoading" striped-rows data-key="pedidoId">
+      <TablaListado :value="historialItems" :loading="historialLoading" data-key="pedidoId" table-class="">
         <Column field="pedidoId" header="#" style="width: 4rem" />
         <Column header="Fecha">
           <template #body="{ data }">
@@ -1367,7 +1364,7 @@ onUnmounted(() => {
           <template #body="{ data }">{{ formatMoney(data.pagosCompletados) }}</template>
         </Column>
         <template #empty>Sin pedidos vinculados.</template>
-      </DataTable>
+      </TablaListado>
     </Dialog>
 
     <Dialog

@@ -158,7 +158,10 @@ function abrirResumen() {
   emit('resumen', props.usuario)
 }
 
-function cerrar() {
+function cancelar() {
+  if (props.usuario) fillForm(props.usuario)
+  error.value = null
+  success.value = null
   dialogVisible.value = false
 }
 
@@ -198,7 +201,7 @@ watch(
         success
       }}</Message>
 
-      <form v-if="usuario" class="product-form" @submit.prevent="saveCuenta">
+      <form v-if="usuario" id="fichaCuentaForm" class="product-form" @submit.prevent="saveCuenta">
         <h3>Datos de cuenta</h3>
 
         <label for="fichaCuentaNombre">Nombre</label>
@@ -224,7 +227,7 @@ watch(
           minlength="8"
           autocomplete="new-password"
         />
-        <p class="hint">Dejala vacía para conservar la actual. Mínimo 8 caracteres si la cambiás.</p>
+        <p class="hint">Vacía conserva la actual. Mínimo 8 caracteres.</p>
 
         <label for="fichaCuentaRol">Rol</label>
         <Select
@@ -236,11 +239,7 @@ watch(
           placeholder="Elegí un rol"
           class="w-full"
         />
-        <p class="hint">
-          El cambio de rol no suelta la ficha de empleado. Si el usuario es Cliente (p. ej. Google) y lo
-          pasás a Admin o Empleado, se desvincula su ficha de cliente. Si pasa a Empleado y no tiene ficha,
-          el alta se hace acá.
-        </p>
+        <p class="hint">Si pasa a Empleado, la ficha se crea o vincula acá.</p>
 
         <p class="ficha-readonly">
           <span>Estado</span>
@@ -286,27 +285,9 @@ watch(
             class="w-full"
             show-clear
           />
-          <p class="hint">
-            Si elegís una ficha sin usuario, se vincula y se conservan horas y fichajes.
-          </p>
+          <p class="hint">Si elegís una ficha libre, se vincula con sus horas.</p>
         </template>
-        <p v-else-if="empleado" class="hint">
-          Puesto, tarifa y horas se editan en el bloque de personal. Re-promover a Empleado no pide puesto
-          ni tarifa.
-        </p>
-
-        <div class="form-actions">
-          <Button
-            v-if="mostrarResumen"
-            type="button"
-            label="Resumen"
-            icon="pi pi-chart-bar"
-            severity="secondary"
-            outlined
-            @click="abrirResumen"
-          />
-          <Button type="submit" label="Guardar cuenta" :loading="saving" :disabled="form.rolId == null" />
-        </div>
+        <p v-else-if="empleado" class="hint">Puesto, tarifa y horas se editan abajo.</p>
       </form>
 
       <FichaEmpleadoDialog
@@ -320,8 +301,23 @@ watch(
         @changed="emit('ficha-changed')"
       />
 
-      <div class="form-actions">
-        <Button type="button" label="Cerrar" severity="secondary" @click="cerrar" />
+      <div class="form-actions ficha-cuenta-actions">
+        <Button
+          v-if="mostrarResumen"
+          type="button"
+          label="Resumen"
+          icon="pi pi-chart-bar"
+          severity="secondary"
+          @click="abrirResumen"
+        />
+        <Button
+          type="submit"
+          form="fichaCuentaForm"
+          label="Guardar cuenta"
+          :loading="saving"
+          :disabled="form.rolId == null"
+        />
+        <Button type="button" label="Cancelar" severity="secondary" @click="cancelar" />
       </div>
     </div>
   </Dialog>

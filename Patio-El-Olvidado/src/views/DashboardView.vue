@@ -4,6 +4,8 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useNotificacionesStore } from '../stores/notificaciones'
 import Button from 'primevue/button'
+import MarcaLocal from '../components/MarcaLocal.vue'
+import NotificacionCampana from '../components/NotificacionCampana.vue'
 
 const auth = useAuthStore()
 const avisos = useNotificacionesStore()
@@ -12,20 +14,6 @@ const esStaff = computed(() => auth.rol === 'Admin' || auth.rol === 'Empleado')
 const esAdmin = computed(() => auth.rol === 'Admin')
 const esEmpleado = computed(() => auth.rol === 'Empleado')
 const noLeidas = computed(() => (avisos.listo ? avisos.noLeidas : null))
-
-const rolLabel = computed(() => auth.rol ?? 'Sin rol')
-const welcome = computed(() => {
-  switch (auth.rol) {
-    case 'Empleado':
-      return 'Panel empleado'
-    case 'Cliente':
-      return 'Panel cliente'
-    case 'Admin':
-      return 'Panel administrador'
-    default:
-      return 'Menú principal'
-  }
-})
 
 const conteoTexto = computed(() => {
   if (noLeidas.value === null) return 'Avisos de stock en alerta'
@@ -303,20 +291,24 @@ onMounted(() => {
     }"
   >
     <header class="dashboard-header">
-      <div>
+      <div class="dashboard-brand">
+        <MarcaLocal variante="marca" tamano="md" />
         <h1>Patio El Olvidado</h1>
-        <p>{{ welcome }}</p>
       </div>
-      <Button label="Cerrar sesión" severity="secondary" @click="onLogout" />
+      <div class="dashboard-header-actions">
+        <NotificacionCampana inline />
+        <Button label="Cerrar sesión" class="dashboard-logout" @click="onLogout" />
+      </div>
     </header>
 
     <section class="dashboard-body">
-      <p><strong>Usuario:</strong> {{ auth.usuario?.nombre }}</p>
-      <p><strong>Email:</strong> {{ auth.usuario?.email }}</p>
-      <p><strong>Rol:</strong> {{ rolLabel }}</p>
-
       <div v-if="gruposPanel" class="dashboard-groups">
-        <section v-for="grupo in gruposPanel" :key="grupo.id" class="dashboard-group">
+        <section
+          v-for="grupo in gruposPanel"
+          :key="grupo.id"
+          class="dashboard-group"
+          :class="`dashboard-group-${grupo.id}`"
+        >
           <header class="dashboard-group-header">
             <h2>{{ grupo.titulo }}</h2>
             <p>{{ grupo.descripcion }}</p>
@@ -337,8 +329,6 @@ onMounted(() => {
           </nav>
         </section>
       </div>
-
-      <p class="hint">Módulos disponibles según tu rol.</p>
     </section>
   </div>
 </template>

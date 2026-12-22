@@ -10,10 +10,11 @@ import Button from 'primevue/button'
 import Select from 'primevue/select'
 import Dialog from 'primevue/dialog'
 import Message from 'primevue/message'
-import DataTable from 'primevue/datatable'
+import TablaListado from '../components/TablaListado.vue'
 import Column from 'primevue/column'
 import Tag from 'primevue/tag'
 import InputNumber from 'primevue/inputnumber'
+import EncabezadoPagina from '../components/EncabezadoPagina.vue'
 
 const ambientes = ref<Ambiente[]>([])
 const clientes = ref<Cliente[]>([])
@@ -324,16 +325,13 @@ onMounted(async () => {
 
 <template>
   <div class="menu-page">
-    <header class="menu-header">
-      <div>
-        <h1>Eventos</h1>
+    <EncabezadoPagina titulo="Eventos">
+      <template #descripcion>
         <p>Agenda del día. Indicá personas y ambiente: el cupo es la capacidad libre del ambiente, sin pasar el tope de 100.</p>
-      </div>
-      <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
-        <Button label="Nuevo evento" icon="pi pi-plus" @click="openCreate" />
-      </div>
-    </header>
+      </template>
+      <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
+      <Button label="Nuevo evento" icon="pi pi-plus" @click="openCreate" />
+    </EncabezadoPagina>
 
     <Message v-if="error && !dialogVisible" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
     <Message v-if="avisoCatalogo" severity="warn" :closable="true" @close="avisoCatalogo = null">{{
@@ -372,7 +370,7 @@ onMounted(async () => {
       </div>
     </section>
 
-    <DataTable :value="eventos" :loading="loading" striped-rows class="menu-table" data-key="id">
+    <TablaListado :value="eventos" :loading="loading" data-key="id">
       <Column header="Horario">
         <template #body="{ data }">
           {{ horaCorta(data.horaInicio) }} – {{ horaCorta(data.horaFin) }}
@@ -416,7 +414,7 @@ onMounted(async () => {
         </template>
       </Column>
       <template #empty>No hay eventos para esa fecha.</template>
-    </DataTable>
+    </TablaListado>
 
     <Dialog
       v-model:visible="dialogVisible"

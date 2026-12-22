@@ -23,12 +23,24 @@ import Checkbox from 'primevue/checkbox'
 import Select from 'primevue/select'
 import Dialog from 'primevue/dialog'
 import Message from 'primevue/message'
-import DataTable from 'primevue/datatable'
+import TablaListado from '../components/TablaListado.vue'
+import LeyendaAcciones from '../components/LeyendaAcciones.vue'
 import Column from 'primevue/column'
 import Tag from 'primevue/tag'
+import EncabezadoPagina from '../components/EncabezadoPagina.vue'
 
 const auth = useAuthStore()
 const isAdmin = computed(() => auth.rol === 'Admin')
+const leyendaAcciones = computed(() => {
+  const items = [{ icon: 'pi pi-list', label: 'Movimientos' }]
+  if (!isAdmin.value) return items
+  return [
+    ...items,
+    { icon: 'pi pi-pencil', label: 'Editar' },
+    { icon: 'pi pi-arrow-right-arrow-left', label: 'Registrar movimiento' },
+    { icon: 'pi pi-trash', label: 'Desactivar' },
+  ]
+})
 
 const items = ref<StockItem[]>([])
 const loading = ref(false)
@@ -435,16 +447,13 @@ onUnmounted(() => {
 
 <template>
   <div class="menu-page">
-    <header class="menu-header">
-      <div>
-        <h1>Inventario</h1>
+    <EncabezadoPagina titulo="Inventario">
+      <template #descripcion>
         <p>Stock, movimientos, proveedor habitual y alertas</p>
-      </div>
-      <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
-        <Button v-if="isAdmin" label="Nuevo ítem" icon="pi pi-plus" @click="openCreate" />
-      </div>
-    </header>
+      </template>
+      <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
+      <Button v-if="isAdmin" label="Nuevo ítem" icon="pi pi-plus" @click="openCreate" />
+    </EncabezadoPagina>
 
     <p class="hint">
       Cantidad actual es lo que hay ahora en stock. En Movimientos, Cantidad adquirida es lo que entró en ese registro. Stock mínimo es el umbral de alerta: si el ítem está activo y la cantidad actual es menor o igual al mínimo, queda en alerta. La cantidad actual solo cambia al registrar un movimiento. El precio de compra es el último precio unitario en la unidad del ítem. El precio de venta se carga en Menú.
@@ -498,9 +507,10 @@ onUnmounted(() => {
           class="w-full"
         />
       </div>
+      <LeyendaAcciones :items="leyendaAcciones" />
     </section>
 
-    <DataTable :value="items" :loading="loading" striped-rows class="menu-table" data-key="id">
+    <TablaListado :value="items" :loading="loading" data-key="id">
       <Column field="nombre" header="Nombre" />
       <Column header="Proveedor">
         <template #body="{ data }">{{ proveedorLabel(data) }}</template>
@@ -560,7 +570,7 @@ onUnmounted(() => {
         </template>
       </Column>
       <template #empty>No hay ítems para mostrar.</template>
-    </DataTable>
+    </TablaListado>
 
     <Dialog
       v-model:visible="dialogVisible"
@@ -724,7 +734,7 @@ onUnmounted(() => {
       :style="{ width: 'min(780px, 95vw)' }"
     >
       <p v-if="historialItem" class="hint">Proveedor habitual: {{ proveedorHabitualLabel(historialItem) }}</p>
-      <DataTable :value="historial" :loading="historialLoading" striped-rows data-key="id">
+      <TablaListado :value="historial" :loading="historialLoading" data-key="id" table-class="">
         <Column header="Fecha">
           <template #body="{ data }">{{ formatFechaHora(data.fechaUtc) }}</template>
         </Column>
@@ -745,7 +755,7 @@ onUnmounted(() => {
           <template #body="{ data }">{{ data.registradoPorNombre || '—' }}</template>
         </Column>
         <template #empty>Sin movimientos.</template>
-      </DataTable>
+      </TablaListado>
     </Dialog>
   </div>
 </template>

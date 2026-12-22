@@ -125,7 +125,11 @@ async function save() {
   }
 }
 
-function cerrar() {
+function cancelar() {
+  if (actual.value) fillForm(actual.value)
+  else if (props.proveedor) fillForm(props.proveedor)
+  error.value = null
+  success.value = null
   dialogVisible.value = false
 }
 
@@ -191,7 +195,7 @@ watch(
         </div>
 
         <div class="form-actions">
-          <Button type="button" label="Cerrar" severity="secondary" @click="cerrar" />
+          <Button type="button" label="Cancelar" severity="secondary" @click="cancelar" />
           <Button type="submit" label="Guardar" :loading="saving" />
         </div>
       </form>

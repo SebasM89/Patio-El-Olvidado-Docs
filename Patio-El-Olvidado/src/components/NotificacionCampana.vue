@@ -4,6 +4,13 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useNotificacionesStore } from '../stores/notificaciones'
 
+const props = withDefaults(
+  defineProps<{
+    inline?: boolean
+  }>(),
+  { inline: false },
+)
+
 const auth = useAuthStore()
 const avisos = useNotificacionesStore()
 const route = useRoute()
@@ -11,7 +18,9 @@ const router = useRouter()
 
 const visible = computed(() => {
   if (!auth.isAuthenticated || !avisos.esStaff) return false
-  return route.meta.public !== true
+  if (route.meta.public === true) return false
+  if (!props.inline && route.name === 'dashboard') return false
+  return true
 })
 
 const badge = computed(() => {
@@ -50,6 +59,7 @@ onUnmounted(() => avisos.stop())
     v-if="visible"
     type="button"
     class="notif-bell"
+    :class="{ 'notif-bell-inline': inline }"
     :aria-label="label"
     :title="label"
     @click="abrir"

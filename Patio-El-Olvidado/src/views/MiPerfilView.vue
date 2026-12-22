@@ -7,6 +7,7 @@ import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Password from 'primevue/password'
 import Message from 'primevue/message'
+import EncabezadoPagina from '../components/EncabezadoPagina.vue'
 
 const auth = useAuthStore()
 const perfil = ref<PerfilCliente | null>(null)
@@ -77,15 +78,12 @@ onMounted(load)
 
 <template>
   <div class="menu-page">
-    <header class="menu-header">
-      <div>
-        <h1>Mi perfil</h1>
+    <EncabezadoPagina titulo="Mi perfil">
+      <template #descripcion>
         <p>Datos de tu cuenta</p>
-      </div>
-      <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
-      </div>
-    </header>
+      </template>
+      <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
+    </EncabezadoPagina>
 
     <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
     <Message v-if="success" severity="success" :closable="true" @close="success = null">{{

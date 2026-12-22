@@ -4,8 +4,9 @@ import { clienteService } from '../services/clienteService'
 import type { Cliente, HistorialConsumoItem } from '../types/cliente'
 import { formatFechaHora } from '../utils/fechaHora'
 import Message from 'primevue/message'
-import DataTable from 'primevue/datatable'
+import TablaListado from '../components/TablaListado.vue'
 import Column from 'primevue/column'
+import EncabezadoPagina from '../components/EncabezadoPagina.vue'
 
 const perfil = ref<Cliente | null>(null)
 const items = ref<HistorialConsumoItem[]>([])
@@ -47,15 +48,12 @@ onMounted(load)
 
 <template>
   <div class="menu-page">
-    <header class="menu-header">
-      <div>
-        <h1>Mi historial</h1>
+    <EncabezadoPagina titulo="Mi historial">
+      <template #descripcion>
         <p>Consumos y fidelización</p>
-      </div>
-      <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
-      </div>
-    </header>
+      </template>
+      <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
+    </EncabezadoPagina>
 
     <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
 
@@ -70,7 +68,7 @@ onMounted(load)
       </p>
     </section>
 
-    <DataTable :value="items" :loading="loading" striped-rows class="menu-table" data-key="pedidoId">
+    <TablaListado :value="items" :loading="loading" data-key="pedidoId">
       <Column header="Fecha">
         <template #body="{ data }">
           {{ formatFechaHora(data.fechaCreacion) }}
@@ -87,7 +85,7 @@ onMounted(load)
         </template>
       </Column>
       <template #empty>Todavía no tenés pedidos en el historial.</template>
-    </DataTable>
+    </TablaListado>
   </div>
 </template>
 

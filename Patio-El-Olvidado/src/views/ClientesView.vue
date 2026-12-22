@@ -6,9 +6,10 @@ import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Dialog from 'primevue/dialog'
 import Message from 'primevue/message'
-import DataTable from 'primevue/datatable'
+import TablaListado from '../components/TablaListado.vue'
 import Column from 'primevue/column'
 import Tag from 'primevue/tag'
+import EncabezadoPagina from '../components/EncabezadoPagina.vue'
 
 const clientes = ref<Cliente[]>([])
 const loading = ref(false)
@@ -113,16 +114,13 @@ onUnmounted(() => {
 
 <template>
   <div class="menu-page">
-    <header class="menu-header">
-      <div>
-        <h1>Clientes</h1>
+    <EncabezadoPagina titulo="Clientes">
+      <template #descripcion>
         <p>Registrá clientes para asociarlos a pedidos y reservas.</p>
-      </div>
-      <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
-        <Button label="Nuevo cliente" icon="pi pi-plus" @click="openCreate" />
-      </div>
-    </header>
+      </template>
+      <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
+      <Button label="Nuevo cliente" icon="pi pi-plus" @click="openCreate" />
+    </EncabezadoPagina>
 
     <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
     <Message v-if="success" severity="success" :closable="true" @close="success = null">{{
@@ -141,7 +139,7 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <DataTable :value="clientes" :loading="loading" striped-rows class="menu-table" data-key="id">
+    <TablaListado :value="clientes" :loading="loading" data-key="id">
       <Column field="nombre" header="Nombre" />
       <Column field="telefono" header="Teléfono" />
       <Column header="Email">
@@ -153,7 +151,7 @@ onUnmounted(() => {
         </template>
       </Column>
       <template #empty>No hay clientes para mostrar.</template>
-    </DataTable>
+    </TablaListado>
 
     <Dialog
       v-model:visible="dialogVisible"

@@ -17,7 +17,7 @@ import InputNumber from 'primevue/inputnumber'
 import Checkbox from 'primevue/checkbox'
 import Dialog from 'primevue/dialog'
 import Message from 'primevue/message'
-import DataTable from 'primevue/datatable'
+import TablaListado from './TablaListado.vue'
 import Column from 'primevue/column'
 import Tag from 'primevue/tag'
 import Select from 'primevue/select'
@@ -318,7 +318,11 @@ async function generarLiquidacion() {
   }
 }
 
-function cerrar() {
+function cancelar() {
+  if (ficha.value) fillForm(ficha.value)
+  else if (props.empleado) fillForm(props.empleado)
+  error.value = null
+  success.value = null
   dialogVisible.value = false
 }
 
@@ -517,7 +521,7 @@ onUnmounted(() => {
       </section>
 
       <h3>Fichajes</h3>
-      <DataTable :value="fichajes" :loading="loading" striped-rows data-key="id">
+      <TablaListado :value="fichajes" :loading="loading" data-key="id" table-class="">
         <Column field="id" header="#" style="width: 4rem" />
         <Column header="Entrada">
           <template #body="{ data }">
@@ -538,10 +542,10 @@ onUnmounted(() => {
           <template #body="{ data }">{{ hours(data.horas) }}</template>
         </Column>
         <template #empty>Sin fichajes.</template>
-      </DataTable>
+      </TablaListado>
 
       <h3>Liquidaciones</h3>
-      <DataTable :value="liquidaciones" :loading="loading" striped-rows data-key="id">
+      <TablaListado :value="liquidaciones" :loading="loading" data-key="id" table-class="">
         <Column field="id" header="#" style="width: 4rem" />
         <Column header="Período">
           <template #body="{ data }">{{ data.periodoDesde }} → {{ data.periodoHasta }}</template>
@@ -556,10 +560,10 @@ onUnmounted(() => {
           <template #body="{ data }">{{ formatFechaHoraLocal(data.generadaEnUtc) }}</template>
         </Column>
         <template #empty>Sin liquidaciones.</template>
-      </DataTable>
+      </TablaListado>
 
       <div v-if="!embedded" class="form-actions">
-        <Button type="button" label="Cerrar" severity="secondary" @click="cerrar" />
+        <Button type="button" label="Cancelar" severity="secondary" @click="cancelar" />
       </div>
     </div>
   </component>
@@ -604,10 +608,10 @@ h3 {
   margin: 0 0 0.5rem;
 }
 .ficha-inline-filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
   gap: 0.75rem;
-  align-items: end;
   margin: 0 0 0.75rem;
 }
 .hint-inline {

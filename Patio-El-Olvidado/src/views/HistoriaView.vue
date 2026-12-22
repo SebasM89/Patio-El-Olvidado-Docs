@@ -7,6 +7,7 @@ import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Textarea from 'primevue/textarea'
 import Message from 'primevue/message'
+import EncabezadoPagina from '../components/EncabezadoPagina.vue'
 
 const auth = useAuthStore()
 const esAdmin = computed(() => auth.rol === 'Admin')
@@ -100,15 +101,12 @@ onMounted(load)
 
 <template>
   <div class="menu-page">
-    <header class="menu-header">
-      <div>
-        <h1>Historia</h1>
+    <EncabezadoPagina titulo="Historia">
+      <template #descripcion>
         <p>Texto único del restaurante</p>
-      </div>
-      <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
-      </div>
-    </header>
+      </template>
+      <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
+    </EncabezadoPagina>
 
     <p v-if="loading">Cargando…</p>
     <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
@@ -143,8 +141,8 @@ onMounted(load)
 
 <style scoped>
 .historia-card {
-  background: #fff;
-  border: 1px solid #e7e5e4;
+  background: var(--patio-panel);
+  border: 1px solid var(--patio-line);
   border-radius: 12px;
   padding: 1.25rem 1.5rem;
   margin-bottom: 1.25rem;
@@ -161,8 +159,8 @@ onMounted(load)
 }
 
 .historia-form {
-  background: #fff;
-  border: 1px solid #e7e5e4;
+  background: var(--patio-panel);
+  border: 1px solid var(--patio-line);
   border-radius: 12px;
   padding: 1.25rem 1.5rem;
 }

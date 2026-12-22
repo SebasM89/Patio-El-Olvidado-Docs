@@ -7,6 +7,7 @@ import InputText from 'primevue/inputtext'
 import Password from 'primevue/password'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
+import MarcaLocal from '../components/MarcaLocal.vue'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -53,9 +54,21 @@ function onGoogleUnavailable() {
 </script>
 
 <template>
-  <div class="auth-page">
+  <div class="auth-page auth-split">
+    <aside class="auth-historia">
+      <img class="auth-historia-night" src="/fotos/Patio-noche.jpg" alt="Patio de noche con mesas y luces" />
+      <div class="auth-historia-copy">
+        <p>
+          Bajo las luces del patio, la noche se vuelve mesa compartida: sillas al aire libre,
+          charlas que se alargan y el gusto de encontrarse sin apuro. Un rincón para brindar,
+          reír y dejar que el tiempo pase despacio, entre amigos, familia y el calor de una buena mesa.
+        </p>
+      </div>
+    </aside>
+
     <form class="auth-form" @submit.prevent="onSubmit">
-      <h1>Patio El Olvidado</h1>
+      <MarcaLocal variante="nombre" tamano="lg" />
+      <h1 class="sr-only">Patio El Olvidado</h1>
       <p class="subtitle">Iniciar sesión</p>
 
       <label for="email">Email</label>

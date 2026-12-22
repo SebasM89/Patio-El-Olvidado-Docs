@@ -4,6 +4,7 @@ import { authService } from '../services/authService'
 import InputText from 'primevue/inputtext'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
+import MarcaLocal from '../components/MarcaLocal.vue'
 
 const email = ref('')
 const loading = ref(false)
@@ -28,6 +29,7 @@ async function onSubmit() {
 <template>
   <div class="auth-page">
     <form class="auth-form" @submit.prevent="onSubmit">
+      <MarcaLocal variante="marca" tamano="sm" />
       <h1>Recuperar contraseña</h1>
       <p class="subtitle">Te enviaremos instrucciones si el email existe.</p>
 

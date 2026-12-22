@@ -13,12 +13,18 @@ import Select from 'primevue/select'
 import MultiSelect from 'primevue/multiselect'
 import Dialog from 'primevue/dialog'
 import Message from 'primevue/message'
-import DataTable from 'primevue/datatable'
+import TablaListado from '../components/TablaListado.vue'
+import LeyendaAcciones from '../components/LeyendaAcciones.vue'
 import Column from 'primevue/column'
 import Tag from 'primevue/tag'
+import EncabezadoPagina from '../components/EncabezadoPagina.vue'
 
 const auth = useAuthStore()
 const isAdmin = computed(() => auth.rol === 'Admin')
+const leyendaAcciones = [
+  { icon: 'pi pi-pencil', label: 'Editar' },
+  { icon: 'pi pi-trash', label: 'Dar de baja' },
+]
 
 const items = ref<Promocion[]>([])
 const loading = ref(false)
@@ -232,19 +238,16 @@ onMounted(async () => {
 
 <template>
   <div class="menu-page">
-    <header class="menu-header">
-      <div>
-        <h1>Promociones</h1>
+    <EncabezadoPagina titulo="Promociones">
+      <template #descripcion>
         <p v-if="isAdmin">
           Cada promoción se activa para el cliente al cumplir múltiplos de compras cobradas. No modifica el total.
         </p>
         <p v-else>Las que se te activaron por tus pedidos cobrados, en el salón o para llevar.</p>
-      </div>
-      <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
-        <Button v-if="isAdmin" label="Nueva promoción" icon="pi pi-plus" @click="openCreate" />
-      </div>
-    </header>
+      </template>
+      <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
+      <Button v-if="isAdmin" label="Nueva promoción" icon="pi pi-plus" @click="openCreate" />
+    </EncabezadoPagina>
 
     <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
     <Message v-if="success" severity="success" :closable="true" @close="success = null">{{
@@ -281,14 +284,13 @@ onMounted(async () => {
       <div class="filter-actions">
         <Button label="Filtrar" icon="pi pi-search" :loading="loading" @click="load" />
       </div>
+      <LeyendaAcciones :items="leyendaAcciones" />
     </section>
 
-    <DataTable
+    <TablaListado
       v-if="isAdmin"
       :value="items"
       :loading="loading"
-      striped-rows
-      class="menu-table"
       data-key="id"
     >
       <Column field="nombre" header="Nombre" />
@@ -330,7 +332,7 @@ onMounted(async () => {
         </template>
       </Column>
       <template #empty>No hay promociones para mostrar.</template>
-    </DataTable>
+    </TablaListado>
 
     <section v-else>
       <p v-if="loading">Cargando promociones…</p>
