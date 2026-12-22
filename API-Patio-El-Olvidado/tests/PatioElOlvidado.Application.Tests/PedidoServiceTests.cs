@@ -1328,7 +1328,7 @@ public class PedidoServiceTests
     public async Task Create_PromocionGeneral_NoCambiaTotal_YSinCliente()
     {
         var (service, db, activo, _, mesa) = CreateSut();
-        var general = AddPromo(db, "Cortesía", PromocionAlcance.General, 1);
+        var general = AddPromo(db, "Cortesía", PromocionAlcance.General, 1, activo.Id);
 
         var created = await service.CreateAsync(new CreatePedidoRequest
         {
@@ -1351,8 +1351,8 @@ public class PedidoServiceTests
         var (service, db, activo, _, mesa) = CreateSut();
         var cliente = await AddClienteAsync(db, "Ana", "11", visitas: 1);
         await AddCobradoAsync(db, cliente.Id, mesa.Id);
-        var cadaUno = AddPromo(db, "Bebida", PromocionAlcance.Cliente, 1);
-        var cadaCinco = AddPromo(db, "Comida", PromocionAlcance.Cliente, 5);
+        var cadaUno = AddPromo(db, "Bebida", PromocionAlcance.Cliente, 1, activo.Id);
+        var cadaCinco = AddPromo(db, "Comida", PromocionAlcance.Cliente, 5, activo.Id);
 
         var ok = await service.CreateAsync(new CreatePedidoRequest
         {
@@ -1382,7 +1382,7 @@ public class PedidoServiceTests
     public async Task Create_ClienteNoAsignaPromocion()
     {
         var (service, db, activo, _, _) = CreateSut();
-        var general = AddPromo(db, "Cortesía", PromocionAlcance.General, 1);
+        var general = AddPromo(db, "Cortesía", PromocionAlcance.General, 1, activo.Id);
 
         var ex = await Assert.ThrowsAsync<AppException>(() =>
             service.CreateAsync(new CreatePedidoRequest
@@ -1401,9 +1401,10 @@ public class PedidoServiceTests
         var (service, db, _, _, mesa) = CreateSut();
         var cliente = await AddClienteAsync(db, "Ana", "11", visitas: 1);
         await AddCobradoAsync(db, cliente.Id, mesa.Id);
-        AddPromo(db, "Cortesía", PromocionAlcance.General, 1);
-        AddPromo(db, "Bebida", PromocionAlcance.Cliente, 1);
-        AddPromo(db, "Comida", PromocionAlcance.Cliente, 5);
+        var producto = db.Productos.Single(p => p.Activo);
+        AddPromo(db, "Cortesía", PromocionAlcance.General, 1, producto.Id);
+        AddPromo(db, "Bebida", PromocionAlcance.Cliente, 1, producto.Id);
+        AddPromo(db, "Comida", PromocionAlcance.Cliente, 5, producto.Id);
 
         var delCliente = await service.ListPromocionesDisponiblesAsync(cliente.Id, RolesSistema.Empleado);
         Assert.Equal(2, delCliente.Count);
@@ -1419,7 +1420,7 @@ public class PedidoServiceTests
     public async Task Update_CambiaPromocion_SinTocarElTotal()
     {
         var (service, db, activo, _, mesa) = CreateSut();
-        var general = AddPromo(db, "Cortesía", PromocionAlcance.General, 1);
+        var general = AddPromo(db, "Cortesía", PromocionAlcance.General, 1, activo.Id);
         var created = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
@@ -1481,7 +1482,12 @@ public class PedidoServiceTests
         Assert.Null(created.ClienteId);
     }
 
-    private static Promocion AddPromo(AppDbContext db, string nombre, string alcance, int comprasCada)
+    private static Promocion AddPromo(
+        AppDbContext db,
+        string nombre,
+        string alcance,
+        int comprasCada,
+        int productoId)
     {
         var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
         var promo = new Promocion
@@ -1493,7 +1499,8 @@ public class PedidoServiceTests
             ComprasCada = comprasCada,
             VigenteDesde = hoy,
             VigenteHasta = hoy,
-            Activo = true
+            Activo = true,
+            Productos = [new PromocionProducto { ProductoId = productoId }]
         };
         db.Promociones.Add(promo);
         db.SaveChanges();

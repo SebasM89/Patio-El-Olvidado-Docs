@@ -97,6 +97,7 @@ public class PedidoService : IPedidoService
                 StatusCodes.Status403Forbidden);
 
         await ResolveClienteActivoAsync(clienteId, cancellationToken);
+        await DesactivarPromocionesSinComidaActivaAsync(cancellationToken);
         var compras = clienteId.HasValue
             ? await _promociones.CountComprasCompletadasAsync(clienteId.Value, cancellationToken)
             : 0;
@@ -351,6 +352,8 @@ public class PedidoService : IPedidoService
                 "El cliente no asigna promociones al pedido.",
                 StatusCodes.Status403Forbidden);
 
+        await DesactivarPromocionesSinComidaActivaAsync(cancellationToken);
+
         var promocion = await _promociones.GetByIdAsync(promocionId.Value, cancellationToken)
             ?? throw new AppException(
                 "Esa promoción no está disponible.",
@@ -371,6 +374,8 @@ public class PedidoService : IPedidoService
     private static bool EsSeleccionable(Promocion promocion, int compras)
     {
         if (!promocion.Activo)
+            return false;
+        if (!promocion.Productos.Any(item => item.Producto?.Activo == true))
             return false;
 
         var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -492,6 +497,21 @@ public class PedidoService : IPedidoService
             throw new AppException(
                 $"Transición de estado no permitida: {estadoActual} → {nuevoEstado}.",
                 StatusCodes.Status409Conflict);
+    }
+
+    private async Task DesactivarPromocionesSinComidaActivaAsync(CancellationToken cancellationToken)
+    {
+        var items = await _promociones.ListActivasSinComidaActivaAsync(cancellationToken);
+        if (items.Count == 0)
+            return;
+
+        foreach (var promocion in items)
+        {
+            promocion.Activo = false;
+            await _promociones.UpdateAsync(promocion, cancellationToken);
+        }
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
     private static bool IsCliente(string rol)

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using PatioElOlvidado.Application.Common;
 using PatioElOlvidado.Application.DTOs.Pagos;
 using PatioElOlvidado.Application.DTOs.Pedidos;
+using PatioElOlvidado.Application.Interfaces;
 using PatioElOlvidado.Application.Services;
 using PatioElOlvidado.Domain.Entities;
 using PatioElOlvidado.Domain.Enums;
@@ -12,6 +13,14 @@ namespace PatioElOlvidado.Application.Tests;
 
 public class PagoServiceTests
 {
+    private sealed class NoOpReservaCobroVinculo : IReservaCobroVinculoService
+    {
+        public Task VincularAlCobroPedidoAsync(Pedido pedido, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+    }
+
+    private static readonly IReservaCobroVinculoService NoOpVinculo = new NoOpReservaCobroVinculo();
+
     private static async Task<(PagoService Pagos, PedidoService Pedidos, AppDbContext Db, Producto Producto, Pedido PedidoListo)> CreateSutWithPedidoListoAsync(
         decimal cantidad = 2)
     {
@@ -60,6 +69,7 @@ public class PagoServiceTests
             new PedidoRepository(db),
             pedidoService,
             new ClienteRepository(db),
+            NoOpVinculo,
             new UnitOfWork(db));
 
         return (pagoService, pedidoService, db, producto, pedido);
@@ -183,6 +193,7 @@ public class PagoServiceTests
             new PedidoRepository(db),
             pedidoService,
             new ClienteRepository(db),
+            NoOpVinculo,
             new UnitOfWork(db));
 
         var ex = await Assert.ThrowsAsync<AppException>(() =>
@@ -276,6 +287,7 @@ public class PagoServiceTests
             new PedidoRepository(db),
             pedidos,
             new ClienteRepository(db),
+            NoOpVinculo,
             new UnitOfWork(db));
 
         var created = await pedidos.CreateAsync(new CreatePedidoRequest
@@ -590,6 +602,7 @@ public class PagoServiceTests
             new PedidoRepository(db),
             pedidoService,
             new ClienteRepository(db),
+            NoOpVinculo,
             new UnitOfWork(db));
 
         return (pagoService, pedidoService, db, pedido);

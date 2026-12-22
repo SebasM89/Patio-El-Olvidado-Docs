@@ -514,6 +514,7 @@ public class ReservaService : IReservaService
             HoraFin = reserva.HoraFin,
             Personas = reserva.Personas,
             Estado = reserva.Estado.ToString(),
+            PedidoId = reserva.PedidoId,
             CreadoPorUsuarioId = reserva.CreadoPorUsuarioId,
             FechaCreacion = reserva.FechaCreacion
         };

@@ -217,6 +217,34 @@ public class ProductoServiceTests
         Assert.False((await db.Promociones.SingleAsync(p => p.Id == promo.Id)).Activo);
     }
 
+    [Fact]
+    public async Task Delete_DesactivaPromocionActivaSinComida()
+    {
+        var (service, db) = CreateSut();
+        var agua = await service.CreateAsync(new CreateProductoRequest
+        {
+            Nombre = "Agua mineral 1,5 L",
+            Precio = 1500m,
+            Categoria = "Bebidas"
+        });
+        db.Promociones.Add(new Promocion
+        {
+            Nombre = "Sin comida",
+            Descripcion = "Quedó sin producto",
+            Tipo = "Comida",
+            Alcance = "General",
+            ComprasCada = 1,
+            VigenteDesde = new DateOnly(2026, 1, 1),
+            VigenteHasta = new DateOnly(2028, 12, 31),
+            Activo = true
+        });
+        await db.SaveChangesAsync();
+
+        await service.DeleteAsync(agua.Id);
+
+        Assert.False((await db.Promociones.SingleAsync(p => p.Nombre == "Sin comida")).Activo);
+    }
+
     private static Promocion NuevaPromocion(string nombre, int productoId, bool activo = true) => new()
     {
         Nombre = nombre,

@@ -1150,6 +1150,10 @@ body[data-modulo] .eventos-page .header-actions .p-button.btn-nuevo-evento:not(:
     align-items: end;
   }
 
+  .reservas-page .filters-staff {
+    grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr)) max-content;
+  }
+
   .reservas-page .filters .filter-field {
     min-width: 0;
   }
@@ -1160,6 +1164,14 @@ body[data-modulo] .eventos-page .header-actions .p-button.btn-nuevo-evento:not(:
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     align-items: end;
+  }
+
+  .reservas-page .filters-staff {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .reservas-page .filters-staff .filter-fecha-hora {
+    grid-column: 1 / -1;
   }
 
   .reservas-page .filters .filter-field {

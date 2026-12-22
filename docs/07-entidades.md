@@ -147,6 +147,7 @@
 - horaFin (TIME; interno. En alta y edición: horaInicio + 90 minutos. CHECK CK_Reservas_HoraFin: HoraFin > HoraInicio. Filas ya persistidas conservan su HoraFin hasta editarlas)
 - personas (1..100; CHECK CK_Reservas_Personas: Personas > 0 AND Personas <= 100; no mayor que el tope del ambiente)
 - estado (Confirmada | Cancelada | Finalizada)
+- pedidoId INT NULL, FK Pedidos ON DELETE NO ACTION (FK_Reservas_Pedidos). Al cobro completo del pedido vinculado, la Confirmada deja de ocupar cupo (RN-06) sin pasar a Finalizada.
 - creadoPorUsuarioId (FK Usuarios ON DELETE NO ACTION)
 - fechaCreacion (DATETIME2, default SYSUTCDATETIME())
 - índice IX_Reservas_AmbienteId_Fecha (AmbienteId, Fecha)
@@ -226,7 +227,7 @@
 - productoId INT NOT NULL, FK Productos ON DELETE NO ACTION (FK_PromocionProductos_Productos)
 - PK (PromocionId, ProductoId). Una fila por comida incluida. Sin cantidad, sin precio, sin ROWVERSION.
 - índice IX_PromocionProductos_ProductoId (ProductoId)
-- El alta y la edición exigen al menos un producto activo y no repiten el mismo. No hay tope. Filas viejas pueden seguir sin filas hasta que se editen.
+- El alta y la edición exigen al menos un producto activo y no repiten el mismo. No hay tope. Una promoción activa sin comida activa pasa a inactiva.
 - No es un ítem de inventario: StockItems sigue sin FK a Productos.
 - Si Promociones todavía tiene ProductoId, el seeder copia ese valor a una fila y después elimina la columna, el índice IX_Promociones_ProductoId y la FK FK_Promociones_Productos. No borra promociones.
 

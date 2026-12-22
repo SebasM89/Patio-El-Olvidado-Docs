@@ -21,6 +21,7 @@ public class ReservaRepository : IReservaRepository
         DateOnly fecha,
         CancellationToken cancellationToken = default)
         => await _db.Reservas
+            .Include(r => r.Pedido)
             .Where(r => r.AmbienteId == ambienteId && r.Fecha == fecha)
             .OrderBy(r => r.HoraInicio)
             .ThenBy(r => r.Id)
@@ -60,6 +61,20 @@ public class ReservaRepository : IReservaRepository
         CancellationToken cancellationToken = default)
         => await _db.Reservas
             .Where(r => r.Estado == EstadoReserva.Confirmada)
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Reserva>> ListConfirmadasSinPedidoByClienteYFechaAsync(
+        int clienteId,
+        DateOnly fecha,
+        CancellationToken cancellationToken = default)
+        => await _db.Reservas
+            .Where(r =>
+                r.ClienteId == clienteId
+                && r.Fecha == fecha
+                && r.Estado == EstadoReserva.Confirmada
+                && r.PedidoId == null)
+            .OrderBy(r => r.HoraInicio)
+            .ThenBy(r => r.Id)
             .ToListAsync(cancellationToken);
 
     public async Task AddAsync(Reserva reserva, CancellationToken cancellationToken = default)

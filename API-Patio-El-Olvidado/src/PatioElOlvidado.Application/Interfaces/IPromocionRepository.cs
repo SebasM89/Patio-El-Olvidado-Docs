@@ -45,4 +45,11 @@ public interface IPromocionRepository
     Task<IReadOnlyList<Promocion>> ListActivasQueIncluyenProductoAsync(
         int productoId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Promociones activas sin ninguna comida activa del menú.
+    /// Incluye las que no tienen filas en PromocionProductos.
+    /// </summary>
+    Task<IReadOnlyList<Promocion>> ListActivasSinComidaActivaAsync(
+        CancellationToken cancellationToken = default);
 }

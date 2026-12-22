@@ -15,6 +15,7 @@ public class PagoService : IPagoService
     private readonly IPedidoRepository _pedidos;
     private readonly IPedidoService _pedidoService;
     private readonly IClienteRepository _clientes;
+    private readonly IReservaCobroVinculoService _reservaCobroVinculo;
     private readonly IUnitOfWork _unitOfWork;
 
     public PagoService(
@@ -23,6 +24,7 @@ public class PagoService : IPagoService
         IPedidoRepository pedidos,
         IPedidoService pedidoService,
         IClienteRepository clientes,
+        IReservaCobroVinculoService reservaCobroVinculo,
         IUnitOfWork unitOfWork)
     {
         _pagos = pagos;
@@ -30,6 +32,7 @@ public class PagoService : IPagoService
         _pedidos = pedidos;
         _pedidoService = pedidoService;
         _clientes = clientes;
+        _reservaCobroVinculo = reservaCobroVinculo;
         _unitOfWork = unitOfWork;
     }
 
@@ -104,6 +107,8 @@ public class PagoService : IPagoService
 
         // RN-17: cobro completo persiste Cobrado en la misma UoW
         await MarcarCobradoSiCorrespondeAsync(pedido, nuevaSuma, cancellationToken);
+        if (string.Equals(pedido.Estado, PedidoEstado.Cobrado, StringComparison.Ordinal))
+            await _reservaCobroVinculo.VincularAlCobroPedidoAsync(pedido, cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 

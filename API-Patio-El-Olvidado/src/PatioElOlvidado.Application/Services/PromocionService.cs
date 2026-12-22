@@ -36,6 +36,7 @@ public class PromocionService : IPromocionService
         CancellationToken cancellationToken = default)
     {
         EnsureConsulta(rol);
+        await DesactivarSinComidaActivaAsync(cancellationToken);
 
         if (IsCliente(rol))
         {
@@ -69,6 +70,7 @@ public class PromocionService : IPromocionService
         CancellationToken cancellationToken = default)
     {
         EnsureConsulta(rol);
+        await DesactivarSinComidaActivaAsync(cancellationToken);
 
         var promocion = await _promociones.GetByIdAsync(id, cancellationToken);
         if (promocion is null)
@@ -256,14 +258,38 @@ public class PromocionService : IPromocionService
         }).ToList();
     }
 
+    /// <summary>
+    /// RN-13: una promoción activa sin comida activa no puede seguir ofrecida.
+    /// Cubre filas sin producto y las que solo conservan productos dados de baja.
+    /// </summary>
+    private async Task DesactivarSinComidaActivaAsync(CancellationToken cancellationToken)
+    {
+        var items = await _promociones.ListActivasSinComidaActivaAsync(cancellationToken);
+        if (items.Count == 0)
+            return;
+
+        foreach (var promocion in items)
+        {
+            promocion.Activo = false;
+            await _promociones.UpdateAsync(promocion, cancellationToken);
+        }
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
     private static bool VisiblePorCatalogo(Promocion promocion)
     {
         if (!promocion.Activo)
+            return false;
+        if (!TieneComidaActiva(promocion))
             return false;
 
         var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
         return promocion.VigenteDesde <= hoy && promocion.VigenteHasta >= hoy;
     }
+
+    private static bool TieneComidaActiva(Promocion promocion)
+        => promocion.Productos.Any(item => item.Producto?.Activo == true);
 
     private static void EnsureConsulta(string rol)
     {

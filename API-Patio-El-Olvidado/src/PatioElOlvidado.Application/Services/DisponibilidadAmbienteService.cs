@@ -34,7 +34,7 @@ public class DisponibilidadAmbienteService : IDisponibilidadAmbienteService
 
         var franjas = reservas
             .Where(r =>
-                r.Estado == EstadoReserva.Confirmada
+                ReservaCupoRules.OcupaCapacidad(r)
                 && (!excluirReservaId.HasValue || r.Id != excluirReservaId.Value))
             .Select(r => new OcupacionAmbiente.Franja(r.HoraInicio, r.HoraFin, r.Personas))
             .Concat(eventos

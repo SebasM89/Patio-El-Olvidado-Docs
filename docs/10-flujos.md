@@ -55,12 +55,13 @@ Abrir `/menu`
 Flujo Reservas
 Alta: Personas que vienen → Ambiente → cupo disponible → Fecha → Hora de llegada
 → El sistema guarda horaFin interna = hora de llegada + 90 minutos. El usuario no indica hasta qué hora.
-→ Validación (tope del ambiente, franja interna no vencida, RN-06; 409 si no hay capacidad libre)
+→ Validación (tope del ambiente, franja interna no vencida, RN-06; 409 si no hay capacidad libre). Confirmada con pedido Cobrado vinculado no resta cupo.
+→ Cobro completo del pedido del cliente (`POST /api/pagos`) puede vincular la reserva Confirmada del día y liberar cupo sin finalizarla
 → Confirmación
 → Edición de Confirmada (PUT; auto-exclusión de cupo; 409 si no alcanza)
 → Barrido: Confirmada con ahoraLocal >= Fecha+HoraFin (San Francisco, Córdoba) pasa a Finalizada; GET puede persistir
 → Cancelar o (staff) finalizar a mano una Confirmada vigente, con confirmación; si se rechaza, no cambia el estado
-→ Staff: agenda del día (Fecha default hoy). Filtros en tiempo real de Fecha, Ambiente, Cliente y Hora desde/hasta (TIME civil BA, solape sin contacto de extremos). Sin Ver agenda. Limpiar filtros: hoy, Todos, Todos, horas vacías. Sin fecha o horas invertidas: aviso y tabla vacía, sin GET. Tras alta/edición, la agenda toma la fecha del formulario. En la tabla se muestra el horario de llegada.
+→ Staff: agenda del día (Fecha default hoy). Filtros en tiempo real de Fecha, Ambiente, Cliente y Hora desde (TIME civil BA, solape sin contacto de extremos; la UI no ofrece Hora hasta). Con Fecha y Hora desde, panel de ocupación por ambiente en tiempo real (disponibilidad). Sin Ver agenda. Limpiar filtros: hoy, Todos, Todos, Hora desde vacía. Sin fecha: aviso y tabla vacía, sin GET. Tras alta/edición, la agenda toma la fecha del formulario. En la tabla se muestra el horario de llegada.
 → Cliente: barra de consulta de cupo (Día, Horario de llegada, Ambiente, Personas) en tiempo real vía `GET /api/reservas/disponibilidad`; sin botón Filtrar ni Consultar. Falta día u horario: aviso y sin GET. En `/reservas` el listado muestra solo las propias Confirmadas vigentes y el horario de llegada; Ver historial abre `/reservas/historial` con todas. Nueva reserva copia día, horario, ambiente y personas si la barra está completa y válida.
 → Alta o edición también 409 si un evento Confirmado superpuesto deja el ambiente sin cupo
 
@@ -90,6 +91,7 @@ Flujo Promociones
 Admin define tipo (Comida, Bebida, Picada o Comida y bebida), alcance (Cliente o General), cada cuántas compras cobradas se activa si el alcance es Cliente, nombre, texto y vigencia
 → En `/promociones` la pestaña Activas muestra solo las activas; la pestaña Todas, en la misma pantalla, lista activas e inactivas, de a 15 filas por página. Buscar, Vigencia y Estado filtran en tiempo real; Limpiar filtros restablece esos campos
 → Baja lógica sin borrar la fila; Dar de baja pide confirmación en un diálogo de la página
+→ Si el administrador desactiva un producto del menú, las promociones que lo incluyen quedan inactivas. Una promoción activa sin comida activa también pasa a inactiva
 → El cliente abre Promociones: cuenta sus pedidos Cobrado, salón o para llevar
 → Si esa cantidad es múltiplo de las compras de la promoción y la vigencia incluye hoy, la ve y queda el vínculo
 → Entre múltiplos deja de verla; el vínculo anterior permanece

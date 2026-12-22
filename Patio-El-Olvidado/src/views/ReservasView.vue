@@ -58,7 +58,6 @@ const filters = reactive({
   ambienteId: 'todos' as 'todos' | number,
   clienteId: 'todos' as 'todos' | number,
   horaDesde: '',
-  horaHasta: '',
 })
 
 const cupo = reactive({
@@ -82,6 +81,10 @@ const cupoDisponibilidad = ref<DisponibilidadAmbiente | null>(null)
 const cupoPorAmbientes = ref<DisponibilidadAmbiente[]>([])
 const cupoAviso = ref<string | null>(null)
 const cupoError = ref<string | null>(null)
+
+const ocupacionStaff = ref<DisponibilidadAmbiente[]>([])
+const ocupacionAviso = ref<string | null>(null)
+const ocupacionError = ref<string | null>(null)
 
 const clienteOptions = computed(() =>
   clientes.value.map((c) => ({
@@ -136,6 +139,36 @@ function fechaLabel(iso: string) {
 
 function horaCorta(value: string) {
   return value?.slice(0, 5) ?? ''
+}
+
+function porcentajeOcupacion(item: DisponibilidadAmbiente) {
+  if (!item.capacidadMaxima) return 0
+  return Math.min(100, Math.round((item.personasOcupadas / item.capacidadMaxima) * 100))
+}
+
+type NivelOcupacion = 'ok' | 'warn' | 'danger'
+
+function nivelOcupacion(item: DisponibilidadAmbiente): NivelOcupacion {
+  if (item.capacidadDisponible <= 0) return 'danger'
+  const pct = porcentajeOcupacion(item)
+  if (pct >= 90) return 'danger'
+  if (pct >= 70) return 'warn'
+  return 'ok'
+}
+
+function etiquetaOcupacion(item: DisponibilidadAmbiente) {
+  if (item.capacidadDisponible <= 0) return 'Sin cupo'
+  const nivel = nivelOcupacion(item)
+  if (nivel === 'danger') return 'Casi lleno'
+  if (nivel === 'warn') return 'Ocupación media'
+  return 'Cupo holgado'
+}
+
+function severidadOcupacion(item: DisponibilidadAmbiente) {
+  const nivel = nivelOcupacion(item)
+  if (nivel === 'ok') return 'success'
+  if (nivel === 'warn') return 'warn'
+  return 'danger'
 }
 
 /** Confirmada y todavía no llegó Fecha+HoraFin en hora del restaurante. */
@@ -229,10 +262,7 @@ let loadSeq = 0
 let skipFilterWatch = false
 let cupoSeq = 0
 let skipCupoWatch = false
-
-function horasInvalidas() {
-  return Boolean(filters.horaDesde && filters.horaHasta && filters.horaHasta <= filters.horaDesde)
-}
+let ocupacionSeq = 0
 
 async function load() {
   const seq = ++loadSeq
@@ -245,18 +275,12 @@ async function load() {
         reservas.value = []
         return
       }
-      if (horasInvalidas()) {
-        rangoAviso.value = 'Hora hasta debe ser posterior a Hora desde.'
-        reservas.value = []
-        return
-      }
       rangoAviso.value = null
       const { data } = await reservaService.list({
         fecha: filters.fecha,
         ambienteId: filters.ambienteId !== 'todos' ? filters.ambienteId : undefined,
         clienteId: filters.clienteId !== 'todos' ? filters.clienteId : undefined,
         horaDesde: filters.horaDesde || undefined,
-        horaHasta: filters.horaHasta || undefined,
       })
       if (seq !== loadSeq) return
       reservas.value = data
@@ -287,6 +311,45 @@ function barraCupoListaParaCopiar() {
       cupo.personas >= 1 &&
       cupo.personas <= 100,
   )
+}
+
+async function consultarOcupacionStaff() {
+  const seq = ++ocupacionSeq
+  ocupacionStaff.value = []
+  ocupacionError.value = null
+  if (!isStaff.value || esHistorialStaff.value) return
+  if (!filters.fecha) {
+    ocupacionAviso.value = null
+    return
+  }
+  if (!filters.horaDesde) {
+    ocupacionAviso.value = 'Completá la hora desde para ver la ocupación por ambiente.'
+    return
+  }
+  if (!ambientes.value.length) {
+    ocupacionAviso.value = null
+    return
+  }
+  ocupacionAviso.value = null
+  try {
+    const queryBase = {
+      personas: 1,
+      fecha: filters.fecha,
+      horaInicio: toApiTime(filters.horaDesde),
+    }
+    const results = await Promise.all(
+      ambientes.value.map((ambiente) =>
+        reservaService
+          .disponibilidad({ ...queryBase, ambienteId: ambiente.id })
+          .then((response) => response.data),
+      ),
+    )
+    if (seq !== ocupacionSeq) return
+    ocupacionStaff.value = results
+  } catch (e: unknown) {
+    if (seq !== ocupacionSeq) return
+    ocupacionError.value = apiMessage(e, 'No se pudo consultar la ocupación del ambiente.')
+  }
 }
 
 async function consultarCupoCliente() {
@@ -359,11 +422,14 @@ async function limpiarFiltros() {
   filters.ambienteId = 'todos'
   filters.clienteId = 'todos'
   filters.horaDesde = ''
-  filters.horaHasta = ''
   rangoAviso.value = null
   await nextTick()
   skipFilterWatch = false
+  ocupacionStaff.value = []
+  ocupacionAviso.value = null
+  ocupacionError.value = null
   await load()
+  await consultarOcupacionStaff()
 }
 
 function fechaIso(value: string) {
@@ -503,10 +569,11 @@ async function cambiarEstado(reserva: Reserva, estado: 'Cancelada' | 'Finalizada
 
 watch(
   () =>
-    [filters.fecha, filters.ambienteId, filters.clienteId, filters.horaDesde, filters.horaHasta] as const,
+    [filters.fecha, filters.ambienteId, filters.clienteId, filters.horaDesde] as const,
   () => {
     if (skipFilterWatch || !isStaff.value) return
     void load()
+    void consultarOcupacionStaff()
   },
 )
 
@@ -567,6 +634,9 @@ onMounted(async () => {
   }
   await loadClientes()
   await load()
+  if (isStaff.value && !esHistorialStaff.value) {
+    await consultarOcupacionStaff()
+  }
 })
 </script>
 
@@ -623,10 +693,19 @@ onMounted(async () => {
       success
     }}</Message>
 
-    <section v-if="isStaff" class="filters">
-      <div class="filter-field">
-        <label for="fechaAgenda">Fecha</label>
-        <input id="fechaAgenda" v-model="filters.fecha" type="date" class="caja-fecha-input" />
+    <section v-if="isStaff" class="filters filters-staff">
+      <div class="filter-field filter-fecha-hora">
+        <label for="fechaAgenda">Fecha y hora desde</label>
+        <div class="fecha-hora-pair">
+          <input id="fechaAgenda" v-model="filters.fecha" type="date" class="caja-fecha-input" />
+          <input
+            id="horaDesdeAgenda"
+            v-model="filters.horaDesde"
+            type="time"
+            class="caja-fecha-input"
+            aria-label="Hora desde"
+          />
+        </div>
       </div>
       <div class="filter-field">
         <label for="ambienteAgenda">Ambiente</label>
@@ -651,14 +730,6 @@ onMounted(async () => {
           filter
         />
       </div>
-      <div class="filter-field">
-        <label for="horaDesdeAgenda">Hora desde</label>
-        <input id="horaDesdeAgenda" v-model="filters.horaDesde" type="time" class="caja-fecha-input" />
-      </div>
-      <div class="filter-field">
-        <label for="horaHastaAgenda">Hora hasta</label>
-        <input id="horaHastaAgenda" v-model="filters.horaHasta" type="time" class="caja-fecha-input" />
-      </div>
       <div class="filter-actions">
         <Button
           label="Limpiar filtros"
@@ -666,6 +737,77 @@ onMounted(async () => {
           severity="secondary"
           @click="limpiarFiltros"
         />
+      </div>
+    </section>
+
+    <Message
+      v-if="ocupacionAviso && isStaff && !esHistorialStaff"
+      severity="warn"
+      :closable="true"
+      @close="ocupacionAviso = null"
+      >{{ ocupacionAviso }}</Message
+    >
+    <Message
+      v-if="ocupacionError && isStaff && !esHistorialStaff"
+      severity="error"
+      :closable="true"
+      @close="ocupacionError = null"
+      >{{ ocupacionError }}</Message
+    >
+    <section
+      v-if="isStaff && !esHistorialStaff && ocupacionStaff.length"
+      class="ocupacion-dashboard"
+      aria-label="Ocupación por ambiente"
+    >
+      <header class="ocupacion-dashboard__header">
+        <h2 class="ocupacion-dashboard__title">Ocupación por ambiente</h2>
+        <p class="ocupacion-dashboard__meta">
+          <span>{{ fechaLabel(filters.fecha) }}</span>
+          <span class="ocupacion-dashboard__sep" aria-hidden="true">·</span>
+          <span>desde {{ horaCorta(filters.horaDesde) }}</span>
+          <span class="ocupacion-dashboard__nota">(pico concurrente)</span>
+        </p>
+      </header>
+      <div class="ocupacion-cards">
+        <article
+          v-for="item in ocupacionStaff"
+          :key="item.ambienteId"
+          class="ocupacion-card"
+          :class="`ocupacion-card--${nivelOcupacion(item)}`"
+        >
+          <div class="ocupacion-card__head">
+            <h3 class="ocupacion-card__nombre">{{ item.ambienteNombre }}</h3>
+            <Tag :value="etiquetaOcupacion(item)" :severity="severidadOcupacion(item)" />
+          </div>
+          <div class="ocupacion-card__numeros">
+            <div class="ocupacion-card__stat">
+              <span class="ocupacion-card__stat-val">{{ item.personasOcupadas }}</span>
+              <span class="ocupacion-card__stat-lbl">ocupadas</span>
+            </div>
+            <div class="ocupacion-card__stat ocupacion-card__stat--centro">
+              <span class="ocupacion-card__stat-val">/ {{ item.capacidadMaxima }}</span>
+              <span class="ocupacion-card__stat-lbl">tope</span>
+            </div>
+            <div class="ocupacion-card__stat ocupacion-card__stat--derecha">
+              <span class="ocupacion-card__stat-val">{{ item.capacidadDisponible }}</span>
+              <span class="ocupacion-card__stat-lbl">cupo libre</span>
+            </div>
+          </div>
+          <div
+            class="ocupacion-bar"
+            role="progressbar"
+            :aria-valuenow="porcentajeOcupacion(item)"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            :aria-label="`Ocupación ${item.ambienteNombre}`"
+          >
+            <div
+              class="ocupacion-bar__fill"
+              :style="{ width: `${porcentajeOcupacion(item)}%` }"
+            />
+          </div>
+          <p class="ocupacion-card__pct">{{ porcentajeOcupacion(item) }}% del tope ocupado</p>
+        </article>
       </div>
     </section>
 
@@ -906,5 +1048,157 @@ onMounted(async () => {
 .reservas-page :deep(.btn-ambiente-alternativo) {
   padding: 0;
   vertical-align: baseline;
+}
+
+.ocupacion-dashboard {
+  margin: 0 0 1.25rem;
+  padding: 1rem 1.1rem;
+  background: var(--patio-panel-strong);
+  border: 1px solid var(--patio-line);
+  border-radius: 12px;
+}
+
+.ocupacion-dashboard__header {
+  margin-bottom: 0.85rem;
+}
+
+.ocupacion-dashboard__title {
+  margin: 0 0 0.25rem;
+  font-family: var(--patio-font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--patio-contrast);
+}
+
+.ocupacion-dashboard__meta {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--patio-muted);
+}
+
+.ocupacion-dashboard__sep {
+  margin: 0 0.35rem;
+}
+
+.ocupacion-dashboard__nota {
+  margin-left: 0.35rem;
+  font-size: 0.85rem;
+  color: var(--patio-disabled);
+}
+
+.ocupacion-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.75rem;
+}
+
+.ocupacion-card {
+  padding: 0.85rem 1rem;
+  background: var(--patio-panel);
+  border: 1px solid var(--patio-line);
+  border-radius: 10px;
+  border-left-width: 4px;
+}
+
+.ocupacion-card--ok {
+  border-left-color: var(--patio-success);
+}
+
+.ocupacion-card--warn {
+  border-left-color: var(--patio-warn);
+}
+
+.ocupacion-card--danger {
+  border-left-color: var(--patio-danger);
+}
+
+.ocupacion-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+
+.ocupacion-card__nombre {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--patio-contrast);
+}
+
+.ocupacion-card__numeros {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 0.35rem;
+  margin-bottom: 0.65rem;
+  align-items: end;
+}
+
+.ocupacion-card__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.ocupacion-card__stat--centro {
+  text-align: center;
+  color: var(--patio-muted);
+}
+
+.ocupacion-card__stat--derecha {
+  text-align: right;
+}
+
+.ocupacion-card__stat-val {
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--patio-contrast);
+}
+
+.ocupacion-card__stat--centro .ocupacion-card__stat-val {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.ocupacion-card__stat-lbl {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--patio-muted);
+}
+
+.ocupacion-bar {
+  height: 0.55rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--patio-line) 55%, var(--patio-panel-strong));
+  overflow: hidden;
+}
+
+.ocupacion-bar__fill {
+  height: 100%;
+  border-radius: inherit;
+  transition: width 0.25s ease;
+}
+
+.ocupacion-card--ok .ocupacion-bar__fill {
+  background: linear-gradient(90deg, var(--patio-success), color-mix(in srgb, var(--patio-success) 75%, #fff));
+}
+
+.ocupacion-card--warn .ocupacion-bar__fill {
+  background: linear-gradient(90deg, var(--patio-warn), color-mix(in srgb, var(--patio-warn) 80%, #fff));
+}
+
+.ocupacion-card--danger .ocupacion-bar__fill {
+  background: linear-gradient(90deg, var(--patio-danger), color-mix(in srgb, var(--patio-danger) 78%, #fff));
+}
+
+.ocupacion-card__pct {
+  margin: 0.4rem 0 0;
+  font-size: 0.78rem;
+  color: var(--patio-muted);
+  text-align: right;
 }
 </style>

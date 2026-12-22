@@ -226,7 +226,56 @@ public class PromocionServiceTests
 
         Assert.Equal(400, guardar.StatusCode);
         Assert.Equal("Solo podés incluir comida activa del menú.", guardar.Message);
-        Assert.True((await db.Promociones.SingleAsync(p => p.Id == creada.Id)).Activo);
+
+        var lista = await service.ListAsync(
+            new PromocionFilterQuery { Activo = true },
+            RolesSistema.Admin);
+        Assert.DoesNotContain(lista, p => p.Id == creada.Id);
+        Assert.False((await db.Promociones.SingleAsync(p => p.Id == creada.Id)).Activo);
+    }
+
+    [Fact]
+    public async Task Listar_DesactivaPromocionesSinComidaActiva()
+    {
+        var (service, db) = CreateSut();
+        var hoy = Hoy();
+        db.Promociones.AddRange(
+            new Promocion
+            {
+                Nombre = "Sin comida",
+                Descripcion = "Fila vieja sin producto",
+                Tipo = PromocionTipo.Comida,
+                Alcance = PromocionAlcance.Cliente,
+                ComprasCada = 5,
+                VigenteDesde = hoy,
+                VigenteHasta = hoy.AddDays(10),
+                Activo = true
+            },
+            new Promocion
+            {
+                Nombre = "Solo inactiva",
+                Descripcion = "La comida ya no está activa",
+                Tipo = PromocionTipo.Bebida,
+                Alcance = PromocionAlcance.General,
+                ComprasCada = 1,
+                VigenteDesde = hoy,
+                VigenteHasta = hoy.AddDays(10),
+                Activo = true,
+                Productos = [new PromocionProducto { ProductoId = 1 }]
+            });
+        var producto = await db.Productos.SingleAsync(p => p.Id == 1);
+        producto.Activo = false;
+        await db.SaveChangesAsync();
+
+        var activas = await service.ListAsync(
+            new PromocionFilterQuery { Activo = true },
+            RolesSistema.Admin);
+        Assert.Empty(activas);
+
+        var todas = await service.ListAsync(new PromocionFilterQuery(), RolesSistema.Admin);
+        Assert.Equal(2, todas.Count);
+        Assert.All(todas, p => Assert.False(p.Activo));
+        Assert.All(await db.Promociones.ToListAsync(), p => Assert.False(p.Activo));
     }
 
     [Fact]

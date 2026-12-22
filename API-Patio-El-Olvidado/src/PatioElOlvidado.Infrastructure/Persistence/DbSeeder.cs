@@ -748,17 +748,20 @@ public static class DbSeeder
                         [HoraFin] TIME NOT NULL,
                         [Personas] INT NOT NULL,
                         [Estado] NVARCHAR(30) NOT NULL,
+                        [PedidoId] INT NULL,
                         [CreadoPorUsuarioId] INT NOT NULL,
                         [FechaCreacion] DATETIME2 NOT NULL CONSTRAINT [DF_Reservas_FechaCreacion] DEFAULT (SYSUTCDATETIME()),
                         CONSTRAINT [PK_Reservas] PRIMARY KEY ([Id]),
                         CONSTRAINT [FK_Reservas_Clientes] FOREIGN KEY ([ClienteId]) REFERENCES [Clientes]([Id]) ON DELETE NO ACTION,
                         CONSTRAINT [FK_Reservas_Ambientes] FOREIGN KEY ([AmbienteId]) REFERENCES [Ambientes]([Id]) ON DELETE NO ACTION,
+                        CONSTRAINT [FK_Reservas_Pedidos] FOREIGN KEY ([PedidoId]) REFERENCES [Pedidos]([Id]) ON DELETE NO ACTION,
                         CONSTRAINT [FK_Reservas_Usuarios] FOREIGN KEY ([CreadoPorUsuarioId]) REFERENCES [Usuarios]([Id]) ON DELETE NO ACTION,
                         CONSTRAINT [CK_Reservas_HoraFin] CHECK ([HoraFin] > [HoraInicio]),
                         CONSTRAINT [CK_Reservas_Personas] CHECK ([Personas] > 0 AND [Personas] <= 100)
                     );
                     CREATE INDEX [IX_Reservas_AmbienteId_Fecha] ON [Reservas]([AmbienteId], [Fecha]);
                     CREATE INDEX [IX_Reservas_ClienteId] ON [Reservas]([ClienteId]);
+                    CREATE INDEX [IX_Reservas_PedidoId] ON [Reservas]([PedidoId]);
                 END
                 """);
 
@@ -987,6 +990,29 @@ public static class DbSeeder
                         ALTER TABLE [dbo].[Reservas] DROP COLUMN [MesaId];
                     END
                 END
+                """);
+
+            // Reservas.PedidoId — cupo liberado al vincular pedido Cobrado (RN-06).
+            await db.Database.ExecuteSqlRawAsync("""
+                IF OBJECT_ID(N'dbo.Reservas', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Reservas', N'PedidoId') IS NULL
+                    ALTER TABLE [dbo].[Reservas] ADD [PedidoId] INT NULL;
+
+                IF OBJECT_ID(N'dbo.Reservas', N'U') IS NOT NULL
+                   AND OBJECT_ID(N'dbo.Pedidos', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Reservas', N'PedidoId') IS NOT NULL
+                   AND OBJECT_ID(N'dbo.FK_Reservas_Pedidos', N'F') IS NULL
+                    ALTER TABLE [dbo].[Reservas] WITH CHECK
+                        ADD CONSTRAINT [FK_Reservas_Pedidos]
+                            FOREIGN KEY ([PedidoId]) REFERENCES [dbo].[Pedidos]([Id]) ON DELETE NO ACTION;
+
+                IF OBJECT_ID(N'dbo.Reservas', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Reservas', N'PedidoId') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.indexes
+                        WHERE name = N'IX_Reservas_PedidoId'
+                          AND object_id = OBJECT_ID(N'dbo.Reservas'))
+                    CREATE INDEX [IX_Reservas_PedidoId] ON [dbo].[Reservas]([PedidoId]);
                 """);
 
             // Pedidos.MesaId. Orden: columna → FK → índice filtrado → CHECK.
@@ -1918,10 +1944,70 @@ public static class DbSeeder
             return;
 
         await db.SaveChangesAsync();
+        await AsignarComidasDePromocionesNuevasAsync(db);
         logger.LogInformation(
             "Promociones de ejemplo Development: {Nuevas} nuevas, {Alineadas} textos alineados.",
             agregadas,
             alineadas);
+    }
+
+    /// <summary>
+    /// Asigna la comida de ejemplo solo a promociones recién creadas que todavía no tienen producto.
+    /// No reescribe filas ya existentes.
+    /// </summary>
+    private static async Task AsignarComidasDePromocionesNuevasAsync(AppDbContext db)
+    {
+        var pares = new (string Promocion, string Producto)[]
+        {
+            ("Cada 5 compras: comida", "Milanesa napolitana"),
+            ("Cada 5 compras: comida", "Bife de chorizo"),
+            ("Cada 5 compras: comida", "Noquis con tuco"),
+            ("Por cada compra", "Limonada"),
+            ("Por cada compra", "Cafe"),
+            ("Por cada compra", "Cerveza rubia"),
+            ("Cada 3 compras: picada", "Provoleta"),
+            ("Cada 3 compras: picada", "Tabla de quesos"),
+            ("Cortesía de la casa", "Empanada de carne"),
+            ("Cortesía de la casa", "Fernet con cola"),
+            ("Menú de la casa", "Milanesa napolitana"),
+            ("Menú de la casa", "Limonada")
+        };
+
+        var nombresPromo = pares.Select(p => p.Promocion).Distinct().ToList();
+        var promociones = await db.Promociones
+            .Include(p => p.Productos)
+            .Where(p => nombresPromo.Contains(p.Nombre))
+            .ToListAsync();
+        var vacias = promociones
+            .Where(p => p.Productos.Count == 0)
+            .Select(p => p.Id)
+            .ToHashSet();
+        var productos = await db.Productos
+            .Where(p => p.Activo)
+            .ToListAsync();
+
+        var agrego = false;
+        foreach (var (nombrePromo, nombreProducto) in pares)
+        {
+            var promocion = promociones.FirstOrDefault(p => p.Nombre == nombrePromo);
+            var producto = productos.FirstOrDefault(p => p.Nombre == nombreProducto);
+            if (promocion is null || producto is null)
+                continue;
+            if (!vacias.Contains(promocion.Id))
+                continue;
+            if (promocion.Productos.Any(x => x.ProductoId == producto.Id))
+                continue;
+
+            promocion.Productos.Add(new PromocionProducto
+            {
+                PromocionId = promocion.Id,
+                ProductoId = producto.Id
+            });
+            agrego = true;
+        }
+
+        if (agrego)
+            await db.SaveChangesAsync();
     }
 
     private const string HistoriaSemillaTitulo = "Patio El Olvidado — Tradición cordobesa";

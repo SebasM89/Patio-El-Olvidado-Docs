@@ -12,6 +12,8 @@ public class ReservaDto
     public TimeOnly HoraFin { get; set; }
     public int Personas { get; set; }
     public string Estado { get; set; } = string.Empty;
+    /// <summary>Pedido cobrado vinculado; la Confirmada deja de ocupar cupo.</summary>
+    public int? PedidoId { get; set; }
     public int CreadoPorUsuarioId { get; set; }
     public DateTime FechaCreacion { get; set; }
 }

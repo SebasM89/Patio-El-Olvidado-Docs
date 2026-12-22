@@ -466,6 +466,14 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.CreadoPorUsuarioId)
                 .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("FK_Reservas_Usuarios");
+            entity.Property(x => x.PedidoId);
+            entity.HasIndex(x => x.PedidoId)
+                .HasDatabaseName("IX_Reservas_PedidoId");
+            entity.HasOne(x => x.Pedido)
+                .WithMany()
+                .HasForeignKey(x => x.PedidoId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_Reservas_Pedidos");
         });
 
         modelBuilder.Entity<Evento>(entity =>

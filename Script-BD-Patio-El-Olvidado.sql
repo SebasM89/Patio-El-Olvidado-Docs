@@ -344,17 +344,20 @@ CREATE TABLE Reservas (
     HoraFin TIME NOT NULL,
     Personas INT NOT NULL,
     Estado NVARCHAR(30) NOT NULL,                -- Confirmada | Cancelada | Finalizada
+    PedidoId INT NULL,                           -- pedido Cobrado: la Confirmada deja de ocupar cupo (RN-06)
     CreadoPorUsuarioId INT NOT NULL,
     FechaCreacion DATETIME2 NOT NULL CONSTRAINT DF_Reservas_FechaCreacion DEFAULT (SYSUTCDATETIME()),
     CONSTRAINT PK_Reservas PRIMARY KEY (Id),
     CONSTRAINT FK_Reservas_Clientes FOREIGN KEY (ClienteId) REFERENCES Clientes(Id) ON DELETE NO ACTION,
     CONSTRAINT FK_Reservas_Ambientes FOREIGN KEY (AmbienteId) REFERENCES Ambientes(Id) ON DELETE NO ACTION,
+    CONSTRAINT FK_Reservas_Pedidos FOREIGN KEY (PedidoId) REFERENCES Pedidos(Id) ON DELETE NO ACTION,
     CONSTRAINT FK_Reservas_Usuarios FOREIGN KEY (CreadoPorUsuarioId) REFERENCES Usuarios(Id) ON DELETE NO ACTION,
     CONSTRAINT CK_Reservas_HoraFin CHECK (HoraFin > HoraInicio),
     CONSTRAINT CK_Reservas_Personas CHECK (Personas > 0 AND Personas <= 100)
 );
 CREATE INDEX IX_Reservas_AmbienteId_Fecha ON Reservas(AmbienteId, Fecha);
 CREATE INDEX IX_Reservas_ClienteId ON Reservas(ClienteId);
+CREATE INDEX IX_Reservas_PedidoId ON Reservas(PedidoId);
 
 -- Tabla Eventos. Sin ReservaId. Sin DELETE fisico.
 CREATE TABLE Eventos (

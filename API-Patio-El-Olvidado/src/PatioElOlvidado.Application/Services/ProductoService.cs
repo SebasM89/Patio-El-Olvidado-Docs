@@ -117,6 +117,15 @@ public class ProductoService : IProductoService
             await _promociones.UpdateAsync(promocion, cancellationToken);
         }
 
+        var sinComidaActiva = await _promociones.ListActivasSinComidaActivaAsync(cancellationToken);
+        foreach (var promocion in sinComidaActiva)
+        {
+            if (!promocion.Activo)
+                continue;
+            promocion.Activo = false;
+            await _promociones.UpdateAsync(promocion, cancellationToken);
+        }
+
         return promociones.Count;
     }
 
