@@ -46,7 +46,7 @@ const gruposAdmin = computed(() => [
       {
         to: '/promociones',
         titulo: 'Promociones',
-        desc: 'Avisos con vigencia: alta, edición y baja',
+        desc: 'Tipo y cada cuántas compras cobradas se activan',
       },
       {
         to: '/historia',
@@ -224,7 +224,7 @@ const gruposCliente = computed(() => [
       {
         to: '/promociones',
         titulo: 'Promociones',
-        desc: 'Promociones vigentes hoy',
+        desc: 'Las que se activaron por tus compras',
       },
       {
         to: '/historia',

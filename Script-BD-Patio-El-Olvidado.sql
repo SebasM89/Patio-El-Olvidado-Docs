@@ -562,22 +562,142 @@ CREATE INDEX IX_Notificaciones_UsuarioId_FechaUtc ON Notificaciones(UsuarioId, F
 CREATE INDEX IX_Notificaciones_UsuarioId_NoLeidas ON Notificaciones(UsuarioId) WHERE Leida = 0;
 CREATE UNIQUE INDEX UX_Notificaciones_Usuario_Movimiento ON Notificaciones(UsuarioId, MovimientoStockId);
 
--- Tabla Promociones. Sin FKs, sin semilla, sin ROWVERSION.
--- Baja lógica: Activo = 0. Sin unicidad de Nombre. No agrega columnas a Pedidos.
--- Idempotente: en una base ya creada solo crea la tabla si falta.
+-- Tabla Promociones. Tipo y ComprasCada. Sin unicidad de Nombre, sin ROWVERSION.
+-- Baja lógica: Activo = 0. No agrega columnas a Pedidos.
+-- Filas previas: Tipo = Comida y ComprasCada = 5. No se borran.
+-- Idempotente: crea la tabla si falta y agrega columnas si la base ya existía.
 IF OBJECT_ID(N'dbo.Promociones', N'U') IS NULL
 BEGIN
     CREATE TABLE Promociones (
         Id INT NOT NULL IDENTITY(1,1),
         Nombre NVARCHAR(100) NOT NULL,
         Descripcion NVARCHAR(500) NOT NULL,
+        Tipo NVARCHAR(20) NOT NULL,
+        ComprasCada INT NOT NULL,
         VigenteDesde DATE NOT NULL,
         VigenteHasta DATE NOT NULL,
         Activo BIT NOT NULL CONSTRAINT DF_Promociones_Activo DEFAULT (1),
         CONSTRAINT PK_Promociones PRIMARY KEY (Id),
-        CONSTRAINT CK_Promociones_Vigencia CHECK (VigenteHasta >= VigenteDesde)
+        CONSTRAINT CK_Promociones_Vigencia CHECK (VigenteHasta >= VigenteDesde),
+        CONSTRAINT CK_Promociones_Tipo CHECK (Tipo IN (N'Comida', N'Bebida', N'Picada', N'Comida y bebida')),
+        CONSTRAINT CK_Promociones_ComprasCada CHECK (ComprasCada >= 1)
     );
     CREATE INDEX IX_Promociones_Activo_Vigencia ON Promociones(Activo, VigenteDesde, VigenteHasta);
+END
+
+IF OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Promociones', N'Tipo') IS NULL
+    ALTER TABLE dbo.Promociones ADD Tipo NVARCHAR(20) NULL;
+
+IF OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Promociones', N'ComprasCada') IS NULL
+    ALTER TABLE dbo.Promociones ADD ComprasCada INT NULL;
+
+-- EXEC: las columnas pueden agregarse en este mismo batch.
+IF OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL
+    EXEC(N'
+        UPDATE dbo.Promociones SET Tipo = N''Comida'' WHERE Tipo IS NULL;
+        UPDATE dbo.Promociones SET ComprasCada = 5 WHERE ComprasCada IS NULL OR ComprasCada < 1;
+    ');
+
+IF EXISTS (
+    SELECT 1 FROM sys.columns
+    WHERE object_id = OBJECT_ID(N'dbo.Promociones') AND name = N'Tipo' AND is_nullable = 1)
+    EXEC(N'ALTER TABLE dbo.Promociones ALTER COLUMN Tipo NVARCHAR(20) NOT NULL;');
+
+IF EXISTS (
+    SELECT 1 FROM sys.columns
+    WHERE object_id = OBJECT_ID(N'dbo.Promociones') AND name = N'ComprasCada' AND is_nullable = 1)
+    EXEC(N'ALTER TABLE dbo.Promociones ALTER COLUMN ComprasCada INT NOT NULL;');
+
+IF OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL
+   AND EXISTS (
+        SELECT 1 FROM sys.check_constraints
+        WHERE name = N'CK_Promociones_Tipo'
+          AND parent_object_id = OBJECT_ID(N'dbo.Promociones')
+          AND definition NOT LIKE N'%Comida y bebida%')
+    ALTER TABLE dbo.Promociones DROP CONSTRAINT CK_Promociones_Tipo;
+
+IF OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL
+   AND NOT EXISTS (
+        SELECT 1 FROM sys.check_constraints
+        WHERE name = N'CK_Promociones_Tipo' AND parent_object_id = OBJECT_ID(N'dbo.Promociones'))
+    EXEC(N'
+        ALTER TABLE dbo.Promociones ADD CONSTRAINT CK_Promociones_Tipo
+            CHECK (Tipo IN (N''Comida'', N''Bebida'', N''Picada'', N''Comida y bebida''));
+    ');
+
+IF OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL
+   AND NOT EXISTS (
+        SELECT 1 FROM sys.check_constraints
+        WHERE name = N'CK_Promociones_ComprasCada' AND parent_object_id = OBJECT_ID(N'dbo.Promociones'))
+    EXEC(N'
+        ALTER TABLE dbo.Promociones ADD CONSTRAINT CK_Promociones_ComprasCada
+            CHECK (ComprasCada >= 1);
+    ');
+
+-- Comidas incluidas. Si quedó ProductoId, se copia y se elimina la columna.
+IF OBJECT_ID(N'dbo.PromocionProductos', N'U') IS NULL
+   AND OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.Productos', N'U') IS NOT NULL
+BEGIN
+    CREATE TABLE dbo.PromocionProductos (
+        PromocionId INT NOT NULL,
+        ProductoId INT NOT NULL,
+        CONSTRAINT PK_PromocionProductos PRIMARY KEY (PromocionId, ProductoId),
+        CONSTRAINT FK_PromocionProductos_Promociones FOREIGN KEY (PromocionId) REFERENCES dbo.Promociones(Id) ON DELETE NO ACTION,
+        CONSTRAINT FK_PromocionProductos_Productos FOREIGN KEY (ProductoId) REFERENCES dbo.Productos(Id) ON DELETE NO ACTION
+    );
+    CREATE INDEX IX_PromocionProductos_ProductoId ON dbo.PromocionProductos(ProductoId);
+END
+
+IF OBJECT_ID(N'dbo.PromocionProductos', N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.Promociones', N'ProductoId') IS NOT NULL
+    EXEC(N'
+        INSERT INTO dbo.PromocionProductos (PromocionId, ProductoId)
+        SELECT p.Id, p.ProductoId
+        FROM dbo.Promociones p
+        WHERE p.ProductoId IS NOT NULL
+          AND NOT EXISTS (
+                SELECT 1 FROM dbo.PromocionProductos pp
+                WHERE pp.PromocionId = p.Id AND pp.ProductoId = p.ProductoId);
+    ');
+
+IF OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.Promociones', N'ProductoId') IS NOT NULL
+    EXEC(N'
+        IF EXISTS (
+            SELECT 1 FROM sys.indexes
+            WHERE name = N''IX_Promociones_ProductoId'' AND object_id = OBJECT_ID(N''dbo.Promociones''))
+            DROP INDEX IX_Promociones_ProductoId ON dbo.Promociones;
+
+        IF EXISTS (
+            SELECT 1 FROM sys.foreign_keys
+            WHERE name = N''FK_Promociones_Productos'')
+            ALTER TABLE dbo.Promociones DROP CONSTRAINT FK_Promociones_Productos;
+
+        ALTER TABLE dbo.Promociones DROP COLUMN ProductoId;
+    ');
+
+-- Vínculo cliente–promoción. Sin semilla: lo materializa la consulta del cliente.
+IF OBJECT_ID(N'dbo.ClientePromociones', N'U') IS NULL
+   AND OBJECT_ID(N'dbo.Clientes', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL
+BEGIN
+    CREATE TABLE dbo.ClientePromociones (
+        Id INT NOT NULL IDENTITY(1,1),
+        ClienteId INT NOT NULL,
+        PromocionId INT NOT NULL,
+        ComprasAlActivar INT NOT NULL,
+        Ciclos INT NOT NULL,
+        ActivadaUtc DATETIME2 NOT NULL CONSTRAINT DF_ClientePromociones_ActivadaUtc DEFAULT (SYSUTCDATETIME()),
+        ActualizadaUtc DATETIME2 NOT NULL CONSTRAINT DF_ClientePromociones_ActualizadaUtc DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT PK_ClientePromociones PRIMARY KEY (Id),
+        CONSTRAINT FK_ClientePromociones_Clientes FOREIGN KEY (ClienteId) REFERENCES dbo.Clientes(Id) ON DELETE NO ACTION,
+        CONSTRAINT FK_ClientePromociones_Promociones FOREIGN KEY (PromocionId) REFERENCES dbo.Promociones(Id) ON DELETE NO ACTION,
+        CONSTRAINT CK_ClientePromociones_ComprasAlActivar CHECK (ComprasAlActivar >= 1),
+        CONSTRAINT CK_ClientePromociones_Ciclos CHECK (Ciclos >= 1)
+    );
+    CREATE UNIQUE INDEX UX_ClientePromociones_Cliente_Promocion ON dbo.ClientePromociones(ClienteId, PromocionId);
+    CREATE INDEX IX_ClientePromociones_PromocionId ON dbo.ClientePromociones(PromocionId);
 END
 
 -- Tabla dbo.HistoriaRestaurante. Una sola fila (Id = 1).

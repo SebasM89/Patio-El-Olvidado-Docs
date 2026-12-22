@@ -91,7 +91,7 @@ public class PromocionesControllerAuthTests
     public async Task GetById_CuandoElServicioNoDevuelve_404()
     {
         var service = new Mock<IPromocionService>();
-        service.Setup(s => s.GetByIdAsync(3, RolesSistema.Cliente, It.IsAny<CancellationToken>()))
+        service.Setup(s => s.GetByIdAsync(3, RolesSistema.Cliente, It.IsAny<int?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Application.DTOs.Promociones.PromocionDto?)null);
 
         var controller = CreateController(service.Object, RolesSistema.Cliente);
@@ -107,7 +107,10 @@ public class PromocionesControllerAuthTests
             new CreatePromocionRequestValidator(),
             new UpdatePromocionRequestValidator());
         var identity = new ClaimsIdentity(
-            [new Claim(ClaimTypes.Role, rol)],
+            [
+                new Claim(ClaimTypes.Role, rol),
+                new Claim(ClaimTypes.NameIdentifier, "9")
+            ],
             authenticationType: "test");
         controller.ControllerContext = new ControllerContext
         {

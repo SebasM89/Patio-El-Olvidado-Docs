@@ -982,7 +982,7 @@ public static class DbSeeder
                 END
                 """);
 
-            // Promociones. Sin FKs, sin semilla, sin ROWVERSION. No altera otras tablas.
+            // Promociones: tipo y comprasCada. Filas previas quedan Comida / 5. No borra filas ni toca Pedidos.
             await db.Database.ExecuteSqlRawAsync("""
                 IF OBJECT_ID(N'dbo.Promociones', N'U') IS NULL
                 BEGIN
@@ -990,13 +990,131 @@ public static class DbSeeder
                         Id INT NOT NULL IDENTITY(1,1),
                         Nombre NVARCHAR(100) NOT NULL,
                         Descripcion NVARCHAR(500) NOT NULL,
+                        Tipo NVARCHAR(20) NOT NULL,
+                        ComprasCada INT NOT NULL,
                         VigenteDesde DATE NOT NULL,
                         VigenteHasta DATE NOT NULL,
                         Activo BIT NOT NULL CONSTRAINT DF_Promociones_Activo DEFAULT (1),
                         CONSTRAINT PK_Promociones PRIMARY KEY (Id),
-                        CONSTRAINT CK_Promociones_Vigencia CHECK (VigenteHasta >= VigenteDesde)
+                        CONSTRAINT CK_Promociones_Vigencia CHECK (VigenteHasta >= VigenteDesde),
+                        CONSTRAINT CK_Promociones_Tipo CHECK (Tipo IN (N'Comida', N'Bebida', N'Picada', N'Comida y bebida')),
+                        CONSTRAINT CK_Promociones_ComprasCada CHECK (ComprasCada >= 1)
                     );
                     CREATE INDEX IX_Promociones_Activo_Vigencia ON Promociones(Activo, VigenteDesde, VigenteHasta);
+                END
+
+                IF OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Promociones', N'Tipo') IS NULL
+                    ALTER TABLE dbo.Promociones ADD Tipo NVARCHAR(20) NULL;
+
+                IF OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Promociones', N'ComprasCada') IS NULL
+                    ALTER TABLE dbo.Promociones ADD ComprasCada INT NULL;
+                """);
+
+            await db.Database.ExecuteSqlRawAsync("""
+                IF OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL
+                    EXEC(N'
+                        UPDATE dbo.Promociones SET Tipo = N''Comida'' WHERE Tipo IS NULL;
+                        UPDATE dbo.Promociones SET ComprasCada = 5 WHERE ComprasCada IS NULL OR ComprasCada < 1;
+                    ');
+
+                IF EXISTS (
+                    SELECT 1 FROM sys.columns
+                    WHERE object_id = OBJECT_ID(N'dbo.Promociones') AND name = N'Tipo' AND is_nullable = 1)
+                    EXEC(N'ALTER TABLE dbo.Promociones ALTER COLUMN Tipo NVARCHAR(20) NOT NULL;');
+
+                IF EXISTS (
+                    SELECT 1 FROM sys.columns
+                    WHERE object_id = OBJECT_ID(N'dbo.Promociones') AND name = N'ComprasCada' AND is_nullable = 1)
+                    EXEC(N'ALTER TABLE dbo.Promociones ALTER COLUMN ComprasCada INT NOT NULL;');
+
+                IF OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL
+                   AND EXISTS (
+                        SELECT 1 FROM sys.check_constraints
+                        WHERE name = N'CK_Promociones_Tipo'
+                          AND parent_object_id = OBJECT_ID(N'dbo.Promociones')
+                          AND definition NOT LIKE N'%Comida y bebida%')
+                    ALTER TABLE dbo.Promociones DROP CONSTRAINT CK_Promociones_Tipo;
+
+                IF OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.check_constraints
+                        WHERE name = N'CK_Promociones_Tipo' AND parent_object_id = OBJECT_ID(N'dbo.Promociones'))
+                    EXEC(N'
+                        ALTER TABLE dbo.Promociones ADD CONSTRAINT CK_Promociones_Tipo
+                            CHECK (Tipo IN (N''Comida'', N''Bebida'', N''Picada'', N''Comida y bebida''));
+                    ');
+
+                IF OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.check_constraints
+                        WHERE name = N'CK_Promociones_ComprasCada' AND parent_object_id = OBJECT_ID(N'dbo.Promociones'))
+                    EXEC(N'
+                        ALTER TABLE dbo.Promociones ADD CONSTRAINT CK_Promociones_ComprasCada
+                            CHECK (ComprasCada >= 1);
+                    ');
+
+                IF OBJECT_ID(N'dbo.PromocionProductos', N'U') IS NULL
+                   AND OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL
+                   AND OBJECT_ID(N'dbo.Productos', N'U') IS NOT NULL
+                BEGIN
+                    CREATE TABLE dbo.PromocionProductos (
+                        PromocionId INT NOT NULL,
+                        ProductoId INT NOT NULL,
+                        CONSTRAINT PK_PromocionProductos PRIMARY KEY (PromocionId, ProductoId),
+                        CONSTRAINT FK_PromocionProductos_Promociones FOREIGN KEY (PromocionId) REFERENCES dbo.Promociones(Id) ON DELETE NO ACTION,
+                        CONSTRAINT FK_PromocionProductos_Productos FOREIGN KEY (ProductoId) REFERENCES dbo.Productos(Id) ON DELETE NO ACTION
+                    );
+                    CREATE INDEX IX_PromocionProductos_ProductoId ON dbo.PromocionProductos(ProductoId);
+                END
+
+                IF OBJECT_ID(N'dbo.PromocionProductos', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Promociones', N'ProductoId') IS NOT NULL
+                    EXEC(N'
+                        INSERT INTO dbo.PromocionProductos (PromocionId, ProductoId)
+                        SELECT p.Id, p.ProductoId
+                        FROM dbo.Promociones p
+                        WHERE p.ProductoId IS NOT NULL
+                          AND NOT EXISTS (
+                                SELECT 1 FROM dbo.PromocionProductos pp
+                                WHERE pp.PromocionId = p.Id AND pp.ProductoId = p.ProductoId);
+                    ');
+
+                IF OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Promociones', N'ProductoId') IS NOT NULL
+                    EXEC(N'
+                        IF EXISTS (
+                            SELECT 1 FROM sys.indexes
+                            WHERE name = N''IX_Promociones_ProductoId'' AND object_id = OBJECT_ID(N''dbo.Promociones''))
+                            DROP INDEX IX_Promociones_ProductoId ON dbo.Promociones;
+
+                        IF EXISTS (
+                            SELECT 1 FROM sys.foreign_keys
+                            WHERE name = N''FK_Promociones_Productos'')
+                            ALTER TABLE dbo.Promociones DROP CONSTRAINT FK_Promociones_Productos;
+
+                        ALTER TABLE dbo.Promociones DROP COLUMN ProductoId;
+                    ');
+
+                IF OBJECT_ID(N'dbo.ClientePromociones', N'U') IS NULL
+                   AND OBJECT_ID(N'dbo.Clientes', N'U') IS NOT NULL
+                   AND OBJECT_ID(N'dbo.Promociones', N'U') IS NOT NULL
+                BEGIN
+                    CREATE TABLE dbo.ClientePromociones (
+                        Id INT NOT NULL IDENTITY(1,1),
+                        ClienteId INT NOT NULL,
+                        PromocionId INT NOT NULL,
+                        ComprasAlActivar INT NOT NULL,
+                        Ciclos INT NOT NULL,
+                        ActivadaUtc DATETIME2 NOT NULL CONSTRAINT DF_ClientePromociones_ActivadaUtc DEFAULT (SYSUTCDATETIME()),
+                        ActualizadaUtc DATETIME2 NOT NULL CONSTRAINT DF_ClientePromociones_ActualizadaUtc DEFAULT (SYSUTCDATETIME()),
+                        CONSTRAINT PK_ClientePromociones PRIMARY KEY (Id),
+                        CONSTRAINT FK_ClientePromociones_Clientes FOREIGN KEY (ClienteId) REFERENCES dbo.Clientes(Id) ON DELETE NO ACTION,
+                        CONSTRAINT FK_ClientePromociones_Promociones FOREIGN KEY (PromocionId) REFERENCES dbo.Promociones(Id) ON DELETE NO ACTION,
+                        CONSTRAINT CK_ClientePromociones_ComprasAlActivar CHECK (ComprasAlActivar >= 1),
+                        CONSTRAINT CK_ClientePromociones_Ciclos CHECK (Ciclos >= 1)
+                    );
+                    CREATE UNIQUE INDEX UX_ClientePromociones_Cliente_Promocion ON dbo.ClientePromociones(ClienteId, PromocionId);
+                    CREATE INDEX IX_ClientePromociones_PromocionId ON dbo.ClientePromociones(PromocionId);
                 END
                 """);
 
@@ -1232,5 +1350,67 @@ public static class DbSeeder
             await db.SaveChangesAsync();
             logger.LogInformation("Productos seed Development aplicados (3 ítems)");
         }
+
+        if (env.IsDevelopment())
+            await SeedPromocionesEjemploAsync(db, logger);
+    }
+
+    /// <summary>
+    /// Tres promociones de ejemplo. No crea clientes ni pedidos.
+    /// cliente@patioelolvidado.local ve la de bebida con al menos un pedido Cobrado
+    /// (todo entero mayor o igual a 1 es múltiplo de 1). Comida en 5, 10, 15… Picada en 3, 6, 9…
+    /// </summary>
+    private static async Task SeedPromocionesEjemploAsync(AppDbContext db, ILogger logger)
+    {
+        var ejemplos = new[]
+        {
+            new Promocion
+            {
+                Nombre = "Cada 5 compras: comida",
+                Descripcion = "Se activa cada 5 pedidos cobrados, en el salón o para llevar. No cambia el total del pedido.",
+                Tipo = PromocionTipo.Comida,
+                ComprasCada = 5,
+                VigenteDesde = new DateOnly(2026, 1, 1),
+                VigenteHasta = new DateOnly(2028, 12, 31),
+                Activo = true
+            },
+            new Promocion
+            {
+                Nombre = "Cada compra: bebida",
+                Descripcion = "Se activa en cada pedido cobrado, en el salón o para llevar. No cambia el total del pedido.",
+                Tipo = PromocionTipo.Bebida,
+                ComprasCada = 1,
+                VigenteDesde = new DateOnly(2026, 1, 1),
+                VigenteHasta = new DateOnly(2028, 12, 31),
+                Activo = true
+            },
+            new Promocion
+            {
+                Nombre = "Cada 3 compras: picada",
+                Descripcion = "Se activa cada 3 pedidos cobrados, en el salón o para llevar. No cambia el total del pedido.",
+                Tipo = PromocionTipo.Picada,
+                ComprasCada = 3,
+                VigenteDesde = new DateOnly(2026, 1, 1),
+                VigenteHasta = new DateOnly(2028, 12, 31),
+                Activo = true
+            }
+        };
+
+        var agregadas = 0;
+        foreach (var ejemplo in ejemplos)
+        {
+            if (await db.Promociones.AnyAsync(p => p.Nombre == ejemplo.Nombre))
+                continue;
+            db.Promociones.Add(ejemplo);
+            agregadas++;
+        }
+
+        if (agregadas == 0)
+            return;
+
+        await db.SaveChangesAsync();
+        logger.LogInformation(
+            "Promociones de ejemplo Development: {Cantidad} nuevas (comida cada 5, bebida cada 1, picada cada 3).",
+            agregadas);
     }
 }

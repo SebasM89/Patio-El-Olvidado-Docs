@@ -7,31 +7,44 @@ using PatioElOlvidado.Domain.Enums;
 namespace PatioElOlvidado.Application.Services;
 
 /// <summary>
-/// RN-13: catálogo de avisos con vigencia. No escribe Pedido.Subtotal, Pedido.Total ni Clientes.Visitas.
-/// No se combina con RN-05. El alcance de cada operación sale del claim de rol, no de un usuarioId.
+/// RN-13: la promoción se activa para el cliente en cada múltiplo de compras cobradas.
+/// No escribe Pedido.Subtotal, Pedido.Total ni Clientes.Visitas. No se combina con RN-05.
 /// </summary>
 public class PromocionService : IPromocionService
 {
     private readonly IPromocionRepository _promociones;
+    private readonly IClienteRepository _clientes;
+    private readonly IProductoRepository _productos;
     private readonly IUnitOfWork _unitOfWork;
 
-    public PromocionService(IPromocionRepository promociones, IUnitOfWork unitOfWork)
+    public PromocionService(
+        IPromocionRepository promociones,
+        IClienteRepository clientes,
+        IProductoRepository productos,
+        IUnitOfWork unitOfWork)
     {
         _promociones = promociones;
+        _clientes = clientes;
+        _productos = productos;
         _unitOfWork = unitOfWork;
     }
 
     public async Task<IReadOnlyList<PromocionDto>> ListAsync(
         PromocionFilterQuery filter,
         string rol,
+        int? usuarioId = null,
         CancellationToken cancellationToken = default)
     {
         EnsureConsulta(rol);
 
         if (IsCliente(rol))
         {
+            var (clienteId, compras) = await ComprasDelUsuarioAsync(usuarioId, cancellationToken);
             var visibles = await _promociones.ListAsync(null, true, true, cancellationToken);
-            return visibles.Select(Map).ToList();
+            var activas = visibles.Where(p => EsElegible(p, compras)).ToList();
+            if (clienteId.HasValue)
+                await MaterializarAsync(clienteId.Value, activas, compras, cancellationToken);
+            return activas.Select(p => Map(p, compras, compras)).ToList();
         }
 
         filter ??= new PromocionFilterQuery();
@@ -41,10 +54,14 @@ public class PromocionService : IPromocionService
         if (filter.Vigente.HasValue)
             items = FiltrarCoberturaHoy(items, filter.Vigente.Value);
 
-        return items.Select(Map).ToList();
+        return items.Select(p => Map(p)).ToList();
     }
 
-    public async Task<PromocionDto?> GetByIdAsync(int id, string rol, CancellationToken cancellationToken = default)
+    public async Task<PromocionDto?> GetByIdAsync(
+        int id,
+        string rol,
+        int? usuarioId = null,
+        CancellationToken cancellationToken = default)
     {
         EnsureConsulta(rol);
 
@@ -52,10 +69,17 @@ public class PromocionService : IPromocionService
         if (promocion is null)
             return null;
 
-        if (IsCliente(rol) && !VisibleParaCliente(promocion))
+        if (!IsCliente(rol))
+            return Map(promocion);
+
+        var (clienteId, compras) = await ComprasDelUsuarioAsync(usuarioId, cancellationToken);
+        if (!EsElegible(promocion, compras))
             return null;
 
-        return Map(promocion);
+        if (clienteId.HasValue)
+            await MaterializarAsync(clienteId.Value, [promocion], compras, cancellationToken);
+
+        return Map(promocion, compras, compras);
     }
 
     public async Task<PromocionDto> CreateAsync(
@@ -66,15 +90,25 @@ public class PromocionService : IPromocionService
         EnsureAdmin(rol);
         var nombre = RequireNombre(request.Nombre);
         var descripcion = RequireDescripcion(request.Descripcion);
+        var tipo = RequireTipo(request.Tipo);
+        var comprasCada = RequireComprasCada(request.ComprasCada);
+        var productos = await RequireProductosDisponiblesAsync(request.ProductoIds, cancellationToken);
         EnsureVigencia(request.VigenteDesde, request.VigenteHasta);
 
         var promocion = new Promocion
         {
             Nombre = nombre,
             Descripcion = descripcion,
+            Tipo = tipo,
+            ComprasCada = comprasCada,
             VigenteDesde = request.VigenteDesde,
             VigenteHasta = request.VigenteHasta,
-            Activo = true
+            Activo = true,
+            Productos = productos.Select(producto => new PromocionProducto
+            {
+                ProductoId = producto.Id,
+                Producto = producto
+            }).ToList()
         };
 
         await _promociones.AddAsync(promocion, cancellationToken);
@@ -95,6 +129,10 @@ public class PromocionService : IPromocionService
 
         promocion.Nombre = RequireNombre(request.Nombre);
         promocion.Descripcion = RequireDescripcion(request.Descripcion);
+        promocion.Tipo = RequireTipo(request.Tipo);
+        promocion.ComprasCada = RequireComprasCada(request.ComprasCada);
+        var productos = await RequireProductosDisponiblesAsync(request.ProductoIds, cancellationToken);
+        ReplaceProductos(promocion, productos);
         EnsureVigencia(request.VigenteDesde, request.VigenteHasta);
         promocion.VigenteDesde = request.VigenteDesde;
         promocion.VigenteHasta = request.VigenteHasta;
@@ -120,6 +158,79 @@ public class PromocionService : IPromocionService
         await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
+    private async Task<(int? ClienteId, int Compras)> ComprasDelUsuarioAsync(
+        int? usuarioId,
+        CancellationToken cancellationToken)
+    {
+        if (usuarioId is null)
+            return (null, 0);
+
+        var cliente = await _clientes.GetByUsuarioIdAsync(usuarioId.Value, cancellationToken);
+        if (cliente is null)
+            return (null, 0);
+
+        var compras = await _promociones.CountComprasCompletadasAsync(cliente.Id, cancellationToken);
+        return (cliente.Id, compras);
+    }
+
+    private async Task MaterializarAsync(
+        int clienteId,
+        IReadOnlyList<Promocion> activas,
+        int compras,
+        CancellationToken cancellationToken)
+    {
+        if (activas.Count == 0 || compras < 1)
+            return;
+
+        var cambio = false;
+        var ahora = DateTime.UtcNow;
+        foreach (var promo in activas)
+        {
+            if (promo.ComprasCada < 1)
+                continue;
+
+            var ciclos = compras / promo.ComprasCada;
+            if (ciclos < 1)
+                continue;
+
+            var vinculo = await _promociones.GetVinculoAsync(clienteId, promo.Id, cancellationToken);
+            if (vinculo is null)
+            {
+                await _promociones.AddVinculoAsync(new ClientePromocion
+                {
+                    ClienteId = clienteId,
+                    PromocionId = promo.Id,
+                    ComprasAlActivar = compras,
+                    Ciclos = ciclos,
+                    ActivadaUtc = ahora,
+                    ActualizadaUtc = ahora
+                }, cancellationToken);
+                cambio = true;
+            }
+            else if (vinculo.ComprasAlActivar != compras || vinculo.Ciclos != ciclos)
+            {
+                vinculo.ComprasAlActivar = compras;
+                vinculo.Ciclos = ciclos;
+                vinculo.ActualizadaUtc = ahora;
+                cambio = true;
+            }
+        }
+
+        if (cambio)
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    private static bool EsElegible(Promocion promocion, int compras)
+    {
+        if (!VisiblePorCatalogo(promocion))
+            return false;
+        if (promocion.ComprasCada < 1)
+            return false;
+        if (compras < promocion.ComprasCada)
+            return false;
+        return compras % promocion.ComprasCada == 0;
+    }
+
     private static IReadOnlyList<Promocion> FiltrarCoberturaHoy(IReadOnlyList<Promocion> items, bool vigente)
     {
         var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -130,7 +241,7 @@ public class PromocionService : IPromocionService
         }).ToList();
     }
 
-    private static bool VisibleParaCliente(Promocion promocion)
+    private static bool VisiblePorCatalogo(Promocion promocion)
     {
         if (!promocion.Activo)
             return false;
@@ -177,6 +288,74 @@ public class PromocionService : IPromocionService
         return trimmed;
     }
 
+    private static string RequireTipo(string? tipo)
+    {
+        var trimmed = tipo?.Trim() ?? string.Empty;
+        if (!PromocionTipo.IsValid(trimmed))
+            throw new AppException(
+                "El tipo debe ser Comida, Bebida, Picada o Comida y bebida.",
+                StatusCodes.Status400BadRequest);
+        return trimmed;
+    }
+
+    private static int RequireComprasCada(int comprasCada)
+    {
+        if (comprasCada < 1)
+            throw new AppException(
+                "Las compras para activar deben ser un entero mayor o igual a 1.",
+                StatusCodes.Status400BadRequest);
+        return comprasCada;
+    }
+
+    private async Task<IReadOnlyList<Producto>> RequireProductosDisponiblesAsync(
+        IReadOnlyList<int>? productoIds,
+        CancellationToken cancellationToken)
+    {
+        if (productoIds is null || productoIds.Count == 0 || productoIds.Any(id => id <= 0))
+            throw new AppException(
+                "Elegí al menos una comida activa del menú.",
+                StatusCodes.Status400BadRequest);
+
+        var distintos = productoIds.Distinct().ToList();
+        if (distintos.Count != productoIds.Count)
+            throw new AppException("No repitas la misma comida.", StatusCodes.Status400BadRequest);
+
+        var encontrados = await _productos.GetByIdsAsync(distintos, cancellationToken);
+        if (encontrados.Count != distintos.Count)
+            throw new AppException(
+                "Hay una comida que no está cargada en el menú.",
+                StatusCodes.Status404NotFound);
+
+        if (encontrados.Any(producto => !producto.Activo))
+            throw new AppException(
+                "Solo podés incluir comida activa del menú.",
+                StatusCodes.Status400BadRequest);
+
+        var porId = encontrados.ToDictionary(producto => producto.Id);
+        return distintos.Select(id => porId[id]).ToList();
+    }
+
+    private static void ReplaceProductos(Promocion promocion, IReadOnlyList<Producto> productos)
+    {
+        var deseados = productos.Select(producto => producto.Id).ToHashSet();
+        foreach (var actual in promocion.Productos.Where(item => !deseados.Contains(item.ProductoId)).ToList())
+            promocion.Productos.Remove(actual);
+
+        var actuales = promocion.Productos.Select(item => item.ProductoId).ToHashSet();
+        foreach (var producto in productos)
+        {
+            if (actuales.Contains(producto.Id))
+                continue;
+
+            promocion.Productos.Add(new PromocionProducto
+            {
+                PromocionId = promocion.Id,
+                ProductoId = producto.Id,
+                Producto = producto
+            });
+        }
+    }
+
     private static void EnsureVigencia(DateOnly desde, DateOnly hasta)
     {
         if (hasta < desde)
@@ -185,14 +364,26 @@ public class PromocionService : IPromocionService
                 StatusCodes.Status400BadRequest);
     }
 
-    private static PromocionDto Map(Promocion promocion) => new()
+    private static PromocionDto Map(Promocion promocion, int? comprasCompletadas = null, int? comprasAlActivar = null) => new()
     {
         Id = promocion.Id,
         Nombre = promocion.Nombre,
         Descripcion = promocion.Descripcion,
+        Tipo = promocion.Tipo,
+        ComprasCada = promocion.ComprasCada,
+        Productos = promocion.Productos
+            .OrderBy(item => item.Producto?.Nombre)
+            .Select(item => new PromocionProductoDto
+            {
+                ProductoId = item.ProductoId,
+                Nombre = item.Producto?.Nombre ?? string.Empty
+            })
+            .ToList(),
         VigenteDesde = promocion.VigenteDesde,
         VigenteHasta = promocion.VigenteHasta,
-        Activo = promocion.Activo
+        Activo = promocion.Activo,
+        ComprasCompletadas = comprasCompletadas,
+        ComprasAlActivar = comprasAlActivar
     };
 
     private static class StatusCodes

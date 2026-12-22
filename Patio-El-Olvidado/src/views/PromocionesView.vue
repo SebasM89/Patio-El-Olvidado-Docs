@@ -2,12 +2,15 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { promocionService } from '../services/promocionService'
+import { productoService } from '../services/productoService'
 import type { CreatePromocionPayload, Promocion, UpdatePromocionPayload } from '../types/promocion'
+import type { Producto } from '../types/producto'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Textarea from 'primevue/textarea'
 import Checkbox from 'primevue/checkbox'
 import Select from 'primevue/select'
+import MultiSelect from 'primevue/multiselect'
 import Dialog from 'primevue/dialog'
 import Message from 'primevue/message'
 import DataTable from 'primevue/datatable'
@@ -40,11 +43,23 @@ const vigenteOptions = [
   { label: 'Fuera de vigencia', value: 'no-vigentes' },
 ]
 
+const tipoOptions = [
+  { label: 'Comida', value: 'Comida' },
+  { label: 'Bebida', value: 'Bebida' },
+  { label: 'Picada', value: 'Picada' },
+  { label: 'Comida y bebida', value: 'Comida y bebida' },
+]
+
 const dialogVisible = ref(false)
 const editingId = ref<number | null>(null)
+const comidas = ref<Producto[]>([])
+const comidasLoading = ref(false)
 const form = reactive({
   nombre: '',
   descripcion: '',
+  tipo: 'Comida',
+  productoIds: [] as number[],
+  comprasCada: 5,
   vigenteDesde: '',
   vigenteHasta: '',
   activo: true,
@@ -66,11 +81,28 @@ function formatFecha(iso: string) {
   return `${d}/${m}/${y}`
 }
 
+function nombresComida(item: Promocion) {
+  return (item.productos ?? []).map((p) => p.nombre).filter(Boolean).join(', ')
+}
+
 function apiMessage(e: unknown, fallback: string) {
   const data = (e as { response?: { data?: { message?: string; errors?: { errorMessage?: string }[] } } })
     ?.response?.data
   const first = data?.errors?.find((x) => x.errorMessage)?.errorMessage
   return first ?? data?.message ?? fallback
+}
+
+async function loadComidas() {
+  if (!isAdmin.value) return
+  comidasLoading.value = true
+  try {
+    const { data } = await productoService.list({ soloActivos: true })
+    comidas.value = data
+  } catch (e: unknown) {
+    error.value = apiMessage(e, 'No se pudo cargar la comida del menú.')
+  } finally {
+    comidasLoading.value = false
+  }
 }
 
 async function load() {
@@ -100,6 +132,9 @@ function openCreate() {
   Object.assign(form, {
     nombre: '',
     descripcion: '',
+    tipo: 'Comida',
+    productoIds: [],
+    comprasCada: 5,
     vigenteDesde: hoy,
     vigenteHasta: hoy,
     activo: true,
@@ -112,6 +147,9 @@ function openEdit(item: Promocion) {
   Object.assign(form, {
     nombre: item.nombre,
     descripcion: item.descripcion,
+    tipo: item.tipo,
+    productoIds: (item.productos ?? []).map((p) => p.productoId),
+    comprasCada: item.comprasCada,
     vigenteDesde: item.vigenteDesde.slice(0, 10),
     vigenteHasta: item.vigenteHasta.slice(0, 10),
     activo: item.activo,
@@ -123,6 +161,9 @@ function payloadBase(): CreatePromocionPayload {
   return {
     nombre: form.nombre.trim(),
     descripcion: form.descripcion.trim(),
+    tipo: form.tipo,
+    productoIds: [...form.productoIds],
+    comprasCada: Number(form.comprasCada),
     vigenteDesde: form.vigenteDesde,
     vigenteHasta: form.vigenteHasta,
   }
@@ -132,8 +173,13 @@ async function save() {
   if (!isAdmin.value) return
   error.value = null
   success.value = null
-  if (!form.nombre.trim() || !form.descripcion.trim() || !form.vigenteDesde || !form.vigenteHasta) {
-    error.value = 'Completá nombre, descripción y vigencia.'
+  const compras = Number(form.comprasCada)
+  if (!form.nombre.trim() || !form.descripcion.trim() || !form.tipo || form.productoIds.length === 0 || !form.vigenteDesde || !form.vigenteHasta) {
+    error.value = 'Completá nombre, descripción, tipo, al menos una comida y vigencia.'
+    return
+  }
+  if (!Number.isInteger(compras) || compras < 1) {
+    error.value = 'Las compras para activar deben ser un entero mayor o igual a 1.'
     return
   }
   if (form.vigenteHasta < form.vigenteDesde) {
@@ -170,7 +216,9 @@ async function desactivar(item: Promocion) {
   }
 }
 
-onMounted(load)
+onMounted(async () => {
+  await Promise.all([load(), loadComidas()])
+})
 </script>
 
 <template>
@@ -178,8 +226,10 @@ onMounted(load)
     <header class="menu-header">
       <div>
         <h1>Promociones</h1>
-        <p v-if="isAdmin">Avisos con vigencia. No modifican el total del pedido.</p>
-        <p v-else>Promociones vigentes hoy.</p>
+        <p v-if="isAdmin">
+          Cada promoción se activa para el cliente al cumplir múltiplos de compras cobradas. No modifica el total.
+        </p>
+        <p v-else>Las que se te activaron por tus pedidos cobrados, en el salón o para llevar.</p>
       </div>
       <div class="header-actions">
         <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>
@@ -233,6 +283,13 @@ onMounted(load)
       data-key="id"
     >
       <Column field="nombre" header="Nombre" />
+      <Column field="tipo" header="Tipo" />
+      <Column header="Incluye">
+        <template #body="{ data }">{{ nombresComida(data) || 'Sin comida' }}</template>
+      </Column>
+      <Column header="Cada">
+        <template #body="{ data }">{{ data.comprasCada }}</template>
+      </Column>
       <Column field="descripcion" header="Descripción" />
       <Column header="Desde">
         <template #body="{ data }">{{ formatFecha(data.vigenteDesde) }}</template>
@@ -266,16 +323,28 @@ onMounted(load)
 
     <section v-else>
       <p v-if="loading">Cargando promociones…</p>
-      <p v-else-if="items.length === 0" class="hint">No hay promociones vigentes.</p>
-      <ul v-else class="promo-list">
-        <li v-for="item in items" :key="item.id" class="nav-card">
-          <span class="nav-title">{{ item.nombre }}</span>
-          <p class="promo-desc">{{ item.descripcion }}</p>
-          <span class="nav-desc">
-            Desde {{ formatFecha(item.vigenteDesde) }} hasta {{ formatFecha(item.vigenteHasta) }}
-          </span>
-        </li>
-      </ul>
+      <p v-else-if="items.length === 0" class="hint">
+        No tenés promociones activas. Se activan cuando tus pedidos cobrados, en el salón o para llevar,
+        llegan justo a un múltiplo (por ejemplo 5, 10 o 15 si la promoción es cada 5). Un pedido en
+        preparación, listo, entregado o cancelado no cuenta. No cambian el total.
+      </p>
+      <template v-else>
+        <p v-if="items[0].comprasCompletadas != null" class="hint">
+          Pedidos cobrados: {{ items[0].comprasCompletadas }}.
+        </p>
+        <ul class="promo-list">
+          <li v-for="item in items" :key="item.id" class="nav-card">
+            <span class="nav-title">{{ item.nombre }}</span>
+            <p class="promo-desc">{{ item.descripcion }}</p>
+            <span class="nav-desc">
+              {{ item.tipo }}<template v-if="nombresComida(item)"> · {{ nombresComida(item) }}</template> · cada {{ item.comprasCada }}
+              {{ item.comprasCada === 1 ? 'compra' : 'compras' }}
+              · activa con {{ item.comprasAlActivar }}
+              · {{ formatFecha(item.vigenteDesde) }} a {{ formatFecha(item.vigenteHasta) }}
+            </span>
+          </li>
+        </ul>
+      </template>
     </section>
 
     <Dialog
@@ -290,6 +359,52 @@ onMounted(load)
 
         <label for="descripcion">Descripción</label>
         <Textarea id="descripcion" v-model="form.descripcion" rows="3" class="w-full" maxlength="500" required />
+
+        <label for="tipo">Tipo</label>
+        <Select
+          id="tipo"
+          v-model="form.tipo"
+          :options="tipoOptions"
+          option-label="label"
+          option-value="value"
+          class="w-full"
+        />
+
+        <label for="producto">Comidas incluidas</label>
+        <MultiSelect
+          id="producto"
+          v-model="form.productoIds"
+          :options="comidas"
+          option-label="nombre"
+          option-value="id"
+          filter
+          display="chip"
+          auto-filter-focus
+          filter-placeholder="Buscar comida"
+          placeholder="Elegí las comidas activas"
+          empty-filter-message="No hay comida con ese nombre"
+          empty-message="No hay comida activa cargada"
+          :loading="comidasLoading"
+          class="w-full"
+        >
+          <template #option="{ option }">
+            <span>{{ option.nombre }}</span>
+            <small class="comida-cat">{{ option.categoria }}</small>
+          </template>
+        </MultiSelect>
+        <p class="hint">Podés elegir todas las que quieras. Solo comida activa, y la lista se filtra mientras escribís.</p>
+
+        <label for="compras">Cada cuántas compras cobradas</label>
+        <InputText
+          id="compras"
+          :model-value="String(form.comprasCada)"
+          type="number"
+          min="1"
+          step="1"
+          class="w-full"
+          required
+          @update:model-value="form.comprasCada = Number($event ?? 0)"
+        />
 
         <label for="desde">Vigente desde</label>
         <InputText id="desde" v-model="form.vigenteDesde" type="date" class="w-full" required />
@@ -322,5 +437,10 @@ onMounted(load)
 
 .promo-desc {
   margin: 0.35rem 0;
+}
+
+.comida-cat {
+  margin-left: 0.5rem;
+  opacity: 0.7;
 }
 </style>

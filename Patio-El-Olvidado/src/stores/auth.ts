@@ -7,6 +7,13 @@ const ACCESS_KEY = 'peo_access_token'
 const REFRESH_KEY = 'peo_refresh_token'
 const USER_KEY = 'peo_user'
 
+function loginErrorMessage(error: unknown, fallback: string): string {
+  const response = (error as { response?: { data?: { message?: string } } })?.response
+  if (response?.data?.message) return response.data.message
+  if (!response) return 'No se pudo contactar al servidor. Recargá la página e intentá de nuevo.'
+  return fallback
+}
+
 function loadUser(): UsuarioAuth | null {
   const raw = localStorage.getItem(USER_KEY)
   if (!raw) return null
@@ -66,10 +73,7 @@ export const useAuthStore = defineStore('auth', () => {
       applyAuthResponse(data)
     } catch (e: unknown) {
       clearSession()
-      const msg =
-        (e as { response?: { data?: { message?: string }; status?: number } })?.response?.data
-          ?.message ?? 'No se pudo iniciar sesión.'
-      error.value = msg
+      error.value = loginErrorMessage(e, 'No se pudo iniciar sesión.')
       throw e
     } finally {
       loading.value = false
@@ -84,10 +88,7 @@ export const useAuthStore = defineStore('auth', () => {
       applyAuthResponse(data)
     } catch (e: unknown) {
       clearSession()
-      const msg =
-        (e as { response?: { data?: { message?: string }; status?: number } })?.response?.data
-          ?.message ?? 'No se pudo iniciar sesión con Google.'
-      error.value = msg
+      error.value = loginErrorMessage(e, 'No se pudo iniciar sesión con Google.')
       throw e
     } finally {
       loading.value = false

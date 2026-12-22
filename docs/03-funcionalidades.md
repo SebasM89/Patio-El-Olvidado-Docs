@@ -7,7 +7,7 @@
 - Gestionar reservas (alta, edición de confirmadas, cancelar y finalizar; agenda del día con filtros en tiempo real de fecha, mesa, cliente y horas; Ver agenda; Limpiar filtros)
 - Gestionar caja (totales del día UTC y, debajo, listado de solo lectura de productos vendidos y ventas cobradas; Admin y Empleado; se entra también desde Pedidos; sin filtros de producto ni método)
 - Gestionar reportes (solo Admin; fechas UTC; Día, Desde/Hasta en tiempo real, Limpiar filtros; ranking de productos cobrados en Ventas; Select Producto con Todos)
-- Gestionar promociones
+- Gestionar promociones (tipo, una o más comidas activas, cada cuántas compras cobradas se activan, vigencia y baja lógica; no modifican el total)
 - Gestionar inventario (alta con cantidad inicial, stock mínimo no mayor que esa cantidad, proveedor obligatorio con opción Otro y precio de compra unitario; cada entrada posterior actualiza el último precio de compra; en edición, si hay stock, el mínimo no puede ser mayor que la cantidad actual; el precio no se edita a mano; búsqueda en tiempo real por nombre, descripción o proveedor; filtro de unidad; filtro de proveedor; si no hay habitual se muestra el de la última entrada)
 - Consultar notificaciones (búsqueda en tiempo real; marcar como leída o no leída; campana global con conteo)
 - Consultar historia del restaurante
@@ -25,11 +25,11 @@
 - Consultar historia del restaurante
 
 ## Cliente
-- El panel `/dashboard` agrupa Salón (Menú, Pedidos, Reservas), Carta y avisos (Promociones, Historia) y Mi cuenta (Mi perfil, Mi historial)
+- El panel `/dashboard` agrupa Salón (Menú, Pedidos, Reservas), Carta y avisos (Promociones activas por sus compras, Historia) y Mi cuenta (Mi perfil, Mi historial)
 - Gestionar perfil en `/mi-perfil` (`GET/PUT /api/auth/me`): nombre, email si la cuenta es Local, teléfono si hay ficha, y contraseña si tiene clave local
 - Ver menú (filtros en tiempo real por búsqueda, categoría y etiqueta; Categoría y Etiqueta son Select con valores de los productos cargados; siempre solo activos; Limpiar filtro)
 - Realizar pedidos (el cliente ve el estado Cobrado; el cobro lo realiza el personal; en `/pedidos` no hay filtros ni columna #; no edita: cancela y crea de nuevo; ve la mesa en la columna Pedido y, si crea Local, elige mesa del catálogo)
 - Reservar mesas (mesa y personas por separado; editar y cancelar las propias confirmadas; sin barra de filtros de staff)
 - Consultar historial en `/mi-historial` (sin columnas # ni Subtotal; visitas acumuladas destacadas)
-- Ver promociones
+- Ver promociones activas para su ficha (cada múltiplo de compras cobradas, en el salón o para llevar)
 - Consultar historia del restaurante

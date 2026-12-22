@@ -3,12 +3,25 @@ using PatioElOlvidado.Domain.Entities;
 namespace PatioElOlvidado.Application.Interfaces;
 
 /// <summary>
-/// Persistencia de Promociones. No aplica descuentos ni decide roles.
+/// Persistencia de Promociones y del vínculo con el cliente. No aplica descuentos ni decide roles.
 /// La baja lógica es Activo = false vía Update; no hay DELETE físico.
 /// </summary>
 public interface IPromocionRepository
 {
     Task<Promocion?> GetByIdAsync(int id, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Pedidos de la ficha en estado Cobrado, Local o ParaLlevar.
+    /// No cuenta EnPreparacion, Listo, Entregado ni Cancelado.
+    /// </summary>
+    Task<int> CountComprasCompletadasAsync(int clienteId, CancellationToken cancellationToken = default);
+
+    Task<ClientePromocion?> GetVinculoAsync(
+        int clienteId,
+        int promocionId,
+        CancellationToken cancellationToken = default);
+
+    Task AddVinculoAsync(ClientePromocion vinculo, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// <paramref name="q"/> null o vacío no filtra (Nombre o Descripcion).

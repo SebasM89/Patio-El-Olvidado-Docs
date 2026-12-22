@@ -69,6 +69,14 @@ Alta de ítem (cantidad inicial obligatoria, stock mínimo no mayor que esa cant
 → Consulta: búsqueda en tiempo real, filtro de unidad, filtro de proveedor, nombre del proveedor (habitual o última entrada) y precio de compra
 → Consulta Empleado: nombre del proveedor y precio de compra en Inventario
 
+Flujo Promociones
+Admin define tipo (Comida, Bebida, Picada o Comida y bebida), cada cuántas compras cobradas se activa, nombre, texto y vigencia
+→ Baja lógica sin borrar la fila
+→ El cliente abre Promociones: cuenta sus pedidos Cobrado, salón o para llevar
+→ Si esa cantidad es múltiplo de las compras de la promoción y la vigencia incluye hoy, la ve y queda el vínculo
+→ Entre múltiplos deja de verla; el vínculo anterior permanece
+→ El total del pedido no cambia
+
 Flujo Notificaciones
 Campana arriba a la derecha en cualquier pantalla de Admin o Empleado, con conteo de no leídas
 → Bandeja propia

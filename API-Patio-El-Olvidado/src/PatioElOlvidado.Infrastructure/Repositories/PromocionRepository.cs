@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using PatioElOlvidado.Application.Interfaces;
 using PatioElOlvidado.Domain.Entities;
+using PatioElOlvidado.Domain.Enums;
 using PatioElOlvidado.Infrastructure.Persistence;
 
 namespace PatioElOlvidado.Infrastructure.Repositories;
@@ -12,7 +13,30 @@ public class PromocionRepository : IPromocionRepository
     public PromocionRepository(AppDbContext db) => _db = db;
 
     public Task<Promocion?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
-        => _db.Promociones.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        => _db.Promociones
+            .Include(x => x.Productos)
+            .ThenInclude(x => x.Producto)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+    public Task<int> CountComprasCompletadasAsync(int clienteId, CancellationToken cancellationToken = default)
+        => _db.Pedidos.CountAsync(
+            p => p.ClienteId == clienteId
+                 && p.Estado == PedidoEstado.Cobrado
+                 && (p.Tipo == PedidoTipo.Local || p.Tipo == PedidoTipo.ParaLlevar),
+            cancellationToken);
+
+    public Task<ClientePromocion?> GetVinculoAsync(
+        int clienteId,
+        int promocionId,
+        CancellationToken cancellationToken = default)
+        => _db.ClientePromociones.FirstOrDefaultAsync(
+            x => x.ClienteId == clienteId && x.PromocionId == promocionId,
+            cancellationToken);
+
+    public async Task AddVinculoAsync(ClientePromocion vinculo, CancellationToken cancellationToken = default)
+    {
+        await _db.ClientePromociones.AddAsync(vinculo, cancellationToken);
+    }
 
     public async Task<IReadOnlyList<Promocion>> ListAsync(
         string? q,
@@ -20,7 +44,10 @@ public class PromocionRepository : IPromocionRepository
         bool? vigente,
         CancellationToken cancellationToken = default)
     {
-        var query = _db.Promociones.AsQueryable();
+        var query = _db.Promociones
+            .Include(x => x.Productos)
+            .ThenInclude(x => x.Producto)
+            .AsQueryable();
 
         if (activo.HasValue)
             query = query.Where(x => x.Activo == activo.Value);
@@ -49,7 +76,8 @@ public class PromocionRepository : IPromocionRepository
             var term = q.Trim();
             query = query.Where(x =>
                 x.Nombre.Contains(term) ||
-                x.Descripcion.Contains(term));
+                x.Descripcion.Contains(term) ||
+                x.Tipo.Contains(term));
         }
 
         return await query

@@ -38,6 +38,8 @@ public class AppDbContext : DbContext
     public DbSet<Proveedor> Proveedores => Set<Proveedor>();
     public DbSet<Notificacion> Notificaciones => Set<Notificacion>();
     public DbSet<Promocion> Promociones => Set<Promocion>();
+    public DbSet<PromocionProducto> PromocionProductos => Set<PromocionProducto>();
+    public DbSet<ClientePromocion> ClientePromociones => Set<ClientePromocion>();
     public DbSet<HistoriaRestaurante> HistoriaRestaurante => Set<HistoriaRestaurante>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
@@ -607,10 +609,18 @@ public class AppDbContext : DbContext
                 t.HasCheckConstraint(
                     "CK_Promociones_Vigencia",
                     "[VigenteHasta] >= [VigenteDesde]");
+                t.HasCheckConstraint(
+                    "CK_Promociones_Tipo",
+                    "[Tipo] IN (N'Comida', N'Bebida', N'Picada', N'Comida y bebida')");
+                t.HasCheckConstraint(
+                    "CK_Promociones_ComprasCada",
+                    "[ComprasCada] >= 1");
             });
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Nombre).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Descripcion).HasMaxLength(500).IsRequired();
+            entity.Property(x => x.Tipo).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.ComprasCada).IsRequired();
             entity.Property(x => x.VigenteDesde).HasColumnType("date").IsRequired();
             entity.Property(x => x.VigenteHasta).HasColumnType("date").IsRequired();
             entity.Property(x => x.Activo)
@@ -618,6 +628,57 @@ public class AppDbContext : DbContext
                 .HasDefaultValue(true);
             entity.HasIndex(x => new { x.Activo, x.VigenteDesde, x.VigenteHasta })
                 .HasDatabaseName("IX_Promociones_Activo_Vigencia");
+        });
+
+        modelBuilder.Entity<PromocionProducto>(entity =>
+        {
+            entity.ToTable("PromocionProductos");
+            entity.HasKey(x => new { x.PromocionId, x.ProductoId });
+            entity.HasOne(x => x.Promocion)
+                .WithMany(x => x.Productos)
+                .HasForeignKey(x => x.PromocionId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PromocionProductos_Promociones");
+            entity.HasOne(x => x.Producto)
+                .WithMany()
+                .HasForeignKey(x => x.ProductoId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PromocionProductos_Productos");
+            entity.HasIndex(x => x.ProductoId)
+                .HasDatabaseName("IX_PromocionProductos_ProductoId");
+        });
+
+        modelBuilder.Entity<ClientePromocion>(entity =>
+        {
+            entity.ToTable("ClientePromociones", t =>
+            {
+                t.HasCheckConstraint(
+                    "CK_ClientePromociones_ComprasAlActivar",
+                    "[ComprasAlActivar] >= 1");
+                t.HasCheckConstraint(
+                    "CK_ClientePromociones_Ciclos",
+                    "[Ciclos] >= 1");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.ComprasAlActivar).IsRequired();
+            entity.Property(x => x.Ciclos).IsRequired();
+            entity.Property(x => x.ActivadaUtc).IsRequired();
+            entity.Property(x => x.ActualizadaUtc).IsRequired();
+            entity.HasIndex(x => new { x.ClienteId, x.PromocionId })
+                .IsUnique()
+                .HasDatabaseName("UX_ClientePromociones_Cliente_Promocion");
+            entity.HasIndex(x => x.PromocionId)
+                .HasDatabaseName("IX_ClientePromociones_PromocionId");
+            entity.HasOne(x => x.Cliente)
+                .WithMany()
+                .HasForeignKey(x => x.ClienteId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_ClientePromociones_Clientes");
+            entity.HasOne(x => x.Promocion)
+                .WithMany()
+                .HasForeignKey(x => x.PromocionId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_ClientePromociones_Promociones");
         });
 
         modelBuilder.Entity<HistoriaRestaurante>(entity =>

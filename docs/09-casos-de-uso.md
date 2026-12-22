@@ -71,7 +71,15 @@ CU13 Consultar notificaciones
 - Un aviso propio se puede marcar como leído o como no leído. El estado Leída / No leída queda visible.
 - En cualquier pantalla de Admin o Empleado hay una campana arriba a la derecha con el número de no leídas. El clic abre `/notificaciones`. El cliente no la ve.
 CU14 Gestionar promociones
-CU15 Ver promociones vigentes
+- Actor: Admin. Empleado y Cliente no crean, editan ni dan de baja.
+- Alta y edición: nombre, descripción, tipo (Comida, Bebida, Picada o Comida y bebida), comprasCada (entero mayor o igual a 1), una o más comidas activas del menú (sin repetir y sin tope; el selector filtra por nombre al escribir), vigenteDesde y vigenteHasta (hasta mayor o igual que desde). En edición también Activo.
+- Baja lógica: Activo = 0. Una segunda baja del mismo id no falla.
+- El catálogo no filtra por las compras del administrador.
+CU15 Ver promociones activas del cliente
+- Actor: Cliente autenticado con ficha. Sin ficha, la lista va vacía.
+- Ve una promoción si está activa, la vigencia incluye hoy UTC y sus pedidos Cobrado (Local y ParaLlevar) son un múltiplo positivo de comprasCada. Con 4, 6 o 9 y comprasCada 5 no la ve; con 5, 10 o 15 sí.
+- No ve inactivas, futuras, vencidas ni las de otra ficha. EnPreparacion, Listo, Entregado y Cancelado no suman.
+- La consulta graba o actualiza ClientePromociones. No cambia el total del pedido ni las visitas.
 CU16 Consultar historia del restaurante
 CU17 Editar historia del restaurante
 CU18 Gestionar usuarios
