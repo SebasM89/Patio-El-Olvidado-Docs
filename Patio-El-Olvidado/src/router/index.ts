@@ -89,13 +89,15 @@ const router = createRouter({
     {
       path: '/clientes',
       name: 'clientes',
-      redirect: () => {
-        const auth = useAuthStore()
-        if (auth.rol === 'Admin') return { path: '/usuarios', query: { seccion: 'clientes' } }
-        return '/dashboard'
-      },
+      component: () => import('../views/ClientesView.vue'),
       meta: {
         requiresAuth: true,
+        roles: ['Admin', 'Empleado'],
+      },
+      beforeEnter: () => {
+        const auth = useAuthStore()
+        if (auth.rol === 'Admin') return { path: '/usuarios', query: { seccion: 'clientes' } }
+        return true
       },
     },
     {

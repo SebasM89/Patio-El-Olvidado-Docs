@@ -221,9 +221,15 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+  flex-wrap: wrap;
   gap: 1rem;
   margin-bottom: 1.25rem;
   padding-right: 3.25rem;
+}
+
+.menu-header > div:first-child {
+  flex: 1 1 12rem;
+  min-width: 0;
 }
 
 .notif-bell {
@@ -276,13 +282,24 @@ body {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.header-actions > * {
+  flex-shrink: 0;
+}
+
+.header-actions .p-button {
+  white-space: nowrap;
 }
 
 .back-link {
   color: #44403c;
   text-decoration: none;
   font-size: 0.9rem;
+  white-space: nowrap;
 }
 
 .filters {
@@ -348,7 +365,8 @@ body {
 .menu-table {
   background: #fff;
   border-radius: 12px;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .product-cell {
@@ -752,4 +770,84 @@ body {
 .resumen-loading {
   margin: 0;
   color: #a8a29e;
+}
+
+.carrito-btn {
+  position: relative;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid #d6d3d1;
+  border-radius: 999px;
+  background: #fff;
+  color: #1c1917;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.carrito-badge {
+  position: absolute;
+  top: -0.3rem;
+  right: -0.3rem;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: #b45309;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.15rem;
+  text-align: center;
+}
+
+.pedir-contador {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.pedir-contador .qty {
+  width: 6.75rem;
+  max-width: calc(100% - 2.5rem);
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.pedir-contador .qty .p-inputnumber-input {
+  width: 100%;
+  min-width: 0;
+}
+
+.carrito-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.carrito-panel label {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.carrito-lineas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.carrito-lineas li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.carrito-lineas .desc {
+  margin: 0.15rem 0 0;
 }

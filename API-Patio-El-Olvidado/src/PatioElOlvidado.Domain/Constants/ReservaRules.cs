@@ -3,7 +3,7 @@ namespace PatioElOlvidado.Domain.Constants;
 /// <summary>RN-06 — solape de reservas confirmadas y zona horaria del restaurante.</summary>
 public static class ReservaRules
 {
-    public const string ZonaIana = "America/Argentina/Buenos_Aires";
+    public const string ZonaIana = "America/Argentina/Cordoba";
     public const string ZonaWindows = "Argentina Standard Time";
 
     private static readonly Lazy<TimeZoneInfo> Zona = new(ResolverZona);

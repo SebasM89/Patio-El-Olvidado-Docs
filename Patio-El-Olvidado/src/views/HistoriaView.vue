@@ -106,7 +106,7 @@ onMounted(load)
         <p>Texto único del restaurante</p>
       </div>
       <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>
+        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
       </div>
     </header>
 

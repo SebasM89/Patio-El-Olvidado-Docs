@@ -106,14 +106,16 @@
 - id
 - tipo (Local | ParaLlevar)
 - estado NVARCHAR(30) NOT NULL (EnPreparacion | Listo | Entregado | Cobrado | Cancelado). CHECK CK_Pedidos_Estado
-- estadoAntesDeCobrado NVARCHAR(30) NULL (interno: Listo | Entregado; snapshot al pasar a Cobrado). CHECK CK_Pedidos_EstadoAntesDeCobrado (NULL o Listo | Entregado). No va a PedidoDto
+- estadoAntesDeCobrado NVARCHAR(30) NULL (interno: EnPreparacion | Listo | Entregado; snapshot al pasar a Cobrado, también si el Cliente cobra en EnPreparacion). CHECK CK_Pedidos_EstadoAntesDeCobrado (NULL o EnPreparacion | Listo | Entregado). No va a PedidoDto. Al anular y reabrir saldo se restaura el snapshot y la columna queda NULL.
 - subtotal
 - total (puede ser menor al subtotal por RN-05 fidelización 10%)
 - clienteId (opcional, FK Clientes ON DELETE SET NULL)
 - visitaContabilizada (idempotencia del ++visitas al cobro)
 - creadoPorUsuarioId
 - fechaCreacion
-- mesaId INT NULL, FK Mesas ON DELETE NO ACTION (FK_Pedidos_Mesas). Local legado puede tener MesaId null; ParaLlevar nunca lleva mesa. CHECK CK_Pedidos_MesaPorTipo: (Tipo = N'ParaLlevar' AND MesaId IS NULL) OR (Tipo = N'Local'). Índice filtrado IX_Pedidos_MesaId WHERE MesaId IS NOT NULL. Sin UNIQUE de mesa. Sin backfill.
+- mesaId INT NULL, FK Mesas ON DELETE NO ACTION (FK_Pedidos_Mesas). Legado: se conserva la columna, FK_Pedidos_Mesas, IX_Pedidos_MesaId y CK_Pedidos_MesaPorTipo. Pedidos nuevos ya no usan mesa: las altas persisten MesaId null. Local legado puede tener MesaId; ParaLlevar nunca lleva mesa. CHECK CK_Pedidos_MesaPorTipo: (Tipo = N'ParaLlevar' AND MesaId IS NULL) OR (Tipo = N'Local'). Índice filtrado IX_Pedidos_MesaId WHERE MesaId IS NOT NULL. Sin UNIQUE de mesa. Sin backfill.
+- personas INT NULL. CHECK CK_Pedidos_Personas: Personas IS NULL OR (Personas >= 1 AND Personas <= 100). CHECK CK_Pedidos_PersonasPorTipo: (Tipo = N'ParaLlevar' AND Personas IS NULL) OR (Tipo = N'Local'). Local legado puede quedar Personas NULL. Sin backfill. Sin índice. Sin FK. ParaLlevar siempre Personas NULL.
+- API/UI: alta y edición Local exigen `personas` 1..100; Local sin personas o null → 400 «El pedido Local requiere la cantidad de personas.»; fuera de 1..100 → 400 «Personas debe estar entre 1 y 100.» ParaLlevar persiste Personas null aunque el body las traiga. `mesaId` del body se ignora y se persiste MesaId null. `PedidoDto` y `CajaVentaCobradaDto` exponen `personas`. `/pedidos` y `/caja` muestran personas (o «Sin personas»), no mesa.
 - promocionId INT NULL, FK Promociones ON DELETE NO ACTION (FK_Pedidos_Promociones). Índice filtrado IX_Pedidos_PromocionId WHERE PromocionId IS NOT NULL. Opcional. No cambia subtotal ni total.
 
 ## DetallePedido
@@ -148,7 +150,7 @@
 - fechaCreacion (DATETIME2, default SYSUTCDATETIME())
 - índice IX_Reservas_AmbienteId_Fecha (AmbienteId, Fecha)
 - Sin MesaId. Sin tabla ReservaMesas.
-- `fecha`, `horaInicio` y `horaFin` se interpretan en America/Argentina/Buenos_Aires (en Windows, Argentina Standard Time si IANA no resuelve). No son UTC.
+- `fecha`, `horaInicio` y `horaFin` se interpretan en America/Argentina/Cordoba (en Windows, Argentina Standard Time si IANA no resuelve). No son UTC.
 - GET de listado o detalle puede persistir el paso de Confirmada a Finalizada cuando ahoraLocal >= Fecha+HoraFin. Cancelada no se modifica.
 
 ## Caja
@@ -252,10 +254,10 @@
 - capacidad (> 0)
 - ubicacion (opcional, máx. 100)
 - ambienteId INT NOT NULL, FK Ambientes ON DELETE NO ACTION (FK_Mesas_Ambientes). Índice IX_Mesas_AmbienteId. Ubicacion no cambia.
-- Sin Activo y sin baja. Admin da de alta (`POST /api/mesas`) y edita (`PUT /api/mesas/{id}`). Empleado y Cliente solo consultan. Bajar la capacidad de una mesa no depende de reservas ni de eventos: esas ocupan el ambiente, no la mesa.
+- Sin Activo y sin baja. El catálogo queda como legado. La UI de `/reservas` no da de alta ni edita mesas. La reserva indica personas y ocupa el ambiente, no la mesa.
 - Catálogo semilla: números 1–4, capacidades 2, 4, 4, 6, AmbienteId = Ambiente 1. Semilla sin cambios si ya hay mesas.
 - Backfill: mesas existentes (incluidas 1–4 y cualquier extra) quedan en Ambiente 1. Después AmbienteId NOT NULL. Si la suma de capacidades de Ambiente 1 supera 100, no se borran mesas.
-- Pedidos.MesaId referencia Mesas(Id) ON DELETE NO ACTION. Un pedido sigue en una sola mesa (RN-19). Reservas y eventos no referencian Mesas.
+- Pedidos.MesaId referencia Mesas(Id) ON DELETE NO ACTION. La columna queda como legado: pedidos nuevos ya no usan mesa y persisten MesaId null. Local legado puede conservar MesaId. Reservas y eventos no referencian Mesas.
 
 ## ReservaMesa (tabla ReservaMesas)
 - Retirada. No existe en el esquema canónico. El parche de bases existentes dropea la tabla, sus FKs e índices después de completar Reservas.AmbienteId. No borra filas de Reservas ni de Mesas.

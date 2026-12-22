@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { notificacionService } from '../services/notificacionService'
 import { useNotificacionesStore } from '../stores/notificaciones'
 import type { Notificacion } from '../types/notificacion'
+import { formatFechaHora } from '../utils/fechaHora'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
@@ -31,8 +32,7 @@ function apiMessage(e: unknown, fallback: string) {
 }
 
 function formatFecha(iso: string | null) {
-  if (!iso) return '—'
-  return new Date(iso).toLocaleString('es-AR')
+  return formatFechaHora(iso)
 }
 
 function estadoLabel(item: Notificacion) {
@@ -128,7 +128,7 @@ onMounted(load)
         <p>Avisos de stock en alerta</p>
       </div>
       <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>
+        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
       </div>
     </header>
 

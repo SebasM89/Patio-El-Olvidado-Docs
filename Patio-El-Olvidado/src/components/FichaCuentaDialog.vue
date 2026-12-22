@@ -3,6 +3,7 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { usuarioService } from '../services/usuarioService'
 import type { RolCatalogo, Usuario, UsuarioPayload } from '../types/usuario'
 import type { Empleado, PuestoCatalogo } from '../types/empleado'
+import { formatFechaHora } from '../utils/fechaHora'
 import FichaEmpleadoDialog from './FichaEmpleadoDialog.vue'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
@@ -74,24 +75,8 @@ function estadoSeverity(estado: string) {
   return 'warn'
 }
 
-function parseUtcInstant(value: string) {
-  const trimmed = value.trim()
-  if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(trimmed)) return new Date(trimmed)
-  if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) return new Date(`${trimmed}Z`)
-  return new Date(trimmed)
-}
-
 function formatAcceso(value: string | null) {
-  if (!value) return '—'
-  return parseUtcInstant(value).toLocaleString('es-AR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  })
+  return formatFechaHora(value)
 }
 
 function apiError(e: unknown, fallback: string) {

@@ -117,11 +117,16 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function logout() {
+    const usuarioId = usuario.value?.id
     try {
       if (refreshToken.value) {
         await authService.logout({ refreshToken: refreshToken.value })
       }
     } finally {
+      if (usuarioId) {
+        const { useCarritoStore } = await import('./carrito')
+        useCarritoStore().vaciarUsuario(usuarioId)
+      }
       clearSession()
     }
   }

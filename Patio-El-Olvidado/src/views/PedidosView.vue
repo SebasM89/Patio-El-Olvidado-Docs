@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { pedidoService } from '../services/pedidoService'
 import { productoService } from '../services/productoService'
 import { pagoService } from '../services/pagoService'
 import { clienteService } from '../services/clienteService'
-import { mesaService } from '../services/reservaService'
 import type { Pedido, PedidoOrden, PedidoPayload, PedidoTipo, PromocionDisponible } from '../types/pedido'
 import type { Producto } from '../types/producto'
 import type { Pago, PagoMetodo } from '../types/pago'
 import type { Cliente } from '../types/cliente'
-import type { Mesa } from '../types/reserva'
+import { formatFechaHora, ZONA_RESTAURANTE } from '../utils/fechaHora'
 import Button from 'primevue/button'
 import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
@@ -22,6 +22,8 @@ import Column from 'primevue/column'
 import Tag from 'primevue/tag'
 
 const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
 const isStaff = computed(() => auth.rol === 'Admin' || auth.rol === 'Empleado')
 const isAdmin = computed(() => auth.rol === 'Admin')
 const isCliente = computed(() => auth.rol === 'Cliente')
@@ -30,7 +32,6 @@ const pedidos = ref<Pedido[]>([])
 const productos = ref<Producto[]>([])
 const productosFiltro = ref<Producto[]>([])
 const clientes = ref<Cliente[]>([])
-const mesas = ref<Mesa[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
 const success = ref<string | null>(null)
@@ -52,20 +53,20 @@ const filters = reactive({
 const rangoAviso = ref<string | null>(null)
 let skipFilterWatch = false
 
-const TZ_BA = 'America/Argentina/Buenos_Aires'
+const TZ_RESTAURANTE = ZONA_RESTAURANTE
 
 const dialogVisible = ref(false)
 const editingId = ref<number | null>(null)
 const form = reactive<{
   tipo: PedidoTipo
   clienteId: number | null
-  mesaId: number | null
+  personas: number | null
   promocionId: number | null
   lineas: { productoId: number | null; cantidad: number }[]
 }>({
   tipo: 'Local',
   clienteId: null,
-  mesaId: null,
+  personas: 2,
   promocionId: null,
   lineas: [{ productoId: null, cantidad: 1 }],
 })
@@ -80,6 +81,11 @@ const cobroForm = reactive<{ metodo: PagoMetodo; monto: number | null }>({
   metodo: 'Efectivo',
   monto: null,
 })
+
+const pagoClienteVisible = ref(false)
+const pagoClientePedido = ref<Pedido | null>(null)
+const pagoClienteMetodo = ref<PagoMetodo>('Efectivo')
+const pagoClienteBusy = ref(false)
 
 const tipoOptions = [
   { label: 'Local', value: 'Local' },
@@ -161,14 +167,7 @@ const etiquetaOrden = computed(() =>
   filters.orden === 'recientes' ? 'Más antiguos primero' : 'Más recientes primero',
 )
 
-const mesaOptions = computed(() =>
-  mesas.value.map((m) => ({
-    label: `Mesa ${m.numero} · ${m.capacidad} pers.${m.ubicacion ? ` · ${m.ubicacion}` : ''}`,
-    value: m.id,
-  })),
-)
-
-const muestraCampoMesa = computed(() => form.tipo === 'Local')
+const muestraCampoPersonas = computed(() => form.tipo === 'Local')
 
 const promocionOptions = computed(() => [
   { label: 'Sin promoción', value: null as number | null },
@@ -240,14 +239,14 @@ function tzOffsetMinutes(utcMs: number, timeZone: string): number {
   return (asUtc - utcSeconds) / 60000
 }
 
-/** Instant UTC de un civil local en Buenos Aires (sin parsear YYYY-MM-DD como UTC). */
+/** Instant UTC de un civil local en San Francisco, Córdoba (sin parsear YYYY-MM-DD como UTC). */
 function civilBaToUtcMs(ymd: string, hour: number, minute: number, second: number, ms: number): number {
   const parsed = parseYmd(ymd)
   if (!parsed) return Number.NaN
   const guess = Date.UTC(parsed.y, parsed.m - 1, parsed.d, hour, minute, second, ms)
-  const offset = tzOffsetMinutes(guess, TZ_BA)
+  const offset = tzOffsetMinutes(guess, TZ_RESTAURANTE)
   let utc = guess - offset * 60000
-  const offset2 = tzOffsetMinutes(utc, TZ_BA)
+  const offset2 = tzOffsetMinutes(utc, TZ_RESTAURANTE)
   if (offset2 !== offset) utc = guess - offset2 * 60000
   return utc
 }
@@ -311,9 +310,10 @@ function estadoSeverity(estado: string) {
   }
 }
 
-function etiquetaMesaPedido(p: Pedido) {
+function etiquetaPersonasPedido(p: Pedido) {
   if (p.tipo !== 'Local') return null
-  return p.mesaNumero != null ? `Mesa ${p.mesaNumero}` : 'Sin mesa'
+  if (p.personas == null) return 'Sin personas'
+  return p.personas === 1 ? '1 persona' : `${p.personas} personas`
 }
 
 function estadoLabel(estado: string) {
@@ -353,15 +353,6 @@ async function loadClientes() {
     clientes.value = data
   } catch {
     /* selector opcional */
-  }
-}
-
-async function loadMesas() {
-  try {
-    const { data } = await mesaService.list()
-    mesas.value = data
-  } catch {
-    /* el alta Local lo mostrará */
   }
 }
 
@@ -450,7 +441,7 @@ function openCreate() {
   editingId.value = null
   form.tipo = 'Local'
   form.clienteId = null
-  form.mesaId = null
+  form.personas = 2
   form.promocionId = null
   promoAviso.value = null
   form.lineas = [{ productoId: null, cantidad: 1 }]
@@ -462,7 +453,7 @@ function openEdit(p: Pedido) {
   editingId.value = p.id
   form.tipo = (p.tipo as PedidoTipo) || 'Local'
   form.clienteId = p.clienteId
-  form.mesaId = p.tipo === 'Local' ? p.mesaId : null
+  form.personas = p.tipo === 'Local' ? p.personas : null
   form.promocionId = p.promocionId
   promoAviso.value = null
   form.lineas = p.detalles.map((d) => ({
@@ -490,14 +481,18 @@ function buildPayload(): PedidoPayload | null {
     return null
   }
   if (form.tipo === 'Local') {
-    if (!form.mesaId) {
-      error.value = 'Elegí una mesa para el pedido Local.'
+    if (form.personas == null) {
+      error.value = 'El pedido Local requiere la cantidad de personas.'
+      return null
+    }
+    if (form.personas < 1 || form.personas > 100) {
+      error.value = 'Personas debe estar entre 1 y 100.'
       return null
     }
     return {
       tipo: form.tipo,
       clienteId: form.clienteId,
-      mesaId: form.mesaId,
+      personas: form.personas,
       promocionId: isStaff.value ? form.promocionId : null,
       detalles,
     }
@@ -572,6 +567,69 @@ function canCobrar(p: Pedido) {
     (p.estado === 'Listo' || p.estado === 'Entregado') &&
     Number(p.saldo) > 0.01
   )
+}
+
+function canPagarCliente(p: Pedido) {
+  return (
+    isCliente.value &&
+    (p.estado === 'EnPreparacion' || p.estado === 'Listo' || p.estado === 'Entregado') &&
+    Number(p.saldo) > 0.01
+  )
+}
+
+function onNuevoPedido() {
+  if (isCliente.value) {
+    void router.push('/menu')
+    return
+  }
+  openCreate()
+}
+
+function openPagoCliente(p: Pedido) {
+  if (!canPagarCliente(p)) return
+  pagoClientePedido.value = p
+  pagoClienteMetodo.value = 'Efectivo'
+  pagoClienteVisible.value = true
+}
+
+async function pagarSaldoCliente() {
+  if (!pagoClientePedido.value) return
+  const saldo = Number(pagoClientePedido.value.saldo)
+  if (!(saldo > 0.01)) {
+    error.value = 'El pedido no tiene saldo pendiente.'
+    return
+  }
+  pagoClienteBusy.value = true
+  error.value = null
+  success.value = null
+  try {
+    await pagoService.create({
+      pedidoId: pagoClientePedido.value.id,
+      metodo: pagoClienteMetodo.value,
+      monto: Number(saldo.toFixed(2)),
+    })
+    success.value = `Pedido #${pagoClientePedido.value.id} cobrado.`
+    pagoClienteVisible.value = false
+    await load()
+  } catch (e: unknown) {
+    const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
+    error.value = msg ?? 'No se pudo registrar el pago.'
+  } finally {
+    pagoClienteBusy.value = false
+  }
+}
+
+function aplicarAvisoRuta() {
+  const aviso = typeof route.query.aviso === 'string' ? route.query.aviso : ''
+  const detalle = typeof route.query.detalle === 'string' ? route.query.detalle : ''
+  if (aviso === 'confirmado') success.value = 'Pedido confirmado. Quedó en preparación.'
+  else if (aviso === 'cobrado') success.value = 'Pedido cobrado.'
+  else if (aviso === 'cobro-fallido') {
+    error.value = detalle || 'El pedido quedó en preparación. Podés reintentar el pago.'
+  }
+  if (aviso) {
+    void router.replace({ path: '/pedidos' })
+  }
 }
 
 function canVerPagos(p: Pedido) {
@@ -719,7 +777,11 @@ watch(
 watch(
   () => form.tipo,
   (tipo) => {
-    if (tipo !== 'Local') form.mesaId = null
+    if (tipo !== 'Local') {
+      form.personas = null
+      return
+    }
+    if (form.personas == null && editingId.value == null) form.personas = 2
   },
 )
 
@@ -742,8 +804,8 @@ onMounted(async () => {
   }
   if (isStaff.value) await loadProductosFiltro()
   await loadClientes()
-  await loadMesas()
   await load()
+  aplicarAvisoRuta()
 })
 </script>
 
@@ -755,9 +817,9 @@ onMounted(async () => {
         <p>{{ isCliente ? 'Tus pedidos' : 'Local y para llevar · Cobro' }}</p>
       </div>
       <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>
+        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
         <RouterLink v-if="isStaff" to="/caja" class="back-link">Caja del día</RouterLink>
-        <Button label="Nuevo pedido" icon="pi pi-plus" @click="openCreate" />
+        <Button label="Nuevo pedido" icon="pi pi-plus" @click="onNuevoPedido" />
       </div>
     </header>
 
@@ -901,12 +963,12 @@ onMounted(async () => {
       </Column>
       <Column header="Fecha">
         <template #body="{ data }">
-          {{ new Date(data.fechaCreacion).toLocaleString('es-AR') }}
+          {{ formatFechaHora(data.fechaCreacion) }}
         </template>
       </Column>
       <Column header="Pedido">
         <template #body="{ data }">
-          <div v-if="etiquetaMesaPedido(data)" class="pedido-mesa">{{ etiquetaMesaPedido(data) }}</div>
+          <div v-if="etiquetaPersonasPedido(data)" class="pedido-mesa">{{ etiquetaPersonasPedido(data) }}</div>
           <ul class="lineas-mini">
             <li v-for="d in data.detalles" :key="d.id">
               {{ d.cantidad }}× {{ d.productoNombre || `#${d.productoId}` }}
@@ -953,6 +1015,14 @@ onMounted(async () => {
               @click="openCobro(data)"
             />
             <Button
+              v-if="canPagarCliente(data)"
+              label="Pagar"
+              size="small"
+              severity="help"
+              text
+              @click="openPagoCliente(data)"
+            />
+            <Button
               v-if="canVerPagos(data)"
               label="Pagos"
               size="small"
@@ -976,10 +1046,12 @@ onMounted(async () => {
 
     <p v-if="isCliente" class="hint">
       Como cliente solo ves tus propios pedidos. No podés editarlos: cancelá el pedido y creá uno
-      nuevo. Podés cancelar mientras estén en preparación. El cobro lo realiza el personal.
+      nuevo desde el menú. Podés cancelar mientras estén en preparación. Podés pagar el saldo
+      completo de un pedido propio pendiente.
     </p>
 
     <Dialog
+      v-if="isStaff"
       v-model:visible="dialogVisible"
       :header="dialogTitle"
       modal
@@ -996,16 +1068,16 @@ onMounted(async () => {
           class="w-full"
         />
 
-        <template v-if="muestraCampoMesa">
-          <label for="mesaPedido">Mesa</label>
-          <Select
-            id="mesaPedido"
-            v-model="form.mesaId"
-            :options="mesaOptions"
-            option-label="label"
-            option-value="value"
+        <template v-if="muestraCampoPersonas">
+          <label for="personasPedido">Personas</label>
+          <InputNumber
+            id="personasPedido"
+            v-model="form.personas"
+            :min="1"
+            :max="100"
+            show-buttons
             class="w-full"
-            placeholder="Elegí una mesa"
+            placeholder="Cantidad de personas"
           />
         </template>
 
@@ -1154,6 +1226,39 @@ onMounted(async () => {
           <Button type="button" label="Cerrar" @click="cobroVisible = false" />
         </div>
       </div>
+    </Dialog>
+
+    <Dialog
+      v-if="isCliente"
+      v-model:visible="pagoClienteVisible"
+      :header="pagoClientePedido ? `Pagar pedido #${pagoClientePedido.id}` : 'Pagar'"
+      modal
+      :style="{ width: 'min(420px, 95vw)' }"
+    >
+      <form v-if="pagoClientePedido" class="product-form" @submit.prevent="pagarSaldoCliente">
+        <p>
+          Saldo a pagar: <strong>{{ money(pagoClientePedido.saldo) }}</strong>
+        </p>
+        <label for="metodoPagoCliente">Método</label>
+        <Select
+          id="metodoPagoCliente"
+          v-model="pagoClienteMetodo"
+          :options="metodoOptions"
+          option-label="label"
+          option-value="value"
+          class="w-full"
+        />
+        <div class="form-actions">
+          <Button
+            type="button"
+            label="Cerrar"
+            severity="secondary"
+            text
+            @click="pagoClienteVisible = false"
+          />
+          <Button type="submit" label="Pagar saldo completo" :loading="pagoClienteBusy" />
+        </div>
+      </form>
     </Dialog>
   </div>
 </template>

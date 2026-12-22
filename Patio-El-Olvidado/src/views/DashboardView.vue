@@ -23,7 +23,7 @@ const welcome = computed(() => {
     case 'Admin':
       return 'Panel administrador'
     default:
-      return 'Dashboard'
+      return 'Menú principal'
   }
 })
 
@@ -93,7 +93,7 @@ const gruposAdmin = computed(() => [
   {
     id: 'salon',
     titulo: 'Salón',
-    descripcion: 'Pedidos, mesas y carta',
+    descripcion: 'Pedidos, reservas y carta',
     items: [
       {
         to: '/pedidos',
@@ -120,6 +120,45 @@ const gruposAdmin = computed(() => [
 ])
 
 const gruposEmpleado = computed(() => [
+  {
+    id: 'clientes',
+    titulo: 'Clientes',
+    descripcion: 'Alta de clientes',
+    items: [
+      {
+        to: '/clientes',
+        titulo: 'Clientes',
+        desc: 'Registrar clientes para pedidos y reservas',
+      },
+    ],
+  },
+  {
+    id: 'salon',
+    titulo: 'Salón',
+    descripcion: 'Pedidos, reservas y carta',
+    items: [
+      {
+        to: '/pedidos',
+        titulo: 'Pedidos',
+        desc: 'Gestionar pedidos local / para llevar y cobrar',
+      },
+      {
+        to: '/reservas',
+        titulo: 'Reservas',
+        desc: 'Agenda del día, alta, cancelación y cierre',
+      },
+      {
+        to: '/eventos',
+        titulo: 'Eventos',
+        desc: 'Personas y ambiente; el cupo es la capacidad libre',
+      },
+      {
+        to: '/menu',
+        titulo: 'Gestión de menú',
+        desc: 'Ver catálogo',
+      },
+    ],
+  },
   {
     id: 'admin',
     titulo: 'Administración',
@@ -163,33 +202,6 @@ const gruposEmpleado = computed(() => [
     ],
   },
   {
-    id: 'salon',
-    titulo: 'Salón',
-    descripcion: 'Pedidos, mesas y carta',
-    items: [
-      {
-        to: '/pedidos',
-        titulo: 'Pedidos',
-        desc: 'Gestionar pedidos local / para llevar y cobrar',
-      },
-      {
-        to: '/reservas',
-        titulo: 'Reservas',
-        desc: 'Agenda del día, alta, cancelación y cierre',
-      },
-      {
-        to: '/eventos',
-        titulo: 'Eventos',
-        desc: 'Personas y ambiente; el cupo es la capacidad libre',
-      },
-      {
-        to: '/menu',
-        titulo: 'Gestión de menú',
-        desc: 'Ver catálogo',
-      },
-    ],
-  },
-  {
     id: 'personal',
     titulo: 'Personal',
     descripcion: 'Horas propias',
@@ -207,17 +219,17 @@ const gruposCliente = computed(() => [
   {
     id: 'salon',
     titulo: 'Salón',
-    descripcion: 'Carta, pedidos y mesas',
+    descripcion: 'Carta, pedidos y reservas',
     items: [
       {
         to: '/menu',
         titulo: 'Menú',
-        desc: 'Ver catálogo de productos',
+        desc: 'Ver catálogo, armar el carrito y pedir',
       },
       {
         to: '/pedidos',
         titulo: 'Pedidos',
-        desc: 'Crear, seguir y cancelar tus pedidos',
+        desc: 'Seguir, pagar y cancelar tus pedidos',
       },
       {
         to: '/reservas',

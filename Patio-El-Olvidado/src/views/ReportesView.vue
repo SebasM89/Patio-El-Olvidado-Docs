@@ -322,7 +322,7 @@ onMounted(() => {
         <p>Ventas, caja y nómina. Fechas en UTC.</p>
       </div>
       <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>
+        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
         <Button label="Actualizar" icon="pi pi-refresh" :loading="loading" @click="actualizar" />
       </div>
     </header>

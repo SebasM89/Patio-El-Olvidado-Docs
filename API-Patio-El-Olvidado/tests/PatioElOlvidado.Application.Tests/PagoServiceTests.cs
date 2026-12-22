@@ -36,14 +36,13 @@ public class PagoServiceTests
             new PedidoRepository(db),
             new ProductoRepository(db),
             new ClienteRepository(db),
-            new MesaRepository(db),
             new PromocionRepository(db),
             new UnitOfWork(db));
 
         var created = await pedidoService.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = producto.Id, Cantidad = (int)cantidad }]
         }, creadoPorUsuarioId: 1);
 
@@ -168,13 +167,12 @@ public class PagoServiceTests
             new PedidoRepository(db),
             new ProductoRepository(db),
             new ClienteRepository(db),
-            new MesaRepository(db),
             new PromocionRepository(db),
             new UnitOfWork(db));
         var created = await pedidoService.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = producto.Id, Cantidad = 1 }]
         }, 1);
 
@@ -268,7 +266,6 @@ public class PagoServiceTests
             new PedidoRepository(db),
             new ProductoRepository(db),
             new ClienteRepository(db),
-            new MesaRepository(db),
             new PromocionRepository(db),
             new UnitOfWork(db));
         var pagos = new PagoService(
@@ -281,7 +278,7 @@ public class PagoServiceTests
         var created = await pedidos.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             ClienteId = cliente.Id,
             Detalles = [new DetallePedidoLineRequest { ProductoId = producto.Id, Cantidad = 2 }]
         }, 1);
@@ -449,5 +446,148 @@ public class PagoServiceTests
         var actualizado = await db.Pedidos.FirstAsync(p => p.Id == pedido.Id);
         Assert.Equal(PedidoEstado.Listo, actualizado.Estado);
         Assert.Null(actualizado.EstadoAntesDeCobrado);
+    }
+
+    [Fact]
+    public async Task Create_Cliente_PropioEnPreparacion_PasaACobrado_RN17()
+    {
+        var (pagos, _, db, pedido) = await CreateSutWithPedidoClienteAsync(usuarioId: 20);
+
+        await pagos.CreateAsync(
+            new CreatePagoRequest
+            {
+                PedidoId = pedido.Id,
+                Metodo = PagoMetodo.Efectivo,
+                Monto = pedido.Total
+            },
+            usuarioId: 20,
+            rol: RolesSistema.Cliente);
+
+        var actualizado = await db.Pedidos.FirstAsync(p => p.Id == pedido.Id);
+        Assert.Equal(PedidoEstado.Cobrado, actualizado.Estado);
+        Assert.Equal(PedidoEstado.EnPreparacion, actualizado.EstadoAntesDeCobrado);
+        Assert.Equal(1, await db.Pagos.CountAsync());
+    }
+
+    [Fact]
+    public async Task Create_Cliente_Parcial_Throws400()
+    {
+        var (pagos, _, _, pedido) = await CreateSutWithPedidoClienteAsync(usuarioId: 20);
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            pagos.CreateAsync(
+                new CreatePagoRequest
+                {
+                    PedidoId = pedido.Id,
+                    Metodo = PagoMetodo.Tarjeta,
+                    Monto = 100m
+                },
+                usuarioId: 20,
+                rol: RolesSistema.Cliente));
+
+        Assert.Equal(400, ex.StatusCode);
+        Assert.Equal("El cliente debe pagar el saldo completo.", ex.Message);
+    }
+
+    [Fact]
+    public async Task Create_Cliente_PedidoAjeno_Throws404()
+    {
+        var (pagos, _, _, pedido) = await CreateSutWithPedidoClienteAsync(usuarioId: 20);
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            pagos.CreateAsync(
+                new CreatePagoRequest
+                {
+                    PedidoId = pedido.Id,
+                    Metodo = PagoMetodo.Efectivo,
+                    Monto = pedido.Total
+                },
+                usuarioId: 21,
+                rol: RolesSistema.Cliente));
+
+        Assert.Equal(404, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_Staff_EnPreparacion_Throws409()
+    {
+        var (pagos, _, _, pedido) = await CreateSutWithPedidoClienteAsync(usuarioId: 20);
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            pagos.CreateAsync(
+                new CreatePagoRequest
+                {
+                    PedidoId = pedido.Id,
+                    Metodo = PagoMetodo.Efectivo,
+                    Monto = pedido.Total
+                },
+                usuarioId: 1,
+                rol: RolesSistema.Admin));
+
+        Assert.Equal(409, ex.StatusCode);
+        Assert.Contains("Listo o Entregado", ex.Message);
+    }
+
+    [Fact]
+    public async Task Anular_CobradoEnPreparacion_RestauraEnPreparacion_RN17()
+    {
+        var (pagos, _, db, pedido) = await CreateSutWithPedidoClienteAsync(usuarioId: 20);
+        var pago = await pagos.CreateAsync(
+            new CreatePagoRequest
+            {
+                PedidoId = pedido.Id,
+                Metodo = PagoMetodo.Transferencia,
+                Monto = pedido.Total
+            },
+            usuarioId: 20,
+            rol: RolesSistema.Cliente);
+
+        await pagos.AnularAsync(pago.Id);
+
+        var actualizado = await db.Pedidos.FirstAsync(p => p.Id == pedido.Id);
+        Assert.Equal(PedidoEstado.EnPreparacion, actualizado.Estado);
+        Assert.Null(actualizado.EstadoAntesDeCobrado);
+    }
+
+    private static async Task<(PagoService Pagos, PedidoService Pedidos, AppDbContext Db, Pedido Pedido)> CreateSutWithPedidoClienteAsync(
+        int usuarioId)
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+        var db = new AppDbContext(options);
+        var producto = new Producto
+        {
+            Nombre = "Empanada",
+            Precio = 1000m,
+            Categoria = "Entradas",
+            Activo = true
+        };
+        db.Productos.Add(producto);
+        await db.SaveChangesAsync();
+
+        var pedidoService = new PedidoService(
+            new PedidoRepository(db),
+            new ProductoRepository(db),
+            new ClienteRepository(db),
+            new PromocionRepository(db),
+            new UnitOfWork(db));
+
+        var created = await pedidoService.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.Local,
+            Personas = 2,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = producto.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: usuarioId, rol: RolesSistema.Cliente);
+
+        var pedido = await db.Pedidos.FirstAsync(p => p.Id == created.Id);
+        var pagoService = new PagoService(
+            new PagoRepository(db),
+            new CajaRepository(db),
+            new PedidoRepository(db),
+            new ClienteRepository(db),
+            new UnitOfWork(db));
+
+        return (pagoService, pedidoService, db, pedido);
     }
 }

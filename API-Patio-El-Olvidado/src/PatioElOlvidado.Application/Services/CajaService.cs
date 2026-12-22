@@ -119,6 +119,7 @@ public class CajaService : ICajaService
                     PedidoId = p.Id,
                     Tipo = p.Tipo,
                     MesaNumero = p.Tipo == PedidoTipo.Local ? p.Mesa?.Numero : null,
+                    Personas = p.Tipo == PedidoTipo.Local ? p.Personas : null,
                     Total = p.Total,
                     FechaCobro = fechaCobro,
                     Lineas = p.Detalles

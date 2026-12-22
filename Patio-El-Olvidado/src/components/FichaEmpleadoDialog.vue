@@ -10,6 +10,7 @@ import type {
   LiquidacionPreview,
   PuestoCatalogo,
 } from '../types/empleado'
+import { formatFechaHora, hoyIso, inicioMesIso } from '../utils/fechaHora'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
@@ -59,8 +60,8 @@ const form = reactive({
 })
 
 const periodo = reactive({
-  desde: fechaLocalYmd(new Date(new Date().getFullYear(), new Date().getMonth(), 1)),
-  hasta: fechaLocalYmd(),
+  desde: inicioMesIso(),
+  hasta: hoyIso(),
 })
 
 const cargaForm = reactive({
@@ -101,30 +102,8 @@ function hoyUtc() {
   return new Date().toISOString().slice(0, 10)
 }
 
-function fechaLocalYmd(d = new Date()) {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
-
-function parseUtcInstant(value: string) {
-  const trimmed = value.trim()
-  if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(trimmed)) return new Date(trimmed)
-  if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) return new Date(`${trimmed}Z`)
-  return new Date(trimmed)
-}
-
 function formatFechaHoraLocal(value: string | null) {
-  if (!value) return '—'
-  return parseUtcInstant(value).toLocaleString('es-AR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
+  return formatFechaHora(value)
 }
 
 function formatFechaCivil(value: string) {
@@ -160,9 +139,8 @@ function fillForm(e: Empleado) {
 }
 
 function periodoPorDefecto() {
-  const hoy = new Date()
-  periodo.desde = fechaLocalYmd(new Date(hoy.getFullYear(), hoy.getMonth(), 1))
-  periodo.hasta = fechaLocalYmd(hoy)
+  periodo.desde = inicioMesIso()
+  periodo.hasta = hoyIso()
 }
 
 let previewSeq = 0

@@ -241,7 +241,7 @@ onMounted(async () => {
         <p v-else>Las que se te activaron por tus pedidos cobrados, en el salón o para llevar.</p>
       </div>
       <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>
+        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
         <Button v-if="isAdmin" label="Nueva promoción" icon="pi pi-plus" @click="openCreate" />
       </div>
     </header>

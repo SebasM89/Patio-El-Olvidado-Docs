@@ -10,6 +10,7 @@ import type { RolCatalogo, Usuario, UsuarioPayload, UsuarioResumen } from '../ty
 import type { Empleado, PuestoCatalogo } from '../types/empleado'
 import type { Proveedor } from '../types/proveedor'
 import type { HistorialConsumoItem } from '../types/cliente'
+import { formatFechaHora } from '../utils/fechaHora'
 import FichaEmpleadoDialog from '../components/FichaEmpleadoDialog.vue'
 import FichaCuentaDialog from '../components/FichaCuentaDialog.vue'
 import FichaProveedorDialog from '../components/FichaProveedorDialog.vue'
@@ -228,32 +229,8 @@ function estadoSeverity(estado: string) {
   return 'warn'
 }
 
-function parseUtcInstant(value: string) {
-  const trimmed = value.trim()
-  if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(trimmed)) return new Date(trimmed)
-  if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) return new Date(`${trimmed}Z`)
-  return new Date(trimmed)
-}
-
-function formatFechaHoraLocal(value: string | null) {
-  if (!value) return '—'
-  return parseUtcInstant(value).toLocaleString('es-AR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  })
-}
-
 function formatAcceso(value: string | null) {
-  return formatFechaHoraLocal(value)
-}
-
-function formatFechaHora(value: string | null) {
-  return formatFechaHoraLocal(value)
+  return formatFechaHora(value)
 }
 
 function formatFechaCivil(value: string) {
@@ -870,7 +847,7 @@ onUnmounted(() => {
         <p>Cuentas, personal, proveedores, horas y liquidaciones (solo administrador)</p>
       </div>
       <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>
+        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
         <Button
           v-if="isAdmin"
           label="Nuevo usuario"
@@ -1370,7 +1347,7 @@ onUnmounted(() => {
         <Column field="pedidoId" header="#" style="width: 4rem" />
         <Column header="Fecha">
           <template #body="{ data }">
-            {{ new Date(data.fechaCreacion).toLocaleString('es-AR') }}
+            {{ formatFechaHora(data.fechaCreacion) }}
           </template>
         </Column>
         <Column field="tipo" header="Tipo" />

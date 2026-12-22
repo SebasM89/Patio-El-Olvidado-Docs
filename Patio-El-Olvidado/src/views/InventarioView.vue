@@ -4,6 +4,7 @@ import { useAuthStore } from '../stores/auth'
 import { inventarioService } from '../services/inventarioService'
 import { proveedorService } from '../services/proveedorService'
 import type { Proveedor } from '../types/proveedor'
+import { formatFechaHora } from '../utils/fechaHora'
 import type {
   CreateStockItemPayload,
   MovimientoStock,
@@ -440,7 +441,7 @@ onUnmounted(() => {
         <p>Stock, movimientos, proveedor habitual y alertas</p>
       </div>
       <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>
+        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
         <Button v-if="isAdmin" label="Nuevo ítem" icon="pi pi-plus" @click="openCreate" />
       </div>
     </header>
@@ -725,7 +726,7 @@ onUnmounted(() => {
       <p v-if="historialItem" class="hint">Proveedor habitual: {{ proveedorHabitualLabel(historialItem) }}</p>
       <DataTable :value="historial" :loading="historialLoading" striped-rows data-key="id">
         <Column header="Fecha">
-          <template #body="{ data }">{{ new Date(data.fechaUtc).toLocaleString('es-AR') }}</template>
+          <template #body="{ data }">{{ formatFechaHora(data.fechaUtc) }}</template>
         </Column>
         <Column field="tipo" header="Tipo" />
         <Column header="Cantidad adquirida">

@@ -41,7 +41,6 @@ public class PedidoServiceTests
             new PedidoRepository(db),
             new ProductoRepository(db),
             new ClienteRepository(db),
-            new MesaRepository(db),
             new PromocionRepository(db),
             new UnitOfWork(db));
         return (service, db, activo, inactivo, mesa);
@@ -50,12 +49,12 @@ public class PedidoServiceTests
     [Fact]
     public async Task Create_CalculatesTotales_WithSnapshotPrecio()
     {
-        var (service, _, activo, _, mesa) = CreateSut();
+        var (service, _, activo, _, _) = CreateSut();
 
         var created = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles =
             [
                 new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 2 },
@@ -69,8 +68,9 @@ public class PedidoServiceTests
         Assert.Equal(2, created.Detalles.Count);
         Assert.All(created.Detalles, d => Assert.Equal(1000m, d.PrecioUnitario));
         Assert.Equal(10, created.CreadoPorUsuarioId);
-        Assert.Equal(mesa.Id, created.MesaId);
-        Assert.Equal(mesa.Numero, created.MesaNumero);
+        Assert.Equal(2, created.Personas);
+        Assert.Null(created.MesaId);
+        Assert.Null(created.MesaNumero);
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public class PedidoServiceTests
         var created = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 1);
 
@@ -127,7 +127,7 @@ public class PedidoServiceTests
         var created = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 1);
 
@@ -167,7 +167,7 @@ public class PedidoServiceTests
         await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 99);
 
@@ -226,7 +226,7 @@ public class PedidoServiceTests
         var created = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 5);
 
@@ -246,6 +246,7 @@ public class PedidoServiceTests
         Assert.Equal(3, updated.Detalles[0].Cantidad);
         Assert.Null(updated.MesaId);
         Assert.Null(updated.MesaNumero);
+        Assert.Null(updated.Personas);
     }
 
     [Fact]
@@ -265,7 +266,7 @@ public class PedidoServiceTests
         var created = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             ClienteId = cliente.Id,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 2 }]
         }, creadoPorUsuarioId: 1);
@@ -293,7 +294,7 @@ public class PedidoServiceTests
         var created = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             ClienteId = cliente.Id,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 2 }]
         }, creadoPorUsuarioId: 1);
@@ -313,7 +314,7 @@ public class PedidoServiceTests
             service.CreateAsync(new CreatePedidoRequest
             {
                 Tipo = PedidoTipo.Local,
-                MesaId = mesa.Id,
+                Personas = 2,
                 ClienteId = 9999,
                 Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
             }, creadoPorUsuarioId: 1));
@@ -339,7 +340,7 @@ public class PedidoServiceTests
             service.CreateAsync(new CreatePedidoRequest
             {
                 Tipo = PedidoTipo.Local,
-                MesaId = mesa.Id,
+                Personas = 2,
                 ClienteId = cliente.Id,
                 Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
             }, creadoPorUsuarioId: 1));
@@ -357,7 +358,7 @@ public class PedidoServiceTests
         var pedidoA = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             ClienteId = clienteA.Id,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 1);
@@ -370,7 +371,7 @@ public class PedidoServiceTests
         await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 1);
 
@@ -392,14 +393,14 @@ public class PedidoServiceTests
         await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             ClienteId = cliente.Id,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 1);
         await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 1);
 
@@ -440,7 +441,7 @@ public class PedidoServiceTests
         await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             ClienteId = conPedido.Id,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 1);
@@ -461,7 +462,7 @@ public class PedidoServiceTests
         var pedido = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             ClienteId = cliente.Id,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 1);
@@ -487,7 +488,7 @@ public class PedidoServiceTests
         var localPrep = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             ClienteId = cliente.Id,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 1);
@@ -533,7 +534,7 @@ public class PedidoServiceTests
         var propio = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             ClienteId = clienteA.Id,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 20);
@@ -567,7 +568,7 @@ public class PedidoServiceTests
         var created = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 2 }]
         }, creadoPorUsuarioId: 1);
 
@@ -592,7 +593,7 @@ public class PedidoServiceTests
         var created = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 2 }]
         }, creadoPorUsuarioId: 1);
         await AddPagoAsync(db, created.Id, 800m, PagoEstado.Completado);
@@ -614,7 +615,7 @@ public class PedidoServiceTests
         var created = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 2 }]
         }, creadoPorUsuarioId: 1);
         await AddPagoAsync(db, created.Id, 2000m, PagoEstado.Completado);
@@ -636,7 +637,7 @@ public class PedidoServiceTests
         var created = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 2 }]
         }, creadoPorUsuarioId: 1);
         await AddPagoAsync(db, created.Id, 2000m, PagoEstado.Anulado);
@@ -659,7 +660,7 @@ public class PedidoServiceTests
         var created = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 1);
         await service.CambiarEstadoAsync(
@@ -689,7 +690,7 @@ public class PedidoServiceTests
         var created = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 1);
         await service.CambiarEstadoAsync(
@@ -723,7 +724,7 @@ public class PedidoServiceTests
         var cobrado = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 1);
         await service.CambiarEstadoAsync(
@@ -739,7 +740,7 @@ public class PedidoServiceTests
         await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 1);
 
@@ -754,7 +755,7 @@ public class PedidoServiceTests
     }
 
     [Fact]
-    public async Task Create_LocalSinMesaId_Throws400_RN19()
+    public async Task Create_LocalSinPersonas_Throws400_RN19()
     {
         var (service, _, activo, _, _) = CreateSut();
 
@@ -766,12 +767,14 @@ public class PedidoServiceTests
             }, creadoPorUsuarioId: 1));
 
         Assert.Equal(400, ex.StatusCode);
+        Assert.Equal("El pedido Local requiere la cantidad de personas.", ex.Message);
     }
 
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
-    public async Task Create_LocalMesaIdNoPositivo_Throws400_RN19(int mesaId)
+    [InlineData(101)]
+    public async Task Create_LocalPersonasFueraDeRango_Throws400_RN19(int personas)
     {
         var (service, _, activo, _, _) = CreateSut();
 
@@ -779,32 +782,37 @@ public class PedidoServiceTests
             service.CreateAsync(new CreatePedidoRequest
             {
                 Tipo = PedidoTipo.Local,
-                MesaId = mesaId,
+                Personas = personas,
                 Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
             }, creadoPorUsuarioId: 1));
 
         Assert.Equal(400, ex.StatusCode);
+        Assert.Equal("Personas debe estar entre 1 y 100.", ex.Message);
     }
 
     [Fact]
-    public async Task Create_LocalMesaInexistente_Throws400_RN19()
+    public async Task Create_Local_IgnoraMesaId_PersisteMesaNull_RN19()
     {
-        var (service, _, activo, _, _) = CreateSut();
+        var (service, db, activo, _, mesa) = CreateSut();
 
-        var ex = await Assert.ThrowsAsync<AppException>(() =>
-            service.CreateAsync(new CreatePedidoRequest
-            {
-                Tipo = PedidoTipo.Local,
-                MesaId = 9999,
-                Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
-            }, creadoPorUsuarioId: 1));
+        var created = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.Local,
+            MesaId = mesa.Id,
+            Personas = 3,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 1);
 
-        Assert.Equal(400, ex.StatusCode);
-        Assert.Contains("Mesa", ex.Message);
+        Assert.Equal(3, created.Personas);
+        Assert.Null(created.MesaId);
+        Assert.Null(created.MesaNumero);
+        var entity = await db.Pedidos.SingleAsync(p => p.Id == created.Id);
+        Assert.Null(entity.MesaId);
+        Assert.Equal(3, entity.Personas);
     }
 
     [Fact]
-    public async Task Create_ParaLlevar_IgnoraMesaId_PersisteNull_RN19()
+    public async Task Create_ParaLlevar_IgnoraPersonasYMesa_PersisteNull_RN19()
     {
         var (service, db, activo, _, mesa) = CreateSut();
 
@@ -812,47 +820,50 @@ public class PedidoServiceTests
         {
             Tipo = PedidoTipo.ParaLlevar,
             MesaId = mesa.Id,
+            Personas = 4,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 1);
 
+        Assert.Null(created.Personas);
         Assert.Null(created.MesaId);
         Assert.Null(created.MesaNumero);
         var entity = await db.Pedidos.SingleAsync(p => p.Id == created.Id);
+        Assert.Null(entity.Personas);
         Assert.Null(entity.MesaId);
     }
 
     [Fact]
-    public async Task Create_DosLocal_PuedenCompartirMesa_RN19()
+    public async Task Create_DosLocal_NoOcupanCupo_RN19()
     {
-        var (service, _, activo, _, mesa) = CreateSut();
+        var (service, _, activo, _, _) = CreateSut();
 
         var a = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 1);
         var b = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 4,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 2 }]
         }, creadoPorUsuarioId: 1);
 
-        Assert.Equal(mesa.Id, a.MesaId);
-        Assert.Equal(mesa.Id, b.MesaId);
-        Assert.Equal(mesa.Numero, a.MesaNumero);
-        Assert.Equal(mesa.Numero, b.MesaNumero);
+        Assert.Equal(2, a.Personas);
+        Assert.Equal(4, b.Personas);
+        Assert.Null(a.MesaId);
+        Assert.Null(b.MesaId);
     }
 
     [Fact]
-    public async Task Update_LocalSinMesa_Throws400_RN19()
+    public async Task Update_LocalSinPersonas_Throws400_RN19()
     {
-        var (service, _, activo, _, mesa) = CreateSut();
+        var (service, _, activo, _, _) = CreateSut();
         var created = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 1);
 
@@ -868,19 +879,20 @@ public class PedidoServiceTests
                 RolesSistema.Admin));
 
         Assert.Equal(400, ex.StatusCode);
+        Assert.Equal("El pedido Local requiere la cantidad de personas.", ex.Message);
     }
 
     [Fact]
-    public async Task Update_ParaLlevarALocal_ExigeMesa_RN19()
+    public async Task Update_ParaLlevarALocal_ExigePersonas_RN19()
     {
-        var (service, _, activo, _, mesa) = CreateSut();
+        var (service, _, activo, _, _) = CreateSut();
         var created = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.ParaLlevar,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 1);
 
-        var sinMesa = await Assert.ThrowsAsync<AppException>(() =>
+        var sinPersonas = await Assert.ThrowsAsync<AppException>(() =>
             service.UpdateAsync(
                 created.Id,
                 new UpdatePedidoRequest
@@ -890,32 +902,34 @@ public class PedidoServiceTests
                 },
                 1,
                 RolesSistema.Admin));
-        Assert.Equal(400, sinMesa.StatusCode);
+        Assert.Equal(400, sinPersonas.StatusCode);
+        Assert.Equal("El pedido Local requiere la cantidad de personas.", sinPersonas.Message);
 
         var updated = await service.UpdateAsync(
             created.Id,
             new UpdatePedidoRequest
             {
                 Tipo = PedidoTipo.Local,
-                MesaId = mesa.Id,
+                Personas = 2,
                 Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
             },
             1,
             RolesSistema.Admin);
 
         Assert.Equal(PedidoTipo.Local, updated.Tipo);
-        Assert.Equal(mesa.Id, updated.MesaId);
-        Assert.Equal(mesa.Numero, updated.MesaNumero);
+        Assert.Equal(2, updated.Personas);
+        Assert.Null(updated.MesaId);
+        Assert.Null(updated.MesaNumero);
     }
 
     [Fact]
-    public async Task Update_ParaLlevar_LimpiaMesaAunqueBodyTraigaMesa_RN19()
+    public async Task Update_LocalAParaLlevar_LimpiaPersonasAunqueBodyLasTraiga_RN19()
     {
         var (service, db, activo, _, mesa) = CreateSut();
         var created = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 1);
 
@@ -925,29 +939,91 @@ public class PedidoServiceTests
             {
                 Tipo = PedidoTipo.ParaLlevar,
                 MesaId = mesa.Id,
+                Personas = 5,
                 Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
             },
             1,
             RolesSistema.Admin);
 
         Assert.Equal(PedidoTipo.ParaLlevar, updated.Tipo);
+        Assert.Null(updated.Personas);
         Assert.Null(updated.MesaId);
         Assert.Null(updated.MesaNumero);
         var entity = await db.Pedidos.SingleAsync(p => p.Id == created.Id);
+        Assert.Null(entity.Personas);
         Assert.Null(entity.MesaId);
     }
 
     [Fact]
-    public async Task GetById_LocalLegadoSinMesa_MesaNumeroNull_RN19()
+    public async Task Update_LocalLegadoSinPersonas_ExigeCompletar_RN19()
     {
-        var (service, db, activo, _, _) = CreateSut();
+        var (service, db, activo, _, mesa) = CreateSut();
         var pedido = new Pedido
         {
             Tipo = PedidoTipo.Local,
             Estado = PedidoEstado.EnPreparacion,
             Subtotal = 1000m,
             Total = 1000m,
-            MesaId = null,
+            MesaId = mesa.Id,
+            Personas = null,
+            CreadoPorUsuarioId = 1,
+            FechaCreacion = DateTime.UtcNow,
+            Detalles =
+            [
+                new DetallePedido
+                {
+                    ProductoId = activo.Id,
+                    Cantidad = 1,
+                    PrecioUnitario = 1000m
+                }
+            ]
+        };
+        db.Pedidos.Add(pedido);
+        await db.SaveChangesAsync();
+
+        var sinPersonas = await Assert.ThrowsAsync<AppException>(() =>
+            service.UpdateAsync(
+                pedido.Id,
+                new UpdatePedidoRequest
+                {
+                    Tipo = PedidoTipo.Local,
+                    Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+                },
+                1,
+                RolesSistema.Admin));
+        Assert.Equal(400, sinPersonas.StatusCode);
+
+        var updated = await service.UpdateAsync(
+            pedido.Id,
+            new UpdatePedidoRequest
+            {
+                Tipo = PedidoTipo.Local,
+                MesaId = mesa.Id,
+                Personas = 6,
+                Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+            },
+            1,
+            RolesSistema.Admin);
+
+        Assert.Equal(6, updated.Personas);
+        Assert.Null(updated.MesaId);
+        var entity = await db.Pedidos.SingleAsync(p => p.Id == pedido.Id);
+        Assert.Null(entity.MesaId);
+        Assert.Equal(6, entity.Personas);
+    }
+
+    [Fact]
+    public async Task GetById_LocalLegadoSinPersonas_PersonasNull_RN19()
+    {
+        var (service, db, activo, _, mesa) = CreateSut();
+        var pedido = new Pedido
+        {
+            Tipo = PedidoTipo.Local,
+            Estado = PedidoEstado.EnPreparacion,
+            Subtotal = 1000m,
+            Total = 1000m,
+            MesaId = mesa.Id,
+            Personas = null,
             CreadoPorUsuarioId = 1,
             FechaCreacion = DateTime.UtcNow,
             Detalles =
@@ -965,12 +1041,14 @@ public class PedidoServiceTests
 
         var dto = await service.GetByIdAsync(pedido.Id, 1, RolesSistema.Admin);
         Assert.NotNull(dto);
-        Assert.Null(dto!.MesaId);
-        Assert.Null(dto.MesaNumero);
+        Assert.Null(dto!.Personas);
+        Assert.Equal(mesa.Id, dto.MesaId);
+        Assert.Equal(mesa.Numero, dto.MesaNumero);
 
         var listed = Assert.Single(await service.ListAsync(new PedidoFilterQuery(), 1, RolesSistema.Admin));
-        Assert.Null(listed.MesaId);
-        Assert.Null(listed.MesaNumero);
+        Assert.Null(listed.Personas);
+        Assert.Equal(mesa.Id, listed.MesaId);
+        Assert.Equal(mesa.Numero, listed.MesaNumero);
     }
 
     [Fact]
@@ -990,7 +1068,7 @@ public class PedidoServiceTests
         var mixto = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles =
             [
                 new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 },
@@ -1048,7 +1126,7 @@ public class PedidoServiceTests
         var pedido = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 1);
 
@@ -1076,7 +1154,7 @@ public class PedidoServiceTests
         var prep = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 1);
         var listo = await service.CreateAsync(new CreatePedidoRequest
@@ -1117,7 +1195,7 @@ public class PedidoServiceTests
         var propioConActivo = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 20);
         await service.CreateAsync(new CreatePedidoRequest
@@ -1154,7 +1232,7 @@ public class PedidoServiceTests
         var primero = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 1);
         var segundo = await service.CreateAsync(new CreatePedidoRequest
@@ -1186,7 +1264,7 @@ public class PedidoServiceTests
         var primero = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 1);
         var segundo = await service.CreateAsync(new CreatePedidoRequest
@@ -1255,7 +1333,7 @@ public class PedidoServiceTests
         var created = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             PromocionId = general.Id,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 2 }]
         }, creadoPorUsuarioId: 7, rol: RolesSistema.Empleado);
@@ -1279,7 +1357,7 @@ public class PedidoServiceTests
         var ok = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             ClienteId = cliente.Id,
             PromocionId = cadaUno.Id,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
@@ -1345,7 +1423,7 @@ public class PedidoServiceTests
         var created = await service.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
         }, creadoPorUsuarioId: 7, rol: RolesSistema.Empleado);
 
@@ -1354,7 +1432,7 @@ public class PedidoServiceTests
             new UpdatePedidoRequest
             {
                 Tipo = PedidoTipo.Local,
-                MesaId = mesa.Id,
+                Personas = 2,
                 PromocionId = general.Id,
                 Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
             },
@@ -1364,6 +1442,43 @@ public class PedidoServiceTests
         Assert.Equal(1000m, updated.Subtotal);
         Assert.Equal(1000m, updated.Total);
         Assert.Equal(general.Id, updated.PromocionId);
+    }
+
+    [Fact]
+    public async Task Create_Cliente_AtaFichaVinculada_EIgnoraClienteIdDelBody()
+    {
+        var (service, db, activo, _, _) = CreateSut();
+        var ficha = await AddClienteAsync(db, "Ana", "11", visitas: 0);
+        ficha.UsuarioId = 20;
+        var otra = await AddClienteAsync(db, "Otra", "22", visitas: 4);
+        await db.SaveChangesAsync();
+
+        var created = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.ParaLlevar,
+            ClienteId = otra.Id,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 20, rol: RolesSistema.Cliente);
+
+        Assert.Equal(ficha.Id, created.ClienteId);
+        Assert.Equal(20, created.CreadoPorUsuarioId);
+        Assert.Equal(1000m, created.Total);
+    }
+
+    [Fact]
+    public async Task Create_Cliente_SinFicha_ClienteIdNull()
+    {
+        var (service, db, activo, _, _) = CreateSut();
+        var otra = await AddClienteAsync(db, "Walkin", "33", visitas: 0);
+
+        var created = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.ParaLlevar,
+            ClienteId = otra.Id,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 30, rol: RolesSistema.Cliente);
+
+        Assert.Null(created.ClienteId);
     }
 
     private static Promocion AddPromo(AppDbContext db, string nombre, string alcance, int comprasCada)

@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { clienteService } from '../services/clienteService'
 import type { Cliente, HistorialConsumoItem } from '../types/cliente'
+import { formatFechaHora } from '../utils/fechaHora'
 import Message from 'primevue/message'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
@@ -52,7 +53,7 @@ onMounted(load)
         <p>Consumos y fidelización</p>
       </div>
       <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>
+        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
       </div>
     </header>
 
@@ -72,7 +73,7 @@ onMounted(load)
     <DataTable :value="items" :loading="loading" striped-rows class="menu-table" data-key="pedidoId">
       <Column header="Fecha">
         <template #body="{ data }">
-          {{ new Date(data.fechaCreacion).toLocaleString('es-AR') }}
+          {{ formatFechaHora(data.fechaCreacion) }}
         </template>
       </Column>
       <Column field="tipo" header="Tipo" />

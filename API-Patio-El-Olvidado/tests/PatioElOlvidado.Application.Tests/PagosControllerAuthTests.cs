@@ -9,13 +9,43 @@ namespace PatioElOlvidado.Application.Tests;
 public class PagosControllerAuthTests
 {
     [Fact]
-    public void Controller_RequiresAdminEmpleado_NotCliente()
+    public void Controller_AllowsAdminEmpleadoCliente()
     {
         var classAuth = typeof(PagosController).GetCustomAttribute<AuthorizeAttribute>();
         Assert.NotNull(classAuth);
         Assert.Contains(RolesSistema.Admin, classAuth!.Roles!.Split(','));
         Assert.Contains(RolesSistema.Empleado, classAuth.Roles!.Split(','));
-        Assert.DoesNotContain(RolesSistema.Cliente, classAuth.Roles!.Split(','));
+        Assert.Contains(RolesSistema.Cliente, classAuth.Roles!.Split(','));
+    }
+
+    [Fact]
+    public void List_RequiresAdminEmpleado_Cliente403()
+    {
+        var method = typeof(PagosController).GetMethod(nameof(PagosController.List))!;
+        var auth = method.GetCustomAttributes<AuthorizeAttribute>(inherit: false).FirstOrDefault();
+        Assert.NotNull(auth);
+        Assert.Contains(RolesSistema.Admin, auth!.Roles!.Split(','));
+        Assert.Contains(RolesSistema.Empleado, auth.Roles!.Split(','));
+        Assert.DoesNotContain(RolesSistema.Cliente, auth.Roles!.Split(','));
+    }
+
+    [Fact]
+    public void GetById_RequiresAdminEmpleado_Cliente403()
+    {
+        var method = typeof(PagosController).GetMethod(nameof(PagosController.GetById))!;
+        var auth = method.GetCustomAttributes<AuthorizeAttribute>(inherit: false).FirstOrDefault();
+        Assert.NotNull(auth);
+        Assert.Contains(RolesSistema.Admin, auth!.Roles!.Split(','));
+        Assert.Contains(RolesSistema.Empleado, auth.Roles!.Split(','));
+        Assert.DoesNotContain(RolesSistema.Cliente, auth.Roles!.Split(','));
+    }
+
+    [Fact]
+    public void Create_InheritsClienteAdminEmpleado()
+    {
+        var method = typeof(PagosController).GetMethod(nameof(PagosController.Create))!;
+        Assert.Null(method.GetCustomAttribute<AllowAnonymousAttribute>());
+        Assert.Null(method.GetCustomAttributes<AuthorizeAttribute>(inherit: false).FirstOrDefault());
     }
 
     [Fact]

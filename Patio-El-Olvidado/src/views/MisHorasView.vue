@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { empleadoService } from '../services/empleadoService'
 import type { Empleado, Fichaje, Liquidacion, LiquidacionPreview } from '../types/empleado'
+import { formatFechaHora, hoyIso, inicioMesIso } from '../utils/fechaHora'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
@@ -19,8 +20,8 @@ const error = ref<string | null>(null)
 const success = ref<string | null>(null)
 
 const periodo = reactive({
-  desde: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10),
-  hasta: new Date().toISOString().slice(0, 10),
+  desde: inicioMesIso(),
+  hasta: hoyIso(),
 })
 
 const abierto = computed(() => fichajes.value.some((f) => f.abierto || !f.salidaUtc))
@@ -38,23 +39,8 @@ function esManual(f: Fichaje) {
   return f.tipo === 'Manual'
 }
 
-function parseUtcInstant(value: string) {
-  const trimmed = value.trim()
-  if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(trimmed)) return new Date(trimmed)
-  if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) return new Date(`${trimmed}Z`)
-  return new Date(trimmed)
-}
-
 function formatFechaHoraLocal(value: string | null) {
-  if (!value) return '—'
-  return parseUtcInstant(value).toLocaleString('es-AR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
+  return formatFechaHora(value)
 }
 
 function formatFechaCivil(value: string) {
@@ -143,7 +129,7 @@ onMounted(load)
         <p>Fichaje propio, saldo y liquidaciones</p>
       </div>
       <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>
+        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
       </div>
     </header>
 

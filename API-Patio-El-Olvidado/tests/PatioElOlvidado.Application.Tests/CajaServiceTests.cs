@@ -104,7 +104,7 @@ public class CajaServiceTests
         var pedido = await AddPedidoConDetalleAsync(
             db, usuarioId, PedidoEstado.Cobrado, PedidoTipo.ParaLlevar,
             new DateTime(2026, 4, 2, 10, 0, 0, DateTimeKind.Utc),
-            mesaId: null,
+            personas: null,
             (producto, 2, 800m));
         db.Pagos.Add(new Pago
         {
@@ -126,6 +126,7 @@ public class CajaServiceTests
         Assert.Single(dto.Ventas);
         Assert.Equal(pedido.Id, dto.Ventas[0].PedidoId);
         Assert.Null(dto.Ventas[0].MesaNumero);
+        Assert.Null(dto.Ventas[0].Personas);
     }
 
     [Fact]
@@ -140,12 +141,10 @@ public class CajaServiceTests
         var milanesa = await AddProductoAsync(db, "Milanesa", 2000m);
         var empanada = await AddProductoAsync(db, "Empanada", 500m, activo: false);
         var agua = await AddProductoAsync(db, "Agua", 300m);
-        var mesa = await AddMesaAsync(db, 3);
-
         var cobrado = await AddPedidoConDetalleAsync(
             db, usuarioId, PedidoEstado.Cobrado, PedidoTipo.Local,
             new DateTime(2026, 8, 1, 12, 0, 0, DateTimeKind.Utc),
-            mesa.Id,
+            personas: 3,
             (milanesa, 2, 2000m),
             (empanada, 5, 500m));
         db.Pagos.Add(new Pago
@@ -161,7 +160,7 @@ public class CajaServiceTests
         var cobradoAgua = await AddPedidoConDetalleAsync(
             db, usuarioId, PedidoEstado.Cobrado, PedidoTipo.ParaLlevar,
             new DateTime(2026, 9, 10, 10, 0, 0, DateTimeKind.Utc),
-            mesaId: null,
+            personas: null,
             (agua, 3, 300m));
         db.Pagos.Add(new Pago
         {
@@ -176,7 +175,7 @@ public class CajaServiceTests
         var parcial = await AddPedidoConDetalleAsync(
             db, usuarioId, PedidoEstado.Listo, PedidoTipo.Local,
             new DateTime(2026, 9, 10, 11, 0, 0, DateTimeKind.Utc),
-            mesa.Id,
+            personas: 3,
             (milanesa, 10, 2000m));
         db.Pagos.Add(new Pago
         {
@@ -191,7 +190,7 @@ public class CajaServiceTests
         var fuera = await AddPedidoConDetalleAsync(
             db, usuarioId, PedidoEstado.Cobrado, PedidoTipo.ParaLlevar,
             new DateTime(2026, 9, 10, 8, 0, 0, DateTimeKind.Utc),
-            mesaId: null,
+            personas: null,
             (agua, 20, 300m));
         db.Pagos.Add(new Pago
         {
@@ -206,7 +205,7 @@ public class CajaServiceTests
         var conAnulado = await AddPedidoConDetalleAsync(
             db, usuarioId, PedidoEstado.Cobrado, PedidoTipo.ParaLlevar,
             new DateTime(2026, 9, 10, 9, 0, 0, DateTimeKind.Utc),
-            mesaId: null,
+            personas: null,
             (milanesa, 1, 2000m));
         db.Pagos.AddRange(
             new Pago
@@ -246,7 +245,8 @@ public class CajaServiceTests
         Assert.Equal(3, dto.Ventas.Count);
         Assert.Equal(cobrado.Id, dto.Ventas[0].PedidoId);
         Assert.Equal(PedidoTipo.Local, dto.Ventas[0].Tipo);
-        Assert.Equal(3, dto.Ventas[0].MesaNumero);
+        Assert.Equal(3, dto.Ventas[0].Personas);
+        Assert.Null(dto.Ventas[0].MesaNumero);
         Assert.Equal(6500m, dto.Ventas[0].Total);
         Assert.Equal(new DateTime(2026, 9, 10, 18, 0, 0, DateTimeKind.Utc), dto.Ventas[0].FechaCobro);
         Assert.Equal(2, dto.Ventas[0].Lineas.Count);
@@ -259,6 +259,7 @@ public class CajaServiceTests
         Assert.Equal(6500m, dto.Ventas[0].Pagos[0].Monto);
 
         Assert.Equal(cobradoAgua.Id, dto.Ventas[1].PedidoId);
+        Assert.Null(dto.Ventas[1].Personas);
         Assert.Null(dto.Ventas[1].MesaNumero);
 
         Assert.Equal(conAnulado.Id, dto.Ventas[2].PedidoId);
@@ -278,7 +279,7 @@ public class CajaServiceTests
         var pedido = await AddPedidoConDetalleAsync(
             db, usuarioId, PedidoEstado.Cobrado, PedidoTipo.ParaLlevar,
             new DateTime(2026, 9, 10, 10, 0, 0, DateTimeKind.Utc),
-            mesaId: null,
+            personas: null,
             (producto, 4, 1200m));
         db.Pagos.Add(new Pago
         {
@@ -387,21 +388,13 @@ public class CajaServiceTests
         return producto;
     }
 
-    private static async Task<Mesa> AddMesaAsync(AppDbContext db, int numero)
-    {
-        var mesa = new Mesa { Numero = numero, Capacidad = 4, AmbienteId = 1 };
-        db.Mesas.Add(mesa);
-        await db.SaveChangesAsync();
-        return mesa;
-    }
-
     private static async Task<Pedido> AddPedidoConDetalleAsync(
         AppDbContext db,
         int usuarioId,
         string estado,
         string tipo,
         DateTime fechaCreacion,
-        int? mesaId,
+        int? personas,
         params (Producto Producto, int Cantidad, decimal PrecioUnitario)[] lineas)
     {
         var subtotal = lineas.Sum(l => l.Cantidad * l.PrecioUnitario);
@@ -413,7 +406,7 @@ public class CajaServiceTests
             Total = subtotal,
             CreadoPorUsuarioId = usuarioId,
             FechaCreacion = fechaCreacion,
-            MesaId = mesaId
+            Personas = personas
         };
         db.Pedidos.Add(pedido);
         await db.SaveChangesAsync();

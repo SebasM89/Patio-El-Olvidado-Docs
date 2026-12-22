@@ -46,12 +46,18 @@ public class PagoService : IPagoService
 
     public async Task<PagoDto> CreateAsync(
         CreatePagoRequest request,
+        int usuarioId = 1,
+        string rol = RolesSistema.Admin,
         CancellationToken cancellationToken = default)
     {
         var pedido = await _pedidos.GetByIdWithDetallesAsync(request.PedidoId, cancellationToken)
             ?? throw new AppException("Pedido no encontrado.", StatusCodes.Status404NotFound);
 
-        EnsurePedidoElegible(pedido);
+        var esCliente = IsCliente(rol);
+        if (esCliente && pedido.CreadoPorUsuarioId != usuarioId)
+            throw new AppException("Pedido no encontrado.", StatusCodes.Status404NotFound);
+
+        EnsurePedidoElegible(pedido, esCliente);
 
         var metodo = request.Metodo.Trim();
         var monto = decimal.Round(request.Monto, 2, MidpointRounding.AwayFromZero);
@@ -59,6 +65,13 @@ public class PagoService : IPagoService
             throw new AppException("El monto debe ser mayor a cero.", StatusCodes.Status400BadRequest);
 
         var sumCompletados = await _pagos.SumCompletadosByPedidoIdAsync(pedido.Id, cancellationToken);
+        var saldo = decimal.Round(pedido.Total - sumCompletados, 2, MidpointRounding.AwayFromZero);
+
+        if (esCliente && monto + MontoTolerance < saldo)
+            throw new AppException(
+                "El cliente debe pagar el saldo completo.",
+                StatusCodes.Status400BadRequest);
+
         if (sumCompletados + monto - pedido.Total > MontoTolerance)
             throw new AppException(
                 $"La suma de pagos completados no puede superar el total del pedido ({pedido.Total:0.00}).",
@@ -152,7 +165,7 @@ public class PagoService : IPagoService
     }
 
     /// <summary>
-    /// RN-17: si la suma Completado + 0.01 cubre el Total, snapshot Listo|Entregado y Estado = Cobrado.
+    /// RN-17: si la suma Completado + 0.01 cubre el Total, snapshot EnPreparacion|Listo|Entregado y Estado = Cobrado.
     /// Cobro parcial no cambia el estado.
     /// </summary>
     private async Task MarcarCobradoSiCorrespondeAsync(
@@ -163,7 +176,7 @@ public class PagoService : IPagoService
         if (sumDespues + MontoTolerance < pedido.Total)
             return;
 
-        if (pedido.Estado is not (PedidoEstado.Listo or PedidoEstado.Entregado))
+        if (pedido.Estado is not (PedidoEstado.EnPreparacion or PedidoEstado.Listo or PedidoEstado.Entregado))
             return;
 
         pedido.EstadoAntesDeCobrado = pedido.Estado;
@@ -196,7 +209,7 @@ public class PagoService : IPagoService
             return;
 
         var restaurar = pedido.EstadoAntesDeCobrado;
-        if (restaurar is not (PedidoEstado.Listo or PedidoEstado.Entregado))
+        if (restaurar is not (PedidoEstado.EnPreparacion or PedidoEstado.Listo or PedidoEstado.Entregado))
             restaurar = PedidoEstado.Listo;
 
         pedido.Estado = restaurar;
@@ -230,12 +243,22 @@ public class PagoService : IPagoService
         return caja;
     }
 
-    private static void EnsurePedidoElegible(Pedido pedido)
+    private static void EnsurePedidoElegible(Pedido pedido, bool esCliente)
     {
         if (pedido.Estado == PedidoEstado.Cobrado)
             throw new AppException(
                 "No se puede cobrar un pedido Cobrado.",
                 StatusCodes.Status409Conflict);
+
+        if (esCliente)
+        {
+            if (pedido.Estado is PedidoEstado.EnPreparacion or PedidoEstado.Listo or PedidoEstado.Entregado)
+                return;
+
+            throw new AppException(
+                $"Solo se puede cobrar un pedido en estado EnPreparacion, Listo o Entregado (actual: {pedido.Estado}).",
+                StatusCodes.Status409Conflict);
+        }
 
         if (pedido.Estado is PedidoEstado.Listo or PedidoEstado.Entregado)
             return;
@@ -244,6 +267,9 @@ public class PagoService : IPagoService
             $"Solo se puede cobrar un pedido en estado Listo o Entregado (actual: {pedido.Estado}).",
             StatusCodes.Status409Conflict);
     }
+
+    private static bool IsCliente(string rol)
+        => string.Equals(rol, RolesSistema.Cliente, StringComparison.Ordinal);
 
     private static void IncrementarMontoCaja(Caja caja, string metodo, decimal monto)
     {

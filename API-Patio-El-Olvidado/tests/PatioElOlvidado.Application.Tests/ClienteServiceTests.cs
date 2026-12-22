@@ -55,7 +55,6 @@ public class ClienteServiceTests
             new PedidoRepository(db),
             new ProductoRepository(db),
             new ClienteRepository(db),
-            new MesaRepository(db),
             new PromocionRepository(db),
             new UnitOfWork(db));
 
@@ -132,12 +131,10 @@ public class ClienteServiceTests
             Telefono = "555",
             Activo = true
         });
-        var mesa = await db.Mesas.SingleAsync();
-
         await pedidos.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             ClienteId = cliente.Id,
             Detalles = [new DetallePedidoLineRequest { ProductoId = producto.Id, Cantidad = 1 }]
         }, 1);

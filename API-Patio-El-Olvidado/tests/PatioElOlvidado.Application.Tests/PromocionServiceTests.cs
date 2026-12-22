@@ -557,7 +557,6 @@ public class PromocionServiceTests
             new PedidoRepository(db),
             new ProductoRepository(db),
             new ClienteRepository(db),
-            new MesaRepository(db),
             new PromocionRepository(db),
             new UnitOfWork(db));
         var promociones = new PromocionService(
@@ -570,7 +569,7 @@ public class PromocionServiceTests
         var pedido = await pedidos.CreateAsync(new CreatePedidoRequest
         {
             Tipo = PedidoTipo.Local,
-            MesaId = mesa.Id,
+            Personas = 2,
             ClienteId = cliente.Id,
             Detalles = [new DetallePedidoLineRequest { ProductoId = producto.Id, Cantidad = 2 }]
         }, creadoPorUsuarioId: 1);

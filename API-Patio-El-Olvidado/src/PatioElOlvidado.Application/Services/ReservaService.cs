@@ -261,7 +261,7 @@ public class ReservaService : IReservaService
 
     /// <summary>
     /// GET de listado o detalle puede persistir Confirmada → Finalizada
-    /// cuando ahoraLocal &gt;= Fecha+HoraFin en America/Argentina/Buenos_Aires.
+    /// cuando ahoraLocal &gt;= Fecha+HoraFin en America/Argentina/Cordoba.
     /// Cancelada no se toca.
     /// </summary>
     private async Task FinalizarVencidasAsync(CancellationToken cancellationToken)

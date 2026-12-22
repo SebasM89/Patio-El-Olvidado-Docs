@@ -7,7 +7,7 @@ public class Pedido
     public string Tipo { get; set; } = string.Empty;
     /// <summary>EnPreparacion | Listo | Entregado | Cobrado | Cancelado</summary>
     public string Estado { get; set; } = string.Empty;
-    /// <summary>Interno: Listo | Entregado. Snapshot al pasar a Cobrado. No va a PedidoDto.</summary>
+    /// <summary>Interno: EnPreparacion | Listo | Entregado. Snapshot al pasar a Cobrado. No va a PedidoDto.</summary>
     public string? EstadoAntesDeCobrado { get; set; }
     public decimal Subtotal { get; set; }
     public decimal Total { get; set; }
@@ -17,8 +17,10 @@ public class Pedido
     public bool VisitaContabilizada { get; set; }
     public int CreadoPorUsuarioId { get; set; }
     public DateTime FechaCreacion { get; set; }
-    /// <summary>Opcional: Local legado puede quedar sin mesa; ParaLlevar siempre null.</summary>
+    /// <summary>Legado: pedidos nuevos persisten null. Local legado puede tener mesa; ParaLlevar siempre null.</summary>
     public int? MesaId { get; set; }
+    /// <summary>Local: 1..100 en altas nuevas; legado Local puede quedar null. ParaLlevar siempre null.</summary>
+    public int? Personas { get; set; }
     /// <summary>Opcional. No modifica subtotal ni total.</summary>
     public int? PromocionId { get; set; }
 

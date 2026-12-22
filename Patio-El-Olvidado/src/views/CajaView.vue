@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { cajaService } from '../services/cajaService'
 import type { CajaDiaDetalle, CajaVentaCobrada } from '../types/pago'
+import { formatFechaHora } from '../utils/fechaHora'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
 
@@ -28,12 +29,13 @@ function money(n: number) {
 }
 
 function fechaHora(iso: string) {
-  return new Date(iso).toLocaleString('es-AR')
+  return formatFechaHora(iso)
 }
 
 function etiquetaPedido(v: CajaVentaCobrada) {
   if (v.tipo === 'Local') {
-    return v.mesaNumero != null ? `Local · Mesa ${v.mesaNumero}` : 'Local · Sin mesa'
+    if (v.personas == null) return 'Local · Sin personas'
+    return v.personas === 1 ? 'Local · 1 persona' : `Local · ${v.personas} personas`
   }
   return 'Para llevar'
 }
@@ -88,7 +90,7 @@ onMounted(load)
         <p>Resumen diario, productos vendidos y ventas cobradas. Fecha en UTC.</p>
       </div>
       <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>
+        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
         <Button label="Actualizar" icon="pi pi-refresh" :loading="loading" @click="load" />
       </div>
     </header>

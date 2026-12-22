@@ -9,7 +9,7 @@
 - Empleados
 - Caja
 - Reportes
-- Reservas básicas (CU08): personas y ambiente; el cupo se calcula por capacidad del ambiente
+- Reservas básicas (CU08): personas y ambiente; el cupo se calcula por capacidad del ambiente. Consultar el cupo del día y horario entra en CU08
 - Eventos de staff (CU19): personas y ambiente; el cupo se calcula por capacidad del ambiente
 - Inventario mínimo (ítems, movimientos y alertas de stock)
 - Promociones entra por docs/06

@@ -12,7 +12,6 @@ public class PedidoService : IPedidoService
     private readonly IPedidoRepository _pedidos;
     private readonly IProductoRepository _productos;
     private readonly IClienteRepository _clientes;
-    private readonly IMesaRepository _mesas;
     private readonly IPromocionRepository _promociones;
     private readonly IUnitOfWork _unitOfWork;
 
@@ -20,14 +19,12 @@ public class PedidoService : IPedidoService
         IPedidoRepository pedidos,
         IProductoRepository productos,
         IClienteRepository clientes,
-        IMesaRepository mesas,
         IPromocionRepository promociones,
         IUnitOfWork unitOfWork)
     {
         _pedidos = pedidos;
         _productos = productos;
         _clientes = clientes;
-        _mesas = mesas;
         _promociones = promociones;
         _unitOfWork = unitOfWork;
     }
@@ -117,10 +114,12 @@ public class PedidoService : IPedidoService
         CancellationToken cancellationToken = default)
     {
         var tipo = request.Tipo.Trim();
-        var cliente = await ResolveClienteActivoAsync(request.ClienteId, cancellationToken);
+        var clienteId = await ResolveClienteIdAltaAsync(
+            request.ClienteId, creadoPorUsuarioId, rol, cancellationToken);
+        var cliente = await ResolveClienteActivoAsync(clienteId, cancellationToken);
         var promocion = await ResolvePromocionSeleccionadaAsync(
-            request.PromocionId, request.ClienteId, rol, cancellationToken);
-        var mesaId = await ResolveMesaIdAsync(tipo, request.MesaId, cancellationToken);
+            request.PromocionId, clienteId, rol, cancellationToken);
+        var personas = ResolvePersonas(tipo, request.Personas);
         var lineas = await BuildDetallesAsync(request.Detalles, cancellationToken);
         var (subtotal, total) = CalcularTotales(lineas, cliente?.Visitas);
 
@@ -130,9 +129,10 @@ public class PedidoService : IPedidoService
             Estado = PedidoEstado.EnPreparacion,
             Subtotal = subtotal,
             Total = total,
-            ClienteId = request.ClienteId,
+            ClienteId = clienteId,
             PromocionId = promocion?.Id,
-            MesaId = mesaId,
+            MesaId = null,
+            Personas = personas,
             VisitaContabilizada = false,
             CreadoPorUsuarioId = creadoPorUsuarioId,
             FechaCreacion = DateTime.UtcNow,
@@ -174,7 +174,7 @@ public class PedidoService : IPedidoService
         var cliente = await ResolveClienteActivoAsync(request.ClienteId, cancellationToken);
         var promocion = await ResolvePromocionSeleccionadaAsync(
             request.PromocionId, request.ClienteId, rol, cancellationToken);
-        var mesaId = await ResolveMesaIdAsync(tipo, request.MesaId, cancellationToken);
+        var personas = ResolvePersonas(tipo, request.Personas);
         var nuevasLineas = await BuildDetallesAsync(request.Detalles, cancellationToken);
         var (subtotal, total) = CalcularTotales(nuevasLineas, cliente?.Visitas);
 
@@ -184,7 +184,8 @@ public class PedidoService : IPedidoService
         pedido.Tipo = tipo;
         pedido.ClienteId = request.ClienteId;
         pedido.PromocionId = promocion?.Id;
-        pedido.MesaId = mesaId;
+        pedido.MesaId = null;
+        pedido.Personas = personas;
         pedido.Subtotal = subtotal;
         pedido.Total = total;
         foreach (var linea in nuevasLineas)
@@ -270,6 +271,23 @@ public class PedidoService : IPedidoService
                 StatusCodes.Status400BadRequest);
     }
 
+    /// <summary>
+    /// Cliente: ignora clienteId del body y asigna la ficha Clientes vinculada al usuario si existe.
+    /// Sin ficha, ClienteId null. Staff usa el clienteId del body.
+    /// </summary>
+    private async Task<int?> ResolveClienteIdAltaAsync(
+        int? clienteIdBody,
+        int creadoPorUsuarioId,
+        string rol,
+        CancellationToken cancellationToken)
+    {
+        if (!IsCliente(rol))
+            return clienteIdBody;
+
+        var ficha = await _clientes.GetByUsuarioIdAsync(creadoPorUsuarioId, cancellationToken);
+        return ficha?.Id;
+    }
+
     private async Task<Cliente?> ResolveClienteActivoAsync(
         int? clienteId,
         CancellationToken cancellationToken)
@@ -344,28 +362,25 @@ public class PedidoService : IPedidoService
     }
 
     /// <summary>
-    /// RN-19: Local exige mesa del catálogo. ParaLlevar persiste MesaId null aunque el body traiga mesa.
-    /// No ocupa ni bloquea la mesa; varios Local pueden compartirla. No cruza RN-06.
+    /// RN-19: Local exige personas 1..100. ParaLlevar persiste Personas null aunque el body las traiga.
+    /// mesaId del body se ignora. Pedidos no ocupan cupo ni cruzan RN-06.
     /// </summary>
-    private async Task<int?> ResolveMesaIdAsync(
-        string tipo,
-        int? mesaId,
-        CancellationToken cancellationToken)
+    private static int? ResolvePersonas(string tipo, int? personas)
     {
         if (string.Equals(tipo, PedidoTipo.ParaLlevar, StringComparison.Ordinal))
             return null;
 
-        if (!mesaId.HasValue || mesaId.Value <= 0)
+        if (!personas.HasValue)
             throw new AppException(
-                "El pedido Local requiere una mesa del catálogo.",
+                "El pedido Local requiere la cantidad de personas.",
                 StatusCodes.Status400BadRequest);
 
-        var mesa = await _mesas.GetByIdAsync(mesaId.Value, cancellationToken)
-            ?? throw new AppException(
-                $"Mesa {mesaId.Value} no encontrada.",
+        if (personas.Value < 1 || personas.Value > 100)
+            throw new AppException(
+                "Personas debe estar entre 1 y 100.",
                 StatusCodes.Status400BadRequest);
 
-        return mesa.Id;
+        return personas.Value;
     }
 
     private async Task<List<DetallePedido>> BuildDetallesAsync(
@@ -486,6 +501,7 @@ public class PedidoService : IPedidoService
             CreadoPorUsuarioId = pedido.CreadoPorUsuarioId,
             MesaId = pedido.MesaId,
             MesaNumero = pedido.Mesa?.Numero,
+            Personas = pedido.Personas,
             PromocionId = pedido.PromocionId,
             PromocionNombre = pedido.Promocion?.Nombre,
             PromocionAlcance = pedido.Promocion?.Alcance,

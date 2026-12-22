@@ -184,11 +184,14 @@ public static class DbSeeder
                         [CreadoPorUsuarioId] INT NOT NULL,
                         [FechaCreacion] DATETIME2 NOT NULL CONSTRAINT [DF_Pedidos_Fecha] DEFAULT (SYSUTCDATETIME()),
                         [MesaId] INT NULL,
+                        [Personas] INT NULL,
                         CONSTRAINT [PK_Pedidos] PRIMARY KEY ([Id]),
                         CONSTRAINT [FK_Pedidos_Usuarios] FOREIGN KEY ([CreadoPorUsuarioId]) REFERENCES [Usuarios]([Id]),
                         CONSTRAINT [CK_Pedidos_Estado] CHECK ([Estado] IN (N'EnPreparacion', N'Listo', N'Entregado', N'Cobrado', N'Cancelado')),
-                        CONSTRAINT [CK_Pedidos_EstadoAntesDeCobrado] CHECK ([EstadoAntesDeCobrado] IS NULL OR [EstadoAntesDeCobrado] IN (N'Listo', N'Entregado')),
-                        CONSTRAINT [CK_Pedidos_MesaPorTipo] CHECK (([Tipo] = N'ParaLlevar' AND [MesaId] IS NULL) OR ([Tipo] = N'Local'))
+                        CONSTRAINT [CK_Pedidos_EstadoAntesDeCobrado] CHECK ([EstadoAntesDeCobrado] IS NULL OR [EstadoAntesDeCobrado] IN (N'EnPreparacion', N'Listo', N'Entregado')),
+                        CONSTRAINT [CK_Pedidos_MesaPorTipo] CHECK (([Tipo] = N'ParaLlevar' AND [MesaId] IS NULL) OR ([Tipo] = N'Local')),
+                        CONSTRAINT [CK_Pedidos_Personas] CHECK ([Personas] IS NULL OR ([Personas] >= 1 AND [Personas] <= 100)),
+                        CONSTRAINT [CK_Pedidos_PersonasPorTipo] CHECK (([Tipo] = N'ParaLlevar' AND [Personas] IS NULL) OR ([Tipo] = N'Local'))
                     );
                     CREATE INDEX [IX_Pedidos_Estado] ON [Pedidos]([Estado]);
                     CREATE INDEX [IX_Pedidos_FechaCreacion] ON [Pedidos]([FechaCreacion]);
@@ -317,6 +320,15 @@ public static class DbSeeder
 
                 IF OBJECT_ID(N'dbo.Pedidos', N'U') IS NOT NULL
                    AND COL_LENGTH(N'dbo.Pedidos', N'EstadoAntesDeCobrado') IS NOT NULL
+                   AND EXISTS (
+                        SELECT 1 FROM sys.check_constraints
+                        WHERE name = N'CK_Pedidos_EstadoAntesDeCobrado'
+                          AND parent_object_id = OBJECT_ID(N'dbo.Pedidos')
+                          AND definition NOT LIKE N'%EnPreparacion%')
+                    ALTER TABLE [dbo].[Pedidos] DROP CONSTRAINT [CK_Pedidos_EstadoAntesDeCobrado];
+
+                IF OBJECT_ID(N'dbo.Pedidos', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Pedidos', N'EstadoAntesDeCobrado') IS NOT NULL
                    AND NOT EXISTS (
                         SELECT 1 FROM sys.check_constraints
                         WHERE name = N'CK_Pedidos_EstadoAntesDeCobrado'
@@ -324,7 +336,7 @@ public static class DbSeeder
                     EXEC(N'
                         ALTER TABLE [dbo].[Pedidos] WITH CHECK
                         ADD CONSTRAINT [CK_Pedidos_EstadoAntesDeCobrado]
-                            CHECK ([EstadoAntesDeCobrado] IS NULL OR [EstadoAntesDeCobrado] IN (N''Listo'', N''Entregado''));
+                            CHECK ([EstadoAntesDeCobrado] IS NULL OR [EstadoAntesDeCobrado] IN (N''EnPreparacion'', N''Listo'', N''Entregado''));
                     ');
 
                 IF OBJECT_ID(N'dbo.Pedidos', N'U') IS NOT NULL
@@ -1016,6 +1028,38 @@ public static class DbSeeder
                         ALTER TABLE [dbo].[Pedidos] WITH CHECK
                         ADD CONSTRAINT [CK_Pedidos_MesaPorTipo]
                             CHECK (([Tipo] = N''ParaLlevar'' AND [MesaId] IS NULL) OR ([Tipo] = N''Local''));
+                    ');
+                """);
+
+            // Pedidos.Personas. Orden: columna → CK_Pedidos_Personas → CK_Pedidos_PersonasPorTipo.
+            // Local legado puede quedar NULL. ParaLlevar siempre NULL. Sin backfill. Sin índice. Sin FK. Idempotente.
+            await db.Database.ExecuteSqlRawAsync("""
+                IF OBJECT_ID(N'dbo.Pedidos', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Pedidos', N'Personas') IS NULL
+                    ALTER TABLE [dbo].[Pedidos] ADD [Personas] INT NULL;
+
+                IF OBJECT_ID(N'dbo.Pedidos', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Pedidos', N'Personas') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.check_constraints
+                        WHERE name = N'CK_Pedidos_Personas'
+                          AND parent_object_id = OBJECT_ID(N'dbo.Pedidos'))
+                    EXEC(N'
+                        ALTER TABLE [dbo].[Pedidos] WITH CHECK
+                        ADD CONSTRAINT [CK_Pedidos_Personas]
+                            CHECK ([Personas] IS NULL OR ([Personas] >= 1 AND [Personas] <= 100));
+                    ');
+
+                IF OBJECT_ID(N'dbo.Pedidos', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.Pedidos', N'Personas') IS NOT NULL
+                   AND NOT EXISTS (
+                        SELECT 1 FROM sys.check_constraints
+                        WHERE name = N'CK_Pedidos_PersonasPorTipo'
+                          AND parent_object_id = OBJECT_ID(N'dbo.Pedidos'))
+                    EXEC(N'
+                        ALTER TABLE [dbo].[Pedidos] WITH CHECK
+                        ADD CONSTRAINT [CK_Pedidos_PersonasPorTipo]
+                            CHECK (([Tipo] = N''ParaLlevar'' AND [Personas] IS NULL) OR ([Tipo] = N''Local''));
                     ');
                 """);
 

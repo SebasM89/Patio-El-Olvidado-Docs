@@ -49,6 +49,7 @@ export interface CajaVentaCobrada {
   pedidoId: number
   tipo: string
   mesaNumero: number | null
+  personas: number | null
   total: number
   fechaCobro: string
   lineas: CajaVentaLinea[]

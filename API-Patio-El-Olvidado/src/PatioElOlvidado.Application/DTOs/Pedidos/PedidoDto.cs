@@ -17,10 +17,12 @@ public class PedidoDto
     public DateTime FechaCreacion { get; set; }
     public int? ClienteId { get; set; }
     public int CreadoPorUsuarioId { get; set; }
-    /// <summary>Null si no hay mesa (ParaLlevar o Local legado).</summary>
+    /// <summary>Null si no hay mesa (ParaLlevar, altas nuevas o Local legado sin mesa).</summary>
     public int? MesaId { get; set; }
-    /// <summary>Número de catálogo. Null si no hay mesa.</summary>
+    /// <summary>Número de catálogo. Null si no hay mesa. Legado.</summary>
     public int? MesaNumero { get; set; }
+    /// <summary>Local 1..100. Null en ParaLlevar o Local legado sin personas.</summary>
+    public int? Personas { get; set; }
     public int? PromocionId { get; set; }
     public string? PromocionNombre { get; set; }
     public string? PromocionAlcance { get; set; }

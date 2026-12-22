@@ -3,10 +3,11 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { clienteService } from '../services/clienteService'
 import { ambienteService } from '../services/eventoService'
-import { mesaService, reservaService } from '../services/reservaService'
+import { reservaService } from '../services/reservaService'
 import type { Cliente } from '../types/cliente'
 import type { Ambiente } from '../types/evento'
-import type { DisponibilidadAmbiente, Mesa, Reserva } from '../types/reserva'
+import type { DisponibilidadAmbiente, Reserva } from '../types/reserva'
+import { hoyIso } from '../utils/fechaHora'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
 import Dialog from 'primevue/dialog'
@@ -18,10 +19,8 @@ import InputNumber from 'primevue/inputnumber'
 
 const auth = useAuthStore()
 const isStaff = computed(() => auth.rol === 'Admin' || auth.rol === 'Empleado')
-const isAdmin = computed(() => auth.rol === 'Admin')
 const isCliente = computed(() => auth.rol === 'Cliente')
 
-const mesas = ref<Mesa[]>([])
 const ambientes = ref<Ambiente[]>([])
 const clientes = ref<Cliente[]>([])
 const reservas = ref<Reserva[]>([])
@@ -42,6 +41,14 @@ const filters = reactive({
   horaHasta: '',
 })
 
+const cupo = reactive({
+  fecha: todayIso(),
+  horaDesde: '',
+  horaHasta: '',
+  ambienteId: null as number | null,
+  personas: 2,
+})
+
 const form = reactive({
   ambienteId: null as number | null,
   fecha: todayIso(),
@@ -53,16 +60,9 @@ const form = reactive({
 
 const disponibilidad = ref<DisponibilidadAmbiente | null>(null)
 const previewError = ref<string | null>(null)
-
-const mesaDialogVisible = ref(false)
-const mesaEditId = ref<number | null>(null)
-const mesaError = ref<string | null>(null)
-const mesaForm = reactive({
-  numero: null as number | null,
-  capacidad: null as number | null,
-  ubicacion: '',
-  ambienteId: null as number | null,
-})
+const cupoDisponibilidad = ref<DisponibilidadAmbiente | null>(null)
+const cupoAviso = ref<string | null>(null)
+const cupoError = ref<string | null>(null)
 
 const clienteOptions = computed(() =>
   clientes.value.map((c) => ({
@@ -92,10 +92,7 @@ const ambienteElegido = computed(() => ambientes.value.find((a) => a.id === form
 const topeAmbiente = computed(() => ambienteElegido.value?.capacidadMaxima ?? 100)
 
 function todayIso() {
-  const d = new Date()
-  const month = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${d.getFullYear()}-${month}-${day}`
+  return hoyIso()
 }
 
 function fechaLabel(iso: string) {
@@ -130,12 +127,6 @@ function apiMessage(e: unknown, fallback: string) {
   return (
     (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? fallback
   )
-}
-
-async function loadMesas() {
-  if (!isAdmin.value) return
-  const { data } = await mesaService.list()
-  mesas.value = data
 }
 
 async function loadAmbientes() {
@@ -185,6 +176,8 @@ async function loadClientes() {
 
 let loadSeq = 0
 let skipFilterWatch = false
+let cupoSeq = 0
+let skipCupoWatch = false
 
 function horasInvalidas() {
   return Boolean(filters.horaDesde && filters.horaHasta && filters.horaHasta <= filters.horaDesde)
@@ -230,7 +223,81 @@ async function load() {
   }
 }
 
+function cupoHorasInvalidas() {
+  return Boolean(cupo.horaDesde && cupo.horaHasta && cupo.horaHasta <= cupo.horaDesde)
+}
+
+function cupoIncompleto() {
+  return !cupo.fecha || !cupo.horaDesde || !cupo.horaHasta
+}
+
+function barraCupoListaParaCopiar() {
+  return Boolean(
+    cupo.fecha &&
+      cupo.horaDesde &&
+      cupo.horaHasta &&
+      cupo.horaHasta > cupo.horaDesde &&
+      cupo.ambienteId &&
+      cupo.personas &&
+      cupo.personas >= 1 &&
+      cupo.personas <= 100,
+  )
+}
+
+async function consultarCupoCliente() {
+  const seq = ++cupoSeq
+  cupoDisponibilidad.value = null
+  cupoError.value = null
+  if (!isCliente.value) return
+  if (cupoIncompleto()) {
+    cupoAviso.value = 'Completá el día y el horario para ver el cupo.'
+    return
+  }
+  if (cupoHorasInvalidas()) {
+    cupoAviso.value = 'Hora hasta debe ser posterior a Hora desde.'
+    return
+  }
+  if (!cupo.ambienteId || !cupo.personas || cupo.personas < 1 || cupo.personas > 100) {
+    cupoAviso.value = null
+    return
+  }
+  cupoAviso.value = null
+  try {
+    const { data } = await reservaService.disponibilidad({
+      ambienteId: cupo.ambienteId,
+      personas: cupo.personas,
+      fecha: cupo.fecha,
+      horaInicio: toApiTime(cupo.horaDesde),
+      horaFin: toApiTime(cupo.horaHasta),
+    })
+    if (seq !== cupoSeq) return
+    cupoDisponibilidad.value = data
+  } catch (e: unknown) {
+    if (seq !== cupoSeq) return
+    cupoError.value = apiMessage(e, 'No se pudo consultar el cupo del ambiente.')
+  }
+}
+
+function aplicarDefaultsCupo() {
+  cupo.fecha = todayIso()
+  cupo.horaDesde = ''
+  cupo.horaHasta = ''
+  cupo.personas = 2
+  cupo.ambienteId = ambientes.value[0]?.id ?? null
+}
+
 async function limpiarFiltros() {
+  if (isCliente.value) {
+    skipCupoWatch = true
+    aplicarDefaultsCupo()
+    cupoAviso.value = null
+    cupoError.value = null
+    cupoDisponibilidad.value = null
+    await nextTick()
+    skipCupoWatch = false
+    cupoAviso.value = 'Completá el día y el horario para ver el cupo.'
+    return
+  }
   skipFilterWatch = true
   filters.fecha = todayIso()
   filters.ambienteId = 'todos'
@@ -247,47 +314,6 @@ function fechaIso(value: string) {
   return value.slice(0, 10)
 }
 
-function openMesa(mesa?: Mesa) {
-  mesaError.value = null
-  mesaEditId.value = mesa?.id ?? null
-  mesaForm.numero = mesa?.numero ?? null
-  mesaForm.capacidad = mesa?.capacidad ?? null
-  mesaForm.ubicacion = mesa?.ubicacion ?? ''
-  mesaForm.ambienteId = mesa?.ambienteId ?? ambientes.value[0]?.id ?? null
-  mesaDialogVisible.value = true
-}
-
-async function saveMesa() {
-  mesaError.value = null
-  if (!mesaForm.numero || mesaForm.numero <= 0) {
-    mesaError.value = 'El número de mesa debe ser mayor a cero.'
-    return
-  }
-  if (!mesaForm.capacidad || mesaForm.capacidad <= 0) {
-    mesaError.value = 'La capacidad debe ser mayor a cero.'
-    return
-  }
-  if (!mesaForm.ambienteId) {
-    mesaError.value = 'Elegí el ambiente.'
-    return
-  }
-  const payload = {
-    numero: mesaForm.numero,
-    capacidad: mesaForm.capacidad,
-    ubicacion: mesaForm.ubicacion.trim() || null,
-    ambienteId: mesaForm.ambienteId,
-  }
-  try {
-    if (mesaEditId.value) await mesaService.update(mesaEditId.value, payload)
-    else await mesaService.create(payload)
-    mesaDialogVisible.value = false
-    success.value = mesaEditId.value ? 'Mesa actualizada.' : 'Mesa agregada.'
-    await loadMesas()
-  } catch (e: unknown) {
-    mesaError.value = apiMessage(e, 'No se pudo guardar la mesa.')
-  }
-}
-
 function closeDialog() {
   dialogVisible.value = false
   error.value = null
@@ -300,11 +326,16 @@ function openCreate() {
   previewError.value = null
   disponibilidad.value = null
   editingId.value = null
-  form.ambienteId = ambientes.value[0]?.id ?? null
-  form.fecha = isStaff.value ? filters.fecha || todayIso() : todayIso()
-  form.horaInicio = '20:00'
-  form.horaFin = '21:30'
-  form.personas = 2
+  const copiarCupoCliente = isCliente.value && barraCupoListaParaCopiar()
+  form.ambienteId = copiarCupoCliente ? cupo.ambienteId : (ambientes.value[0]?.id ?? null)
+  form.fecha = isStaff.value
+    ? filters.fecha || todayIso()
+    : copiarCupoCliente
+      ? cupo.fecha
+      : todayIso()
+  form.horaInicio = copiarCupoCliente ? cupo.horaDesde : '20:00'
+  form.horaFin = copiarCupoCliente ? cupo.horaHasta : '21:30'
+  form.personas = copiarCupoCliente ? cupo.personas : 2
   form.clienteId = null
   dialogVisible.value = true
 }
@@ -405,6 +436,14 @@ watch(
 )
 
 watch(
+  () => [cupo.fecha, cupo.horaDesde, cupo.horaHasta, cupo.ambienteId, cupo.personas] as const,
+  () => {
+    if (skipCupoWatch || !isCliente.value) return
+    void consultarCupoCliente()
+  },
+)
+
+watch(
   () =>
     [
       dialogVisible.value,
@@ -426,10 +465,12 @@ onMounted(async () => {
   } catch (e: unknown) {
     error.value = apiMessage(e, 'No se pudo cargar el catálogo de ambientes.')
   }
-  try {
-    await loadMesas()
-  } catch (e: unknown) {
-    error.value = apiMessage(e, 'No se pudo cargar el catálogo de mesas.')
+  if (isCliente.value) {
+    skipCupoWatch = true
+    aplicarDefaultsCupo()
+    await nextTick()
+    skipCupoWatch = false
+    await consultarCupoCliente()
   }
   await loadClientes()
   await load()
@@ -444,14 +485,13 @@ onMounted(async () => {
         <p>
           {{
             isCliente
-              ? 'Indicá personas, ambiente, día y horario. El cupo se calcula por capacidad del ambiente. Solo ves, editás y cancelás las tuyas.'
+              ? 'Podés consultar el cupo del día y horario antes de reservar. Solo ves, editás y cancelás las tuyas.'
               : 'Agenda del día. Indicá personas y ambiente: el cupo es la capacidad libre del ambiente, sin pasar el tope de 100.'
           }}
         </p>
       </div>
       <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>
-        <Button v-if="isAdmin" label="Nueva mesa" icon="pi pi-table" severity="secondary" @click="openMesa()" />
+        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
         <Button label="Nueva reserva" icon="pi pi-plus" @click="openCreate" />
       </div>
     </header>
@@ -462,6 +502,12 @@ onMounted(async () => {
     }}</Message>
     <Message v-if="rangoAviso" severity="warn" :closable="true" @close="rangoAviso = null">{{
       rangoAviso
+    }}</Message>
+    <Message v-if="cupoAviso" severity="warn" :closable="true" @close="cupoAviso = null">{{
+      cupoAviso
+    }}</Message>
+    <Message v-if="cupoError" severity="error" :closable="true" @close="cupoError = null">{{
+      cupoError
     }}</Message>
     <Message v-if="success" severity="success" :closable="true" @close="success = null">{{
       success
@@ -504,7 +550,6 @@ onMounted(async () => {
         <input id="horaHastaAgenda" v-model="filters.horaHasta" type="time" class="caja-fecha-input" />
       </div>
       <div class="filter-actions">
-        <Button label="Ver agenda" icon="pi pi-search" :loading="loading" @click="load" />
         <Button
           label="Limpiar filtros"
           icon="pi pi-filter-slash"
@@ -513,6 +558,58 @@ onMounted(async () => {
         />
       </div>
     </section>
+
+    <section v-if="isCliente" class="filters">
+      <div class="filter-field">
+        <label for="diaCupo">Día</label>
+        <input id="diaCupo" v-model="cupo.fecha" type="date" class="caja-fecha-input" />
+      </div>
+      <div class="filter-field">
+        <label for="horaDesdeCupo">Hora desde</label>
+        <input id="horaDesdeCupo" v-model="cupo.horaDesde" type="time" class="caja-fecha-input" />
+      </div>
+      <div class="filter-field">
+        <label for="horaHastaCupo">Hora hasta</label>
+        <input id="horaHastaCupo" v-model="cupo.horaHasta" type="time" class="caja-fecha-input" />
+      </div>
+      <div class="filter-field">
+        <label for="ambienteCupo">Ambiente</label>
+        <Select
+          id="ambienteCupo"
+          v-model="cupo.ambienteId"
+          :options="ambienteOptions"
+          option-label="label"
+          option-value="value"
+          class="w-full"
+        />
+      </div>
+      <div class="filter-field">
+        <label for="personasCupo">Personas</label>
+        <InputNumber
+          id="personasCupo"
+          v-model="cupo.personas"
+          :min="1"
+          :max="100"
+          show-buttons
+          class="w-full"
+        />
+      </div>
+      <div class="filter-actions">
+        <Button
+          label="Limpiar filtros"
+          icon="pi pi-filter-slash"
+          severity="secondary"
+          @click="limpiarFiltros"
+        />
+      </div>
+    </section>
+    <p v-if="isCliente && cupoDisponibilidad" class="hint">
+      Tope del ambiente: {{ cupoDisponibilidad.capacidadMaxima }}.
+      Cupo libre: {{ cupoDisponibilidad.capacidadDisponible }}.
+      {{
+        cupoDisponibilidad.alcanza ? 'Alcanza para esta reserva.' : 'No alcanza para esta reserva.'
+      }}
+    </p>
 
     <DataTable :value="reservas" :loading="loading" striped-rows class="menu-table" data-key="id">
       <Column field="ambienteNombre" header="Ambiente" />
@@ -628,52 +725,6 @@ onMounted(async () => {
         <div class="form-actions">
           <Button type="button" label="Cerrar" severity="secondary" text @click="closeDialog" />
           <Button type="submit" :label="editingId ? 'Guardar' : 'Confirmar'" />
-        </div>
-      </form>
-    </Dialog>
-
-    <Dialog
-      v-model:visible="mesaDialogVisible"
-      :header="mesaEditId ? 'Editar mesa' : 'Nueva mesa'"
-      modal
-      :style="{ width: 'min(420px, 95vw)' }"
-    >
-      <form class="product-form" @submit.prevent="saveMesa">
-        <Message v-if="mesaError" severity="error" :closable="true" @close="mesaError = null">{{
-          mesaError
-        }}</Message>
-        <p class="hint">Las mesas son para pedidos Local. La reserva no usa mesas: ocupa cupo del ambiente.</p>
-        <label for="numeroMesa">Número</label>
-        <InputNumber id="numeroMesa" v-model="mesaForm.numero" :min="1" show-buttons />
-        <label for="capacidadMesa">Capacidad</label>
-        <InputNumber id="capacidadMesa" v-model="mesaForm.capacidad" :min="1" show-buttons />
-        <label for="ubicacionMesa">Ubicación</label>
-        <input id="ubicacionMesa" v-model="mesaForm.ubicacion" maxlength="100" class="caja-fecha-input" />
-        <label for="ambienteMesa">Ambiente</label>
-        <Select
-          id="ambienteMesa"
-          v-model="mesaForm.ambienteId"
-          :options="ambienteOptions"
-          option-label="label"
-          option-value="value"
-          placeholder="Elegí el ambiente."
-          class="w-full"
-        />
-        <p v-if="isAdmin && mesas.length" class="hint">
-          Para corregir una mesa, elegila:
-          <button
-            v-for="mesa in mesas"
-            :key="mesa.id"
-            type="button"
-            class="back-link"
-            @click="openMesa(mesa)"
-          >
-            {{ mesa.numero }}{{ mesa.ambienteNombre ? ` · ${mesa.ambienteNombre}` : '' }}
-          </button>
-        </p>
-        <div class="form-actions">
-          <Button type="button" label="Cerrar" severity="secondary" text @click="mesaDialogVisible = false" />
-          <Button type="submit" :label="mesaEditId ? 'Guardar' : 'Agregar'" />
         </div>
       </form>
     </Dialog>

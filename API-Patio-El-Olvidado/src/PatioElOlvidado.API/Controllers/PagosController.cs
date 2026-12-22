@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -10,7 +11,7 @@ namespace PatioElOlvidado.API.Controllers;
 /// <summary>RF-04 / CU04 — Pagos y división de cuenta; RN-08 actualiza Caja.</summary>
 [ApiController]
 [Route("api/pagos")]
-[Authorize(Roles = $"{RolesSistema.Admin},{RolesSistema.Empleado}")]
+[Authorize(Roles = $"{RolesSistema.Admin},{RolesSistema.Empleado},{RolesSistema.Cliente}")]
 public class PagosController : ControllerBase
 {
     private readonly IPagoService _pagoService;
@@ -25,8 +26,10 @@ public class PagosController : ControllerBase
     }
 
     [HttpGet]
+    [Authorize(Roles = $"{RolesSistema.Admin},{RolesSistema.Empleado}")]
     [ProducesResponseType(typeof(IReadOnlyList<PagoDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<IReadOnlyList<PagoDto>>> List(
         [FromQuery] int? pedidoId,
         CancellationToken cancellationToken)
@@ -39,7 +42,9 @@ public class PagosController : ControllerBase
     }
 
     [HttpGet("{id:int}")]
+    [Authorize(Roles = $"{RolesSistema.Admin},{RolesSistema.Empleado}")]
     [ProducesResponseType(typeof(PagoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<PagoDto>> GetById(int id, CancellationToken cancellationToken)
     {
@@ -52,13 +57,15 @@ public class PagosController : ControllerBase
     [HttpPost]
     [ProducesResponseType(typeof(PagoDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<PagoDto>> Create(
         [FromBody] CreatePagoRequest request,
         CancellationToken cancellationToken)
     {
         await _createValidator.ValidateAndThrowAsync(request, cancellationToken);
-        var created = await _pagoService.CreateAsync(request, cancellationToken);
+        var (usuarioId, rol) = GetActor();
+        var created = await _pagoService.CreateAsync(request, usuarioId, rol, cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
 
@@ -73,5 +80,17 @@ public class PagosController : ControllerBase
     {
         var anulado = await _pagoService.AnularAsync(id, cancellationToken);
         return Ok(anulado);
+    }
+
+    private (int UsuarioId, string Rol) GetActor()
+    {
+        var idClaim = User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? throw new InvalidOperationException("Token sin NameIdentifier.");
+        if (!int.TryParse(idClaim, out var usuarioId))
+            throw new InvalidOperationException("NameIdentifier inválido.");
+
+        var rol = User.FindFirstValue(ClaimTypes.Role)
+            ?? throw new InvalidOperationException("Token sin rol.");
+        return (usuarioId, rol);
     }
 }

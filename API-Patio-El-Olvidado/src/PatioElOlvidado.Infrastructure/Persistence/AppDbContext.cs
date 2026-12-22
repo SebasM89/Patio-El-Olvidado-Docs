@@ -294,10 +294,16 @@ public class AppDbContext : DbContext
                     "[Estado] IN (N'EnPreparacion', N'Listo', N'Entregado', N'Cobrado', N'Cancelado')");
                 t.HasCheckConstraint(
                     "CK_Pedidos_EstadoAntesDeCobrado",
-                    "[EstadoAntesDeCobrado] IS NULL OR [EstadoAntesDeCobrado] IN (N'Listo', N'Entregado')");
+                    "[EstadoAntesDeCobrado] IS NULL OR [EstadoAntesDeCobrado] IN (N'EnPreparacion', N'Listo', N'Entregado')");
                 t.HasCheckConstraint(
                     "CK_Pedidos_MesaPorTipo",
                     "([Tipo] = N'ParaLlevar' AND [MesaId] IS NULL) OR ([Tipo] = N'Local')");
+                t.HasCheckConstraint(
+                    "CK_Pedidos_Personas",
+                    "[Personas] IS NULL OR ([Personas] >= 1 AND [Personas] <= 100)");
+                t.HasCheckConstraint(
+                    "CK_Pedidos_PersonasPorTipo",
+                    "([Tipo] = N'ParaLlevar' AND [Personas] IS NULL) OR ([Tipo] = N'Local')");
             });
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Tipo).HasMaxLength(20).IsRequired();
@@ -308,6 +314,7 @@ public class AppDbContext : DbContext
             entity.Property(x => x.VisitaContabilizada).IsRequired();
             entity.Property(x => x.FechaCreacion).IsRequired();
             entity.Property(x => x.MesaId).IsRequired(false);
+            entity.Property(x => x.Personas).IsRequired(false);
             entity.HasIndex(x => x.Estado);
             entity.HasIndex(x => x.FechaCreacion);
             entity.HasIndex(x => x.ClienteId);

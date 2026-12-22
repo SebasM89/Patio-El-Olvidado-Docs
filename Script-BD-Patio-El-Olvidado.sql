@@ -278,30 +278,36 @@ CREATE INDEX IX_Productos_Nombre ON Productos(Nombre);
 
 -- Tabla Pedidos (RF-03 / CU03 ? modelo can?nico; RF-05 FK Cliente)
 -- Estado: EnPreparacion | Listo | Entregado | Cobrado | Cancelado
--- EstadoAntesDeCobrado: interno (Listo | Entregado); no va a PedidoDto
--- MesaId: INT NULL. Local legado puede quedar sin mesa; ParaLlevar nunca lleva mesa.
+-- EstadoAntesDeCobrado: interno (EnPreparacion | Listo | Entregado); no va a PedidoDto
+-- MesaId: INT NULL. Legado. Pedidos nuevos ya no usan mesa (MesaId null). Local legado puede conservar mesa; ParaLlevar nunca lleva mesa.
+-- Personas: INT NULL. Local nuevo 1..100; Local legado puede quedar NULL. ParaLlevar siempre NULL. Sin backfill. Sin índice. Sin FK.
 -- BD ya existente: este CREATE no se reejecuta. Parche idempotente en DbSeeder:
 --   1) ALTER EstadoAntesDeCobrado  2) backfill Listo/Entregado con saldo <= 0.01  3) CHECKs
 --   4) ALTER MesaId  5) FK_Pedidos_Mesas  6) IX_Pedidos_MesaId  7) CK_Pedidos_MesaPorTipo
---   Sin UNIQUE de mesa. Sin backfill de MesaId.
+--   8) ALTER Personas  9) CK_Pedidos_Personas  10) CK_Pedidos_PersonasPorTipo
+--   11) CK_Pedidos_EstadoAntesDeCobrado: DROP/ADD si el CHECK viejo no incluye EnPreparacion. Sin backfill.
+--   Sin UNIQUE de mesa. Sin backfill de MesaId ni de Personas.
 CREATE TABLE Pedidos (
     Id INT PRIMARY KEY IDENTITY(1,1),
     Tipo NVARCHAR(20) NOT NULL,              -- Local | ParaLlevar
     Estado NVARCHAR(30) NOT NULL,            -- EnPreparacion | Listo | Entregado | Cobrado | Cancelado
-    EstadoAntesDeCobrado NVARCHAR(30) NULL,  -- interno: Listo | Entregado al pasar a Cobrado
+    EstadoAntesDeCobrado NVARCHAR(30) NULL,  -- interno: EnPreparacion | Listo | Entregado al pasar a Cobrado
     Subtotal DECIMAL(10,2) NOT NULL,
     Total DECIMAL(10,2) NOT NULL,
     ClienteId INT NULL,
     VisitaContabilizada BIT NOT NULL CONSTRAINT DF_Pedidos_VisitaContabilizada DEFAULT (0),
     CreadoPorUsuarioId INT NOT NULL,
     FechaCreacion DATETIME2 NOT NULL CONSTRAINT DF_Pedidos_Fecha DEFAULT (SYSUTCDATETIME()),
-    MesaId INT NULL,                         -- Local legado puede ser NULL; ParaLlevar siempre NULL
+    MesaId INT NULL,                         -- legado; altas nuevas NULL; ParaLlevar siempre NULL
+    Personas INT NULL,                       -- Local 1..100; legado Local puede ser NULL; ParaLlevar siempre NULL
     CONSTRAINT FK_Pedidos_Usuarios FOREIGN KEY (CreadoPorUsuarioId) REFERENCES Usuarios(Id),
     CONSTRAINT FK_Pedidos_Clientes FOREIGN KEY (ClienteId) REFERENCES Clientes(Id) ON DELETE SET NULL,
     CONSTRAINT FK_Pedidos_Mesas FOREIGN KEY (MesaId) REFERENCES Mesas(Id) ON DELETE NO ACTION,
     CONSTRAINT CK_Pedidos_Estado CHECK (Estado IN (N'EnPreparacion', N'Listo', N'Entregado', N'Cobrado', N'Cancelado')),
-    CONSTRAINT CK_Pedidos_EstadoAntesDeCobrado CHECK (EstadoAntesDeCobrado IS NULL OR EstadoAntesDeCobrado IN (N'Listo', N'Entregado')),
-    CONSTRAINT CK_Pedidos_MesaPorTipo CHECK ((Tipo = N'ParaLlevar' AND MesaId IS NULL) OR (Tipo = N'Local'))
+    CONSTRAINT CK_Pedidos_EstadoAntesDeCobrado CHECK (EstadoAntesDeCobrado IS NULL OR EstadoAntesDeCobrado IN (N'EnPreparacion', N'Listo', N'Entregado')),
+    CONSTRAINT CK_Pedidos_MesaPorTipo CHECK ((Tipo = N'ParaLlevar' AND MesaId IS NULL) OR (Tipo = N'Local')),
+    CONSTRAINT CK_Pedidos_Personas CHECK (Personas IS NULL OR (Personas >= 1 AND Personas <= 100)),
+    CONSTRAINT CK_Pedidos_PersonasPorTipo CHECK ((Tipo = N'ParaLlevar' AND Personas IS NULL) OR (Tipo = N'Local'))
 );
 
 CREATE INDEX IX_Pedidos_Estado ON Pedidos(Estado);
@@ -786,6 +792,35 @@ EXEC(N'
         CREATE INDEX IX_Pedidos_PromocionId ON dbo.Pedidos(PromocionId) WHERE PromocionId IS NOT NULL;
 ');
 
+-- Pedidos.Personas INT NULL. Sin backfill. Local legado puede quedar NULL. ParaLlevar siempre NULL.
+-- Conserva MesaId, FK_Pedidos_Mesas, IX_Pedidos_MesaId y CK_Pedidos_MesaPorTipo. Sin índice nuevo. Sin FK nueva.
+IF OBJECT_ID(N'dbo.Pedidos', N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.Pedidos', N'Personas') IS NULL
+    ALTER TABLE dbo.Pedidos ADD Personas INT NULL;
+GO
+
+EXEC(N'
+    IF OBJECT_ID(N''dbo.Pedidos'', N''U'') IS NOT NULL
+       AND COL_LENGTH(N''dbo.Pedidos'', N''Personas'') IS NOT NULL
+       AND NOT EXISTS (
+            SELECT 1 FROM sys.check_constraints
+            WHERE name = N''CK_Pedidos_Personas''
+              AND parent_object_id = OBJECT_ID(N''dbo.Pedidos''))
+        ALTER TABLE dbo.Pedidos WITH CHECK
+        ADD CONSTRAINT CK_Pedidos_Personas
+            CHECK (Personas IS NULL OR (Personas >= 1 AND Personas <= 100));
+
+    IF OBJECT_ID(N''dbo.Pedidos'', N''U'') IS NOT NULL
+       AND COL_LENGTH(N''dbo.Pedidos'', N''Personas'') IS NOT NULL
+       AND NOT EXISTS (
+            SELECT 1 FROM sys.check_constraints
+            WHERE name = N''CK_Pedidos_PersonasPorTipo''
+              AND parent_object_id = OBJECT_ID(N''dbo.Pedidos''))
+        ALTER TABLE dbo.Pedidos WITH CHECK
+        ADD CONSTRAINT CK_Pedidos_PersonasPorTipo
+            CHECK ((Tipo = N''ParaLlevar'' AND Personas IS NULL) OR (Tipo = N''Local''));
+');
+
 -- Tabla dbo.HistoriaRestaurante. Una sola fila (Id = 1).
 -- Sin IDENTITY, sin Activo, sin ROWVERSION, sin índices extra.
 -- No altera Usuarios: solo agrega la FK nueva hacia Usuarios(Id).
@@ -1087,11 +1122,10 @@ END
 
 IF NOT EXISTS (SELECT 1 FROM Pedidos)
 BEGIN
-    INSERT INTO Pedidos (Tipo, Estado, EstadoAntesDeCobrado, Subtotal, Total, ClienteId, VisitaContabilizada, CreadoPorUsuarioId, FechaCreacion, MesaId)
-    SELECT N'Local', N'EnPreparacion', NULL, 4900.00, 4900.00, c.Id, 0, u.Id, '2026-12-21T23:10:00', m.Id
+    INSERT INTO Pedidos (Tipo, Estado, EstadoAntesDeCobrado, Subtotal, Total, ClienteId, VisitaContabilizada, CreadoPorUsuarioId, FechaCreacion, MesaId, Personas)
+    SELECT N'Local', N'EnPreparacion', NULL, 4900.00, 4900.00, c.Id, 0, u.Id, '2026-12-21T23:10:00', NULL, 2
     FROM Clientes c
     INNER JOIN Usuarios u ON u.Email = N'empleado@patioelolvidado.local'
-    INNER JOIN Mesas m ON m.Numero = 1
     WHERE c.Email = N'cliente@patioelolvidado.local';
 
     INSERT INTO DetallePedidos (PedidoId, ProductoId, Cantidad, PrecioUnitario)
@@ -1106,8 +1140,8 @@ BEGIN
     INNER JOIN Productos pr ON pr.Nombre = N'Limonada'
     WHERE p.Estado = N'EnPreparacion';
 
-    INSERT INTO Pedidos (Tipo, Estado, EstadoAntesDeCobrado, Subtotal, Total, ClienteId, VisitaContabilizada, CreadoPorUsuarioId, FechaCreacion, MesaId)
-    SELECT N'ParaLlevar', N'Listo', NULL, 11700.00, 11700.00, c.Id, 0, u.Id, '2026-12-21T22:40:00', NULL
+    INSERT INTO Pedidos (Tipo, Estado, EstadoAntesDeCobrado, Subtotal, Total, ClienteId, VisitaContabilizada, CreadoPorUsuarioId, FechaCreacion, MesaId, Personas)
+    SELECT N'ParaLlevar', N'Listo', NULL, 11700.00, 11700.00, c.Id, 0, u.Id, '2026-12-21T22:40:00', NULL, NULL
     FROM Clientes c
     INNER JOIN Usuarios u ON u.Email = N'empleado@patioelolvidado.local'
     WHERE c.Nombre = N'Walk-in Mostrador';
@@ -1124,11 +1158,10 @@ BEGIN
     INNER JOIN Productos pr ON pr.Nombre = N'Cerveza rubia'
     WHERE p.Estado = N'Listo';
 
-    INSERT INTO Pedidos (Tipo, Estado, EstadoAntesDeCobrado, Subtotal, Total, ClienteId, VisitaContabilizada, CreadoPorUsuarioId, FechaCreacion, MesaId)
-    SELECT N'Local', N'Entregado', NULL, 14300.00, 14300.00, c.Id, 0, u.Id, '2026-12-21T21:15:00', m.Id
+    INSERT INTO Pedidos (Tipo, Estado, EstadoAntesDeCobrado, Subtotal, Total, ClienteId, VisitaContabilizada, CreadoPorUsuarioId, FechaCreacion, MesaId, Personas)
+    SELECT N'Local', N'Entregado', NULL, 14300.00, 14300.00, c.Id, 0, u.Id, '2026-12-21T21:15:00', NULL, 4
     FROM Clientes c
     INNER JOIN Usuarios u ON u.Email = N'empleado@patioelolvidado.local'
-    INNER JOIN Mesas m ON m.Numero = 2
     WHERE c.Email = N'ana.benitez@mail.local';
 
     INSERT INTO DetallePedidos (PedidoId, ProductoId, Cantidad, PrecioUnitario)
@@ -1143,11 +1176,10 @@ BEGIN
     INNER JOIN Productos pr ON pr.Nombre = N'Cafe'
     WHERE p.Estado = N'Entregado';
 
-    INSERT INTO Pedidos (Tipo, Estado, EstadoAntesDeCobrado, Subtotal, Total, ClienteId, VisitaContabilizada, CreadoPorUsuarioId, FechaCreacion, MesaId, PromocionId)
-    SELECT N'Local', N'Cobrado', N'Entregado', 10000.00, 10000.00, c.Id, 1, u.Id, '2026-12-21T20:05:00', m.Id, promo.Id
+    INSERT INTO Pedidos (Tipo, Estado, EstadoAntesDeCobrado, Subtotal, Total, ClienteId, VisitaContabilizada, CreadoPorUsuarioId, FechaCreacion, MesaId, Personas, PromocionId)
+    SELECT N'Local', N'Cobrado', N'Entregado', 10000.00, 10000.00, c.Id, 1, u.Id, '2026-12-21T20:05:00', NULL, 3, promo.Id
     FROM Clientes c
     INNER JOIN Usuarios u ON u.Email = N'empleado@patioelolvidado.local'
-    INNER JOIN Mesas m ON m.Numero = 3
     INNER JOIN Promociones promo ON promo.Nombre = N'Menu de la casa'
     WHERE c.Email = N'pedro.sosa@mail.local';
 
@@ -1163,8 +1195,8 @@ BEGIN
     INNER JOIN Productos pr ON pr.Nombre = N'Flan casero'
     WHERE p.Estado = N'Cobrado' AND p.Tipo = N'Local';
 
-    INSERT INTO Pedidos (Tipo, Estado, EstadoAntesDeCobrado, Subtotal, Total, ClienteId, VisitaContabilizada, CreadoPorUsuarioId, FechaCreacion, MesaId, PromocionId)
-    SELECT N'ParaLlevar', N'Cobrado', N'Listo', 5000.00, 5000.00, c.Id, 1, u.Id, '2026-12-21T19:20:00', NULL, promo.Id
+    INSERT INTO Pedidos (Tipo, Estado, EstadoAntesDeCobrado, Subtotal, Total, ClienteId, VisitaContabilizada, CreadoPorUsuarioId, FechaCreacion, MesaId, Personas, PromocionId)
+    SELECT N'ParaLlevar', N'Cobrado', N'Listo', 5000.00, 5000.00, c.Id, 1, u.Id, '2026-12-21T19:20:00', NULL, NULL, promo.Id
     FROM Clientes c
     INNER JOIN Usuarios u ON u.Email = N'cliente@patioelolvidado.local'
     INNER JOIN Promociones promo ON promo.Nombre = N'Por cada compra'

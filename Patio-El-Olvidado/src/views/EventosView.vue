@@ -5,6 +5,7 @@ import { ambienteService, eventoService } from '../services/eventoService'
 import type { Cliente } from '../types/cliente'
 import type { Ambiente, Evento } from '../types/evento'
 import type { DisponibilidadAmbiente } from '../types/reserva'
+import { hoyIso } from '../utils/fechaHora'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
 import Dialog from 'primevue/dialog'
@@ -66,10 +67,7 @@ const ambienteElegido = computed(() => ambientes.value.find((a) => a.id === form
 const topeAmbiente = computed(() => ambienteElegido.value?.capacidadMaxima ?? 100)
 
 function todayIso() {
-  const d = new Date()
-  const month = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${d.getFullYear()}-${month}-${day}`
+  return hoyIso()
 }
 
 function horaCorta(value: string) {
@@ -332,7 +330,7 @@ onMounted(async () => {
         <p>Agenda del día. Indicá personas y ambiente: el cupo es la capacidad libre del ambiente, sin pasar el tope de 100.</p>
       </div>
       <div class="header-actions">
-        <RouterLink to="/dashboard" class="back-link">← Dashboard</RouterLink>
+        <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
         <Button label="Nuevo evento" icon="pi pi-plus" @click="openCreate" />
       </div>
     </header>
@@ -365,7 +363,6 @@ onMounted(async () => {
         />
       </div>
       <div class="filter-actions">
-        <Button label="Ver agenda" icon="pi pi-search" :loading="loading" @click="load" />
         <Button
           label="Limpiar filtros"
           icon="pi pi-filter-slash"

@@ -26,8 +26,10 @@ public class CajaVentaCobradaDto
 {
     public int PedidoId { get; set; }
     public string Tipo { get; set; } = string.Empty;
-    /// <summary>Número de catálogo si Local con mesa. Null si ParaLlevar o Local legado.</summary>
+    /// <summary>Número de catálogo si Local legado con mesa. Null si ParaLlevar o sin mesa. Legado.</summary>
     public int? MesaNumero { get; set; }
+    /// <summary>Local 1..100. Null en ParaLlevar o Local legado sin personas.</summary>
+    public int? Personas { get; set; }
     public decimal Total { get; set; }
     public DateTime FechaCobro { get; set; }
     public IReadOnlyList<CajaVentaLineaDto> Lineas { get; set; } = Array.Empty<CajaVentaLineaDto>();
