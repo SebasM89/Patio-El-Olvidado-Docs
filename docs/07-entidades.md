@@ -201,14 +201,39 @@
 - id INT IDENTITY PK
 - nombre NVARCHAR(100) NOT NULL
 - descripcion NVARCHAR(500) NOT NULL
+- tipo NVARCHAR(20) NOT NULL. CHECK CK_Promociones_Tipo (Comida | Bebida | Picada | Comida y bebida). Catálogo propio: Producto.Categoria es texto libre y no incluye Picada, Comida y bebida ni una categoría Comida.
+- comprasCada INT NOT NULL. CHECK CK_Promociones_ComprasCada (ComprasCada >= 1). Cada cuántas compras cobradas del cliente se activa.
 - vigenteDesde DATE NOT NULL
 - vigenteHasta DATE NOT NULL
 - activo BIT NOT NULL DEFAULT 1
 - CHECK CK_Promociones_Vigencia (VigenteHasta >= VigenteDesde)
 - índice IX_Promociones_Activo_Vigencia (Activo, VigenteDesde, VigenteHasta)
-- Sin FKs, sin unicidad de nombre, sin ROWVERSION, sin semilla
+- Sin unicidad de nombre, sin ROWVERSION
 - Baja lógica: Activo = 0. No hay DELETE físico en el esquema.
 - No agrega PromocionId ni columnas a Pedidos.
+- Filas ya existentes sin tipo quedan Tipo = Comida y ComprasCada = 5. No se borran.
+- Semilla de desarrollo (si el nombre no existe): «Cada 5 compras: comida» (Comida, 5), «Cada compra: bebida» (Bebida, 1) y «Cada 3 compras: picada» (Picada, 3). Vigencia 2026-01-01 a 2028-12-31, activas. No crea clientes ni pedidos. Con al menos un pedido Cobrado, cliente@patioelolvidado.local ve la de bebida; la de comida en 5, 10, 15… y la de picada en 3, 6, 9…
+
+## PromocionProducto (tabla PromocionProductos)
+- promocionId INT NOT NULL, FK Promociones ON DELETE NO ACTION (FK_PromocionProductos_Promociones)
+- productoId INT NOT NULL, FK Productos ON DELETE NO ACTION (FK_PromocionProductos_Productos)
+- PK (PromocionId, ProductoId). Una fila por comida incluida. Sin cantidad, sin precio, sin ROWVERSION.
+- índice IX_PromocionProductos_ProductoId (ProductoId)
+- El alta y la edición exigen al menos un producto activo y no repiten el mismo. No hay tope. Filas viejas pueden seguir sin filas hasta que se editen.
+- No es un ítem de inventario: StockItems sigue sin FK a Productos.
+- Si Promociones todavía tiene ProductoId, el seeder copia ese valor a una fila y después elimina la columna, el índice IX_Promociones_ProductoId y la FK FK_Promociones_Productos. No borra promociones.
+
+## ClientePromocion (tabla ClientePromociones)
+- id INT IDENTITY PK
+- clienteId INT NOT NULL, FK Clientes ON DELETE NO ACTION
+- promocionId INT NOT NULL, FK Promociones ON DELETE NO ACTION
+- comprasAlActivar INT NOT NULL, CHECK >= 1. Último múltiplo materializado (la cantidad de compras cobradas en ese momento).
+- ciclos INT NOT NULL, CHECK >= 1. comprasAlActivar / ComprasCada de esa activación.
+- activadaUtc DATETIME2 NOT NULL
+- actualizadaUtc DATETIME2 NOT NULL
+- único UX_ClientePromociones_Cliente_Promocion (ClienteId, PromocionId)
+- índice IX_ClientePromociones_PromocionId (PromocionId)
+- Sin ROWVERSION, sin semilla. La consulta del cliente la inserta o actualiza al cumplir el múltiplo. No se borra entre múltiplos. No escribe Pedidos ni Clientes.Visitas.
 
 ## Mesa
 - id

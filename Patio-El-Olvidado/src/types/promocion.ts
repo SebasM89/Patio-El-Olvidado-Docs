@@ -1,10 +1,20 @@
+export interface PromocionProducto {
+  productoId: number
+  nombre: string
+}
+
 export interface Promocion {
   id: number
   nombre: string
   descripcion: string
+  tipo: string
+  comprasCada: number
+  productos: PromocionProducto[]
   vigenteDesde: string
   vigenteHasta: string
   activo: boolean
+  comprasCompletadas?: number | null
+  comprasAlActivar?: number | null
 }
 
 export interface PromocionFilter {
@@ -16,6 +26,9 @@ export interface PromocionFilter {
 export interface CreatePromocionPayload {
   nombre: string
   descripcion: string
+  tipo: string
+  comprasCada: number
+  productoIds: number[]
   vigenteDesde: string
   vigenteHasta: string
 }

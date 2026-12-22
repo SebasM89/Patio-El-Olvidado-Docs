@@ -9,7 +9,7 @@ using PatioElOlvidado.Domain.Enums;
 namespace PatioElOlvidado.API.Controllers;
 
 /// <summary>
-/// RN-13: Admin gestiona el catálogo. Cliente consulta activas vigentes.
+/// RN-13: Admin gestiona el catálogo. Cliente consulta las activas para su ficha.
 /// Empleado queda fuera (403). Anónimo, 401.
 /// </summary>
 [ApiController]
@@ -44,6 +44,7 @@ public class PromocionesController : ControllerBase
         var result = await _promociones.ListAsync(
             new PromocionFilterQuery { Q = q, Activo = activo, Vigente = vigente },
             GetRol(),
+            GetUsuarioId(),
             cancellationToken);
         return Ok(result);
     }
@@ -55,7 +56,7 @@ public class PromocionesController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<PromocionDto>> GetById(int id, CancellationToken cancellationToken)
     {
-        var promocion = await _promociones.GetByIdAsync(id, GetRol(), cancellationToken);
+        var promocion = await _promociones.GetByIdAsync(id, GetRol(), GetUsuarioId(), cancellationToken);
         if (promocion is null)
             return NotFound(new { message = "Promoción no encontrada." });
         return Ok(promocion);
@@ -109,4 +110,11 @@ public class PromocionesController : ControllerBase
     private string GetRol()
         => User.FindFirstValue(ClaimTypes.Role)
            ?? throw new InvalidOperationException("Token sin rol.");
+
+    private int GetUsuarioId()
+    {
+        var idClaim = User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? throw new InvalidOperationException("Token sin usuario.");
+        return int.Parse(idClaim);
+    }
 }

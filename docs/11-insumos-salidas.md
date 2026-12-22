@@ -8,6 +8,7 @@ Entradas
 - Empleados (edición de ficha existente desde Usuarios; puestoId de catálogo)
 - Puestos (catálogo de solo lectura)
 - Reservas (alta/edición: mesaId, fecha, horaInicio, horaFin, personas, clienteId; agenda staff: fecha, mesaId, clienteId, horaDesde, horaHasta en TIME civil BA; Limpiar filtros)
+- Promociones (alta/edición: nombre, descripcion, tipo Comida|Bebida|Picada|Comida y bebida, comprasCada entero mayor o igual a 1, vigenteDesde, vigenteHasta; activo en edición)
 
 Salidas
 - Menú (listado filtrable en tiempo real; Categoría y Etiqueta en Select con valores de productos cargados; Limpiar filtro)
@@ -15,6 +16,7 @@ Salidas
 - Reportes (Desde/Hasta/Día UTC; Limpiar filtros; ranking de productos cobrados en Ventas; Select Producto con Todos; PDF/CSV del rango completo)
 - Caja diaria (totales por método; `productos[]` y `ventas[]` de pedidos Cobrado del día UTC; PDF/CSV solo totales)
 - Historial de clientes (Admin en Usuarios si hay `clienteId`; Cliente en `/mi-historial` sin columnas # ni Subtotal; visitas acumuladas destacadas)
+- Promociones del cliente: solo las activas por múltiplo de pedidos Cobrado; vínculo en ClientePromociones; sin cambio de importe
 - Perfil de Cliente (`GET/PUT /api/auth/me`; UI `/mi-perfil`)
 - Liquidaciones
 - Catálogo de puestos

@@ -75,9 +75,11 @@
 - Marcar un aviso propio como leído o como no leído; el estado se muestra en la bandeja
 
 # RF-10 Promociones
-- Catálogo de avisos con vigencia
-- Alta, edición y baja lógica (administrador)
-- Consulta de activas vigentes (cliente)
+- Catálogo con tipo (Comida, Bebida, Picada o Comida y bebida), una o más comidas activas del menú, compras para activar (entero mayor o igual a 1), nombre, texto y vigencia. El selector de comida busca por nombre mientras se escribe, solo lista productos activos y permite marcar varias, sin tope.
+- Alta, edición y baja lógica (administrador). El empleado no accede
+- Consulta del cliente: solo las activas para su ficha cuando sus pedidos Cobrado (Local o ParaLlevar) son un múltiplo positivo de las compras de esa promoción
+- La consulta materializa el vínculo cliente–promoción. No es un aviso global igual para todos
+- No altera subtotal, total ni visitas del pedido (RN-05 sigue aparte)
 
 # RF-11 Historia del restaurante
 - Consulta de la única historia (administrador, empleado y cliente autenticados)

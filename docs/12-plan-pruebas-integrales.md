@@ -228,15 +228,15 @@ No hay pantalla `/clientes`. Admin gestiona cuentas Cliente en `/usuarios` (visi
 
 ### Datos de entrada
 
-- [ ] PMO-01 Alta/edición: `Nombre` TXT-R 100, `Descripcion` TXT-R 500, `VigenteDesde` y `VigenteHasta` FECHA y relación `hasta >= desde`, `Activo` BOOL en edición.
-- [ ] PMO-02 FILTRO por texto, activo y vigente. Probar vigencia en el día inicial y final UTC, anterior, posterior y durante el cambio de fecha UTC.
+- [ ] PMO-01 Alta/edición: `Nombre` TXT-R 100, `Descripcion` TXT-R 500, `Tipo` ENUM `Comida`/`Bebida`/`Picada`/`Comida y bebida`, `ComprasCada` entero mayor o igual a 1, `VigenteDesde` y `VigenteHasta` FECHA y relación `hasta >= desde`, `Activo` BOOL en edición. Tipo inválido o compras menores a 1: 400.
+- [ ] PMO-02 FILTRO por texto, activo y vigente. Probar vigencia en el día inicial y final UTC, anterior, posterior y durante el cambio de fecha UTC. El texto también puede coincidir con el tipo.
 - [ ] HIS-01 Edición única: `Titulo` TXT-R 120 y `Texto` TXT-R 4000; saltos de línea, espacios exteriores y máximo después del recorte. `ActualizadoUtc` y autor son DERIVADO.
 
 ### Procesos
 
-- [ ] PMO-03 Admin crea, modifica y desactiva; Cliente ve solo activas vigentes; Empleado y anónimo no acceden.
-- [ ] PMO-04 Consultar promoción activa, inactiva, futura y vencida por listado e ID; comprobar visibilidad por rol.
-- [ ] PMO-05 Con promoción vigente, crear y cobrar pedido con y sin fidelización; promoción no altera subtotal, total ni descuento automático.
+- [ ] PMO-03 Admin crea, modifica y desactiva; el catálogo de Admin no depende de sus compras. Cliente ve solo las suyas activas al múltiplo de pedidos Cobrado. Empleado y anónimo no acceden.
+- [ ] PMO-04 Consultar promoción activa, inactiva, futura y vencida por listado e ID; comprobar visibilidad por rol. Con comprasCada 5: 4, 6 y 9 compras no la muestran; 5, 10 y 15 sí. Local y ParaLlevar suman. EnPreparacion, Listo, Entregado y Cancelado no suman. El pedido de otra ficha no suma. Sin ficha, lista vacía. Al verla se graba ClientePromociones; al salir del múltiplo la fila queda y la promoción deja de listarse.
+- [ ] PMO-05 Con promoción vigente, crear y cobrar pedido con y sin fidelización; promoción no altera subtotal, total ni descuento automático ni visitas.
 - [ ] HIS-02 Leer historia con Admin, Empleado y Cliente autenticados; sin sesión debe rechazarse. Editar solo como Admin.
 - [ ] HIS-03 Volver a leer tras edición, reinicio de la API y reinicialización de datos; verificar una sola fila, texto conservado, autor y fecha correctos.
 - [ ] HIS-04 Intentar crear otra historia o modificar otros datos desde la solicitud; confirmar que sigue existiendo un único contenido institucional.
@@ -252,7 +252,7 @@ No hay pantalla `/clientes`. Admin gestiona cuentas Cliente en `/usuarios` (visi
 - [ ] E2E-04 Crear reserva, consultar disponibilidad, rechazar conflicto, cancelar y crear otra reserva en el horario liberado.
 - [ ] E2E-05 Crear usuario rol Empleado en `/usuarios`, abrir Ficha, fichar entrada y salida, comprobar que horas, tarifa y monto se completan solos al elegir el período, registrar liquidación, consultar nómina y exportar. No hay botón Preview en la Ficha. `/empleados` redirige a `/usuarios`.
 - [ ] E2E-06 Crear proveedor en Usuarios desde Nuevo usuario → categoría Proveedor e ítem con habitual, registrar entrada y salida que active alerta, leer aviso, reponer y volver a cruzar el mínimo. `/proveedores` redirige según rol.
-- [ ] E2E-07 Crear promoción, comprobar su visibilidad, crear pedido y demostrar que no altera el importe; editar historia y comprobar lectura por perfiles.
+- [ ] E2E-07 Crear promoción de un tipo con comprasCada, comprobar que el cliente la ve solo en el múltiplo de pedidos Cobrado (salón o para llevar) y que no altera el importe; editar historia y comprobar lectura por perfiles.
 
 ### Regresión basada en el recorrido funcional del 26/09/2026
 
@@ -266,7 +266,7 @@ Fuente: `docs/evidencia-flujos/Patio-El-Olvidado-flujos.pdf`, páginas 1–18. L
 - [ ] EV-06 Consultar agenda vacía, crear una reserva para la mesa 1 y dos personas en un horario disponible, volver a consultar y enviar una reserva superpuesta. Comparar la confirmación y el rechazo con la página 9.
 - [ ] EV-07 Como Admin, comprobar `/usuarios` (listado sin lápiz; columnas Nombre, Email, Rol, Estado, Visitas y Acciones, sin Último acceso; un solo botón Nuevo usuario, también con filtro Proveedor; categoría Proveedor en el alta; Ficha en Admin, Empleado, Cliente y Proveedor; Historial solo si hay `clienteId`; Resumen solo dentro de la Ficha de Admin/Cliente; Fichas sin cuenta solo si hay filas y solo con Ficha; proveedores en la misma lista, filtro Rol = Proveedor; Ficha de personal sin botón Preview) y que `/empleados` y `/clientes` redirigen. Como Empleado, entrar al panel, consultar horas, fichar entrada y salida y verificar que no queda un fichaje abierto. Contrastar con las páginas 10–12.
 - [ ] EV-08 Crear un ítem `Kg` con cantidad inicial mayor que el mínimo y proveedor (Otro vale), registrar una salida que cruce el mínimo, consultar cantidad actual y aviso no leído, marcarlo leído y volver a marcarlo no leído. Crear proveedor en Usuarios, asignarlo como habitual y verificar inventario. `/proveedores` ya no es pantalla propia. Comprobar en base el movimiento inicial, el de salida y el aviso asociado.
-- [ ] EV-09 Crear una promoción activa con vigencia que incluya el día UTC de la prueba y editar la historia. Comprobar listado de Admin, consulta de Cliente y conservación del importe del pedido según las páginas 15, 17 y 18.
+- [ ] EV-09 Crear una promoción activa con vigencia que incluya el día UTC de la prueba, tipo y comprasCada, y editar la historia. Comprobar listado de Admin y que el Cliente la ve solo si sus pedidos Cobrado llegan al múltiplo. Conservar el importe del pedido. Las páginas 15, 17 y 18 muestran el aviso global anterior; la regla vigente es RN-13.
 - [ ] EV-10 Generar reporte de ventas para un rango que incluya el cobro y comprobar el método, importe, fecha UTC y cantidad de pagos frente a caja y pago, como en la página 16. Comprobar también el ranking de productos del pedido cobrado (cantidad e importe de líneas) y que un cobro parcial no aparece en ese ranking.
 - [ ] EV-11 Ingresar como Cliente y comprobar panel, menú, historia, promociones vigentes, pedidos propios, reservas propias e historial propio. Intentar acceder a datos y módulos administrativos fuera de su rol; comparar con las páginas 17–18.
 

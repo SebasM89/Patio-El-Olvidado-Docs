@@ -15,6 +15,18 @@ public class ProductoRepository : IProductoRepository
     public Task<Producto?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
         => _db.Productos.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyList<Producto>> GetByIdsAsync(
+        IReadOnlyCollection<int> ids,
+        CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+            return [];
+
+        return await _db.Productos
+            .Where(p => ids.Contains(p.Id))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<Producto>> SearchAsync(
         ProductoFilterQuery filter,
         CancellationToken cancellationToken = default)

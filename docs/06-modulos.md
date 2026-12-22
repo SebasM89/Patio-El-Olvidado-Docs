@@ -13,5 +13,5 @@
 11. Inventario (ítems, movimientos, alertas, proveedor habitual, precio de compra, filtro de unidad y filtro de proveedor; el Empleado consulta el nombre y el precio)
 12. Proveedores (API `/api/proveedores` solo Admin, incluida la ficha `/ficha`; la gestión vive en Usuarios. `/proveedores` redirige)
 13. Notificaciones (búsqueda en tiempo real; marcar leída o no leída; campana global con conteo)
-14. Promociones
+14. Promociones (tipo Comida, Bebida, Picada o Comida y bebida; una o más comidas activas; se activan para el cliente cada X compras cobradas, salón o para llevar; sin descuento)
 15. Historia del restaurante (RF-11 / RN-14)
