@@ -41,4 +41,7 @@ public interface IPedidoService
         int usuarioId,
         string rol,
         CancellationToken cancellationToken = default);
+
+    /// <summary>RN-21: cancela EnPreparacion y Listo con 2 horas o más desde FechaCreacion UTC.</summary>
+    Task CancelarVencidosAsync(CancellationToken cancellationToken = default);
 }

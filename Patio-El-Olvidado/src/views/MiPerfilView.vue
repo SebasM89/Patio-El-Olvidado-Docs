@@ -77,7 +77,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="menu-page">
+  <div class="menu-page perfil-page">
     <EncabezadoPagina titulo="Mi perfil">
       <template #descripcion>
         <p>Datos de tu cuenta</p>
@@ -91,56 +91,62 @@ onMounted(load)
     }}</Message>
 
     <form v-if="perfil" class="product-form perfil-form" @submit.prevent="save">
-      <label for="nombre">Nombre</label>
-      <InputText id="nombre" v-model="form.nombre" class="w-full" required />
+      <section class="perfil-bloque">
+        <h2>Cuenta</h2>
+        <label for="nombre">Nombre</label>
+        <InputText id="nombre" v-model="form.nombre" class="w-full" required />
 
-      <label for="email">Email</label>
-      <InputText
-        id="email"
-        v-model="form.email"
-        type="email"
-        class="w-full"
-        :disabled="!perfil.puedeCambiarEmail"
-        required
-      />
-      <p v-if="!perfil.puedeCambiarEmail" class="hint">
-        El email de una cuenta Google no se puede cambiar.
-      </p>
-
-      <template v-if="perfil.tieneFicha">
-        <label for="telefono">Teléfono</label>
-        <InputText id="telefono" v-model="form.telefono" class="w-full" required />
-      </template>
-      <p v-else class="hint">Todavía no hay ficha de cliente vinculada. El staff puede registrarla.</p>
-
-      <template v-if="perfil.puedeCambiarPassword">
-        <label for="passwordActual">Contraseña actual</label>
-        <Password
-          id="passwordActual"
-          v-model="form.passwordActual"
-          :feedback="false"
-          toggle-mask
-          input-class="w-full"
+        <label for="email">Email</label>
+        <InputText
+          id="email"
+          v-model="form.email"
+          type="email"
           class="w-full"
-          autocomplete="current-password"
+          :disabled="!perfil.puedeCambiarEmail"
+          required
         />
+        <p v-if="!perfil.puedeCambiarEmail" class="perfil-hint">
+          El email de una cuenta Google no se puede cambiar.
+        </p>
 
-        <label for="passwordNueva">Nueva contraseña</label>
-        <Password
-          id="passwordNueva"
-          v-model="form.passwordNueva"
-          :feedback="false"
-          toggle-mask
-          input-class="w-full"
-          class="w-full"
-          autocomplete="new-password"
-        />
-        <p class="hint">Dejá la nueva contraseña vacía si no querés cambiarla. Mínimo 8 caracteres.</p>
-      </template>
-      <p v-else class="hint">Esta cuenta entra con Google y no tiene contraseña local.</p>
+        <template v-if="perfil.tieneFicha">
+          <label for="telefono">Teléfono</label>
+          <InputText id="telefono" v-model="form.telefono" class="w-full" required />
+        </template>
+        <p v-else class="perfil-hint">Todavía no hay ficha de cliente vinculada. El staff puede registrarla.</p>
+      </section>
 
-      <div class="form-actions">
-        <Button type="submit" label="Guardar" :loading="saving || loading" />
+      <section class="perfil-bloque">
+        <h2>Contraseña</h2>
+        <template v-if="perfil.puedeCambiarPassword">
+          <label for="passwordActual">Contraseña actual</label>
+          <Password
+            id="passwordActual"
+            v-model="form.passwordActual"
+            :feedback="false"
+            toggle-mask
+            input-class="w-full"
+            class="w-full"
+            autocomplete="current-password"
+          />
+
+          <label for="passwordNueva">Nueva contraseña</label>
+          <Password
+            id="passwordNueva"
+            v-model="form.passwordNueva"
+            :feedback="false"
+            toggle-mask
+            input-class="w-full"
+            class="w-full"
+            autocomplete="new-password"
+          />
+          <p class="perfil-hint">Dejá la nueva contraseña vacía si no querés cambiarla. Mínimo 8 caracteres.</p>
+        </template>
+        <p v-else class="perfil-hint">Esta cuenta entra con Google y no tiene contraseña local.</p>
+      </section>
+
+      <div class="form-actions perfil-actions">
+        <Button type="submit" label="Guardar" class="btn-perfil-guardar" :loading="saving || loading" />
       </div>
     </form>
   </div>
@@ -148,6 +154,85 @@ onMounted(load)
 
 <style scoped>
 .perfil-form {
-  max-width: 420px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem 1.25rem;
+  padding: 1.25rem 1.35rem 1.15rem;
+  background: #f5efe2;
+  border: 1px solid #a99b72;
+  border-radius: 12px;
+}
+
+.perfil-bloque {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.perfil-bloque h2 {
+  margin: 0 0 0.25rem;
+  color: #27382d;
+  font-size: 1.15rem;
+}
+
+.perfil-bloque label {
+  color: #27382d;
+}
+
+.perfil-hint {
+  margin: 0.15rem 0 0;
+  color: #27382d;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.perfil-actions {
+  grid-column: 1 / -1;
+  margin-top: 0.35rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid #d8c0a0;
+}
+
+.perfil-form :deep(.p-password),
+.perfil-form :deep(.p-password-input),
+.perfil-form :deep(.p-inputtext) {
+  width: 100%;
+}
+
+.perfil-form :deep(.btn-perfil-guardar),
+.perfil-form :deep(.btn-perfil-guardar.p-button) {
+  min-width: 10rem;
+  min-height: 2.6rem;
+  background: #27382d;
+  border-color: #27382d;
+  color: #f5efe2;
+}
+
+.perfil-form :deep(.btn-perfil-guardar .p-button-label) {
+  color: #f5efe2;
+  font-weight: 700;
+}
+
+.perfil-form :deep(.btn-perfil-guardar:not(:disabled):hover),
+.perfil-form :deep(.btn-perfil-guardar:not(:disabled):focus) {
+  background: #1c2820;
+  border-color: #1c2820;
+  color: #f5efe2;
+}
+
+@media (max-width: 760px) {
+  .perfil-form {
+    grid-template-columns: 1fr;
+  }
+
+  .perfil-actions {
+    justify-content: stretch;
+  }
+
+  .perfil-form :deep(.btn-perfil-guardar) {
+    width: 100%;
+  }
 }
 </style>

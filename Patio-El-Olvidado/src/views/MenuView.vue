@@ -1,14 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useCarritoStore } from '../stores/carrito'
 import { productoService } from '../services/productoService'
-import { pedidoService } from '../services/pedidoService'
-import { pagoService } from '../services/pagoService'
 import type { Producto, ProductoPayload } from '../types/producto'
-import type { PedidoTipo } from '../types/pedido'
-import type { PagoMetodo } from '../types/pago'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
@@ -32,7 +27,6 @@ const FILTRO_TODAS = '__todas__'
 
 const auth = useAuthStore()
 const carrito = useCarritoStore()
-const router = useRouter()
 const isAdmin = computed(() => auth.rol === 'Admin')
 const isCliente = computed(() => auth.rol === 'Cliente')
 const leyendaAcciones = computed(() => {
@@ -73,108 +67,9 @@ const form = reactive<ProductoPayload>({
 
 const dialogTitle = computed(() => (editingId.value ? 'Editar producto' : 'Nuevo producto'))
 
-const carritoVisible = ref(false)
-const carritoBusy = ref(false)
-const metodoPago = ref<PagoMetodo>('Efectivo')
-const tipoOptions = [
-  { label: 'Local', value: 'Local' as PedidoTipo },
-  { label: 'Para llevar', value: 'ParaLlevar' as PedidoTipo },
-]
-const metodoOptions = [
-  { label: 'Efectivo', value: 'Efectivo' as PagoMetodo },
-  { label: 'Tarjeta', value: 'Tarjeta' as PagoMetodo },
-  { label: 'Transferencia', value: 'Transferencia' as PagoMetodo },
-]
-
-function money(n: number) {
-  return Number(n).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })
-}
-
-function apiError(e: unknown, fallback: string) {
-  return (
-    (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? fallback
-  )
-}
-
 function pedirProducto(p: Producto) {
   if (!isCliente.value || !p.activo) return
   carrito.agregar(p)
-}
-
-function buildPedidoPayload() {
-  if (carrito.vacio) {
-    error.value = 'Agregá al menos un producto al carrito.'
-    return null
-  }
-  if (carrito.tipo === 'Local') {
-    if (carrito.personas < 1 || carrito.personas > 100) {
-      error.value = 'Personas debe estar entre 1 y 100.'
-      return null
-    }
-    return {
-      tipo: carrito.tipo,
-      personas: carrito.personas,
-      detalles: carrito.lineas.map((l) => ({ productoId: l.productoId, cantidad: l.cantidad })),
-    }
-  }
-  return {
-    tipo: carrito.tipo,
-    detalles: carrito.lineas.map((l) => ({ productoId: l.productoId, cantidad: l.cantidad })),
-  }
-}
-
-async function confirmarCarrito() {
-  if (!isCliente.value) return
-  const payload = buildPedidoPayload()
-  if (!payload) return
-  carritoBusy.value = true
-  error.value = null
-  success.value = null
-  try {
-    await pedidoService.create(payload)
-    carrito.vaciar()
-    carritoVisible.value = false
-      await router.push({ path: '/pedidos', query: { aviso: 'confirmado' } })
-  } catch (e: unknown) {
-    error.value = apiError(e, 'No se pudo confirmar el pedido.')
-  } finally {
-    carritoBusy.value = false
-  }
-}
-
-async function pagarCarrito() {
-  if (!isCliente.value) return
-  const payload = buildPedidoPayload()
-  if (!payload) return
-  carritoBusy.value = true
-  error.value = null
-  success.value = null
-  try {
-    const { data: pedido } = await pedidoService.create(payload)
-    carrito.vaciar()
-    try {
-      await pagoService.create({
-        pedidoId: pedido.id,
-        metodo: metodoPago.value,
-        monto: Number(pedido.saldo > 0 ? pedido.saldo : pedido.total),
-      })
-      carritoVisible.value = false
-      await router.push({ path: '/pedidos', query: { aviso: 'cobrado' } })
-    } catch (e: unknown) {
-      carritoVisible.value = false
-      await router.push({
-        path: '/pedidos',
-        query: {
-          aviso: 'cobro-fallido',
-          detalle: apiError(e, 'El pedido quedó en preparación. Podés reintentar el pago.'),
-        },
-      })
-    }
-  } catch (e: unknown) {
-    error.value = apiError(e, 'No se pudo crear el pedido.')
-  } finally {
-    carritoBusy.value = false
-  }
 }
 
 const categoriaOptions = computed<FiltroOption[]>(() => {
@@ -402,16 +297,6 @@ onUnmounted(() => {
         <p>Catálogo de productos</p>
       </template>
       <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
-      <button
-        v-if="isCliente"
-        type="button"
-        class="carrito-btn"
-        aria-label="Abrir carrito"
-        @click="carritoVisible = true"
-      >
-        <i class="pi pi-shopping-cart" />
-        <span v-if="carrito.cantidadItems" class="carrito-badge">{{ carrito.cantidadItems }}</span>
-      </button>
       <Button
         v-if="isAdmin"
         class="btn-nuevo-producto"
@@ -467,7 +352,7 @@ onUnmounted(() => {
       <LeyendaAcciones :items="leyendaAcciones" />
     </section>
 
-    <TablaListado :value="productos" :loading="loading" data-key="id" :rows="20">
+    <TablaListado :value="productos" :loading="loading" data-key="id" :rows="isCliente ? 15 : 20">
       <Column header="Producto">
         <template #body="{ data }">
           <div class="product-cell">
@@ -586,97 +471,6 @@ onUnmounted(() => {
           <Button type="submit" label="Guardar" />
         </div>
       </form>
-    </Dialog>
-
-    <Dialog
-      v-if="isCliente"
-      v-model:visible="carritoVisible"
-      header="Carrito"
-      modal
-      :style="{ width: 'min(520px, 95vw)' }"
-    >
-      <div class="carrito-panel">
-        <p v-if="carrito.vacio" class="hint">El carrito está vacío.</p>
-        <ul v-else class="carrito-lineas">
-          <li v-for="linea in carrito.lineas" :key="linea.productoId">
-            <div>
-              <strong>{{ linea.nombre }}</strong>
-              <p class="desc">{{ money(linea.precio) }} · {{ linea.cantidad }} ×</p>
-            </div>
-            <div class="pedir-contador">
-              <InputNumber
-                :model-value="linea.cantidad"
-                :min="1"
-                show-buttons
-                class="qty"
-                @update:model-value="(v: number | null) => carrito.setCantidad(linea.productoId, v)"
-              />
-              <Button
-                icon="pi pi-trash"
-                text
-                rounded
-                severity="danger"
-                aria-label="Quitar"
-                @click="carrito.quitar(linea.productoId)"
-              />
-            </div>
-          </li>
-        </ul>
-
-        <label for="tipoCarrito">Tipo</label>
-        <Select
-          id="tipoCarrito"
-          :model-value="carrito.tipo"
-          :options="tipoOptions"
-          option-label="label"
-          option-value="value"
-          class="w-full"
-          @update:model-value="(v: PedidoTipo) => carrito.setTipo(v)"
-        />
-
-        <template v-if="carrito.tipo === 'Local'">
-          <label for="personasCarrito">Personas</label>
-          <InputNumber
-            id="personasCarrito"
-            :model-value="carrito.personas"
-            :min="1"
-            :max="100"
-            show-buttons
-            class="w-full"
-            @update:model-value="(v: number | null) => carrito.setPersonas(v)"
-          />
-        </template>
-
-        <p class="subtotal-preview"><strong>Subtotal estimado:</strong> {{ money(carrito.subtotal) }}</p>
-
-        <label for="metodoCarrito">Método de pago</label>
-        <Select
-          id="metodoCarrito"
-          v-model="metodoPago"
-          :options="metodoOptions"
-          option-label="label"
-          option-value="value"
-          class="w-full"
-        />
-
-        <div class="form-actions">
-          <Button
-            type="button"
-            label="Confirmar"
-            severity="secondary"
-            :disabled="carrito.vacio || carritoBusy"
-            :loading="carritoBusy"
-            @click="confirmarCarrito"
-          />
-          <Button
-            type="button"
-            label="Pagar"
-            :disabled="carrito.vacio || carritoBusy"
-            :loading="carritoBusy"
-            @click="pagarCarrito"
-          />
-        </div>
-      </div>
     </Dialog>
   </div>
 </template>

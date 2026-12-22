@@ -2259,7 +2259,8 @@ body[data-modulo] .p-button.btn-agregar-pedido:not(.p-button-outlined):not(.p-bu
   font-weight: 600;
 }
 
-.carrito-btn {
+.carrito-btn,
+.promo-aviso-btn {
   position: relative;
   width: 2.5rem;
   height: 2.5rem;
@@ -2270,6 +2271,69 @@ body[data-modulo] .p-button.btn-agregar-pedido:not(.p-button-outlined):not(.p-bu
   display: grid;
   place-items: center;
   cursor: pointer;
+}
+
+.promo-aviso-btn {
+  width: auto;
+  max-width: min(18rem, 100%);
+  min-width: 2.5rem;
+  padding: 0 0.95rem 0 0.7rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  overflow: visible;
+  border-color: #27382d;
+  background: #27382d;
+  color: #f5efe2;
+}
+
+.promo-aviso-btn-visto {
+  background: #3d5244;
+  border-color: #27382d;
+}
+
+.promo-aviso-btn .pi-bell {
+  font-size: 1.15rem;
+  color: #f5efe2;
+  flex: 0 0 auto;
+}
+
+.promo-aviso-nombre {
+  min-width: 0;
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #f5efe2;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+@media (max-width: 700px) {
+  .promo-aviso-nombre {
+    max-width: 9.5rem;
+  }
+}
+
+.promo-aviso-badge {
+  position: absolute;
+  top: -0.55rem;
+  right: -0.5rem;
+  z-index: 3;
+  min-width: 1.65rem;
+  height: 1.65rem;
+  padding: 0 0.36rem;
+  border-radius: 999px;
+  background: #fff8ef;
+  color: #1c2820;
+  border: 2px solid #1c2820;
+  box-shadow: 0 0 0 2px #e0b14a, 0 2px 8px rgba(28, 40, 32, 0.4);
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1.3rem;
+  text-align: center;
 }
 
 .carrito-badge {
@@ -2308,15 +2372,26 @@ body[data-modulo] .p-button.btn-agregar-pedido:not(.p-button-outlined):not(.p-bu
   min-width: 0;
 }
 
+.carrito-dialog .p-dialog-title {
+  font-size: 1.45rem;
+}
+
 .carrito-panel {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 0.75rem;
+  font-size: 1.08rem;
 }
 
 .carrito-panel label {
-  font-size: 0.85rem;
+  font-size: 1.05rem;
   font-weight: 600;
+}
+
+.carrito-panel .hint,
+.carrito-panel .p-select-label,
+.carrito-panel .p-inputnumber-input {
+  font-size: 1.05rem;
 }
 
 .carrito-lineas {
@@ -2325,7 +2400,7 @@ body[data-modulo] .p-button.btn-agregar-pedido:not(.p-button-outlined):not(.p-bu
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  gap: 0.75rem;
 }
 
 .carrito-lineas li {
@@ -2335,6 +2410,118 @@ body[data-modulo] .p-button.btn-agregar-pedido:not(.p-button-outlined):not(.p-bu
   align-items: center;
 }
 
+.carrito-lineas strong {
+  font-size: 1.18rem;
+}
+
 .carrito-lineas .desc {
-  margin: 0.15rem 0 0;
+  margin: 0.2rem 0 0;
+  font-size: 1.02rem;
+}
+
+.carrito-panel .subtotal-preview {
+  margin: 0.35rem 0 0;
+  font-size: 1.15rem;
+}
+
+.carrito-form-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  justify-content: stretch;
+  justify-items: stretch;
+  gap: 0.65rem;
+  width: 100%;
+}
+
+.carrito-form-actions .p-button.btn-carrito-accion,
+.carrito-form-actions .p-button.btn-carrito-accion:not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-secondary),
+body[data-modulo] .carrito-form-actions .p-button.btn-carrito-accion,
+body[data-modulo] .carrito-form-actions .p-button.btn-carrito-accion:not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-secondary) {
+  width: 100%;
+  min-height: 2.7rem;
+  justify-content: center;
+  background: #27382d;
+  border-color: #27382d;
+  color: #f5efe2;
+  font-size: 1.05rem;
+}
+
+.carrito-form-actions .p-button.btn-carrito-accion .p-button-label {
+  color: #f5efe2;
+  font-size: 1.05rem;
+}
+
+.carrito-form-actions .p-button.btn-carrito-accion:not(:disabled):hover,
+.carrito-form-actions .p-button.btn-carrito-accion:not(:disabled):focus,
+.carrito-form-actions .p-button.btn-carrito-accion:not(:disabled):active,
+.carrito-form-actions .p-button.btn-carrito-accion:not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-secondary):hover,
+body[data-modulo] .carrito-form-actions .p-button.btn-carrito-accion:not(:disabled):hover,
+body[data-modulo] .carrito-form-actions .p-button.btn-carrito-accion:not(:disabled):focus,
+body[data-modulo] .carrito-form-actions .p-button.btn-carrito-accion:not(:disabled):active,
+body[data-modulo] .carrito-form-actions .p-button.btn-carrito-accion:not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-secondary):hover {
+  background: #1c2820;
+  border-color: #1c2820;
+  color: #f5efe2;
+}
+
+.pago-cliente-dialog .p-dialog-title {
+  font-size: 1.45rem;
+}
+
+.pago-cliente-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  font-size: 1.08rem;
+}
+
+.pago-cliente-panel label,
+.pago-cliente-panel .p-select-label {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.pago-cliente-saldo {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.pago-cliente-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  justify-content: stretch;
+  justify-items: stretch;
+  gap: 0.65rem;
+  width: 100%;
+}
+
+.pago-cliente-actions .p-button.btn-pago-cliente,
+.pago-cliente-actions .p-button.btn-pago-cliente:not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-secondary),
+body[data-modulo] .pago-cliente-actions .p-button.btn-pago-cliente,
+body[data-modulo] .pago-cliente-actions .p-button.btn-pago-cliente:not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-secondary) {
+  width: 100%;
+  min-height: 2.7rem;
+  justify-content: center;
+  background: #27382d;
+  border-color: #27382d;
+  color: #f5efe2;
+  font-size: 1.05rem;
+}
+
+.pago-cliente-actions .p-button.btn-pago-cliente .p-button-label {
+  color: #f5efe2;
+  font-size: 1.05rem;
+}
+
+.pago-cliente-actions .p-button.btn-pago-cliente:not(:disabled):hover,
+.pago-cliente-actions .p-button.btn-pago-cliente:not(:disabled):focus,
+.pago-cliente-actions .p-button.btn-pago-cliente:not(:disabled):active,
+.pago-cliente-actions .p-button.btn-pago-cliente:not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-secondary):hover,
+body[data-modulo] .pago-cliente-actions .p-button.btn-pago-cliente:not(:disabled):hover,
+body[data-modulo] .pago-cliente-actions .p-button.btn-pago-cliente:not(:disabled):focus,
+body[data-modulo] .pago-cliente-actions .p-button.btn-pago-cliente:not(:disabled):active,
+body[data-modulo] .pago-cliente-actions .p-button.btn-pago-cliente:not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-secondary):hover {
+  background: #1c2820;
+  border-color: #1c2820;
+  color: #f5efe2;
 }

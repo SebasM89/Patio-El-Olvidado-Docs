@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { clienteService } from '../services/clienteService'
 import { ambienteService } from '../services/eventoService'
@@ -7,7 +8,7 @@ import { reservaService } from '../services/reservaService'
 import type { Cliente } from '../types/cliente'
 import type { Ambiente } from '../types/evento'
 import type { DisponibilidadAmbiente, Reserva } from '../types/reserva'
-import { hoyIso } from '../utils/fechaHora'
+import { horaLocalHm, hoyIso } from '../utils/fechaHora'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
 import Dialog from 'primevue/dialog'
@@ -19,8 +20,10 @@ import InputNumber from 'primevue/inputnumber'
 import EncabezadoPagina from '../components/EncabezadoPagina.vue'
 
 const auth = useAuthStore()
+const route = useRoute()
 const isStaff = computed(() => auth.rol === 'Admin' || auth.rol === 'Empleado')
 const isCliente = computed(() => auth.rol === 'Cliente')
+const esHistorialCliente = computed(() => isCliente.value && route.name === 'reservas-historial')
 
 const ambientes = ref<Ambiente[]>([])
 const clientes = ref<Cliente[]>([])
@@ -120,6 +123,24 @@ function fechaLabel(iso: string) {
 function horaCorta(value: string) {
   return value?.slice(0, 5) ?? ''
 }
+
+/** Confirmada y todavía no llegó Fecha+HoraFin en hora del restaurante. */
+function reservaSigueVigente(reserva: Reserva, now = new Date()) {
+  if (reserva.estado !== 'Confirmada') return false
+  const fecha = fechaIso(reserva.fecha)
+  const horaFin = horaCorta(reserva.horaFin)
+  const hoy = todayIso()
+  if (fecha > hoy) return true
+  if (fecha < hoy) return false
+  return horaFin > horaLocalHm(now)
+}
+
+const reservasVisibles = computed(() => {
+  if (isCliente.value && !esHistorialCliente.value) {
+    return reservas.value.filter((r) => reservaSigueVigente(r))
+  }
+  return reservas.value
+})
 
 function toApiTime(value: string) {
   return value.length === 5 ? `${value}:00` : value
@@ -471,8 +492,27 @@ watch(
 watch(
   () => [cupo.fecha, cupo.horaDesde, cupo.horaHasta, cupo.ambienteId, cupo.personas] as const,
   () => {
-    if (skipCupoWatch || !isCliente.value) return
+    if (skipCupoWatch || !isCliente.value || esHistorialCliente.value) return
     void consultarCupoCliente()
+  },
+)
+
+watch(
+  () => route.name,
+  async () => {
+    if (!isCliente.value) return
+    if (esHistorialCliente.value) {
+      cupoAviso.value = null
+      cupoError.value = null
+      return
+    }
+    if (!cupo.ambienteId) {
+      skipCupoWatch = true
+      aplicarDefaultsCupo()
+      await nextTick()
+      skipCupoWatch = false
+    }
+    await consultarCupoCliente()
   },
 )
 
@@ -503,7 +543,7 @@ onMounted(async () => {
     aplicarDefaultsCupo()
     await nextTick()
     skipCupoWatch = false
-    await consultarCupoCliente()
+    if (!esHistorialCliente.value) await consultarCupoCliente()
   }
   await loadClientes()
   await load()
@@ -512,17 +552,23 @@ onMounted(async () => {
 
 <template>
   <div class="menu-page reservas-page">
-    <EncabezadoPagina titulo="Reservas">
+    <EncabezadoPagina :titulo="esHistorialCliente ? 'Historial de reservas' : 'Reservas'">
       <template #descripcion>
         <p>
           {{
-            isCliente
-              ? 'Podés consultar el cupo del día y horario antes de reservar. Solo ves, editás y cancelás las tuyas.'
-              : 'Agenda del día. Indicá personas y ambiente: el cupo es la capacidad libre del ambiente, sin pasar el tope de 100.'
+            esHistorialCliente
+              ? 'Todas tus reservas'
+              : isCliente
+                ? 'Reservas confirmadas que todavía no vencieron. Podés consultar el cupo antes de reservar.'
+                : 'Agenda del día. Indicá personas y ambiente: el cupo es la capacidad libre del ambiente, sin pasar el tope de 100.'
           }}
         </p>
       </template>
       <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
+      <RouterLink v-if="esHistorialCliente" to="/reservas" class="back-link">← Reservas</RouterLink>
+      <RouterLink v-if="isCliente && !esHistorialCliente" to="/reservas/historial" class="back-link">
+        Ver historial
+      </RouterLink>
       <Button class="btn-nuevo-reserva" label="Nueva reserva" icon="pi pi-plus" @click="openCreate" />
     </EncabezadoPagina>
 
@@ -533,12 +579,20 @@ onMounted(async () => {
     <Message v-if="rangoAviso" severity="warn" :closable="true" @close="rangoAviso = null">{{
       rangoAviso
     }}</Message>
-    <Message v-if="cupoAviso" severity="warn" :closable="true" @close="cupoAviso = null">{{
-      cupoAviso
-    }}</Message>
-    <Message v-if="cupoError" severity="error" :closable="true" @close="cupoError = null">{{
-      cupoError
-    }}</Message>
+    <Message
+      v-if="cupoAviso && isCliente && !esHistorialCliente"
+      severity="warn"
+      :closable="true"
+      @close="cupoAviso = null"
+      >{{ cupoAviso }}</Message
+    >
+    <Message
+      v-if="cupoError && isCliente && !esHistorialCliente"
+      severity="error"
+      :closable="true"
+      @close="cupoError = null"
+      >{{ cupoError }}</Message
+    >
     <Message v-if="success" severity="success" :closable="true" @close="success = null">{{
       success
     }}</Message>
@@ -589,7 +643,7 @@ onMounted(async () => {
       </div>
     </section>
 
-    <section v-if="isCliente" class="filters">
+    <section v-if="isCliente && !esHistorialCliente" class="filters">
       <div class="filter-field">
         <label for="diaCupo">Día</label>
         <input id="diaCupo" v-model="cupo.fecha" type="date" class="caja-fecha-input" />
@@ -633,7 +687,7 @@ onMounted(async () => {
         />
       </div>
     </section>
-    <p v-if="isCliente && cupoDisponibilidad" class="hint">
+    <p v-if="isCliente && !esHistorialCliente && cupoDisponibilidad" class="hint">
       Tope del ambiente: {{ cupoDisponibilidad.capacidadMaxima }}.
       Cupo libre: {{ cupoDisponibilidad.capacidadDisponible }}.
       {{
@@ -641,7 +695,7 @@ onMounted(async () => {
       }}
     </p>
 
-    <TablaListado :value="reservas" :loading="loading" data-key="id">
+    <TablaListado :value="reservasVisibles" :loading="loading" data-key="id">
       <Column field="ambienteNombre" header="Ambiente" />
       <Column v-if="isStaff" field="clienteNombre" header="Cliente" />
       <Column header="Fecha">
@@ -686,7 +740,13 @@ onMounted(async () => {
         </template>
       </Column>
       <template #empty>
-        {{ isCliente ? 'Todavía no tenés reservas.' : 'No hay reservas para esa fecha.' }}
+        {{
+          esHistorialCliente
+            ? 'Todavía no tenés reservas.'
+            : isCliente
+              ? 'No tenés reservas confirmadas pendientes.'
+              : 'No hay reservas para esa fecha.'
+        }}
       </template>
     </TablaListado>
 

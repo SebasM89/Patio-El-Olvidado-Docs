@@ -6,6 +6,8 @@ import { useNotificacionesStore } from '../stores/notificaciones'
 import Button from 'primevue/button'
 import MarcaLocal from '../components/MarcaLocal.vue'
 import NotificacionCampana from '../components/NotificacionCampana.vue'
+import CarritoCliente from '../components/CarritoCliente.vue'
+import AvisoPromocionCliente from '../components/AvisoPromocionCliente.vue'
 
 const auth = useAuthStore()
 const avisos = useNotificacionesStore()
@@ -296,6 +298,8 @@ onMounted(() => {
         <h1>Patio El Olvidado</h1>
       </div>
       <div class="dashboard-header-actions">
+        <AvisoPromocionCliente v-if="esCliente" />
+        <CarritoCliente v-if="esCliente" />
         <NotificacionCampana inline />
         <Button label="Cerrar sesión" class="dashboard-logout" @click="onLogout" />
       </div>

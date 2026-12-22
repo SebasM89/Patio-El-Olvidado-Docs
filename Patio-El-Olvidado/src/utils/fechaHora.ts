@@ -39,3 +39,15 @@ export function hoyIso(now = new Date()): string {
 export function inicioMesIso(now = new Date()): string {
   return `${hoyIso(now).slice(0, 8)}01`
 }
+
+/** Hora civil HH:mm en America/Argentina/Cordoba. */
+export function horaLocalHm(now = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: ZONA_RESTAURANTE,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(now)
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '00'
+  return `${get('hour')}:${get('minute')}`
+}

@@ -20,6 +20,12 @@ public interface IPedidoRepository
         DateOnly desde,
         DateOnly hasta,
         CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Pedidos EnPreparacion o Listo cuya FechaCreacion UTC es anterior o igual al límite.
+    /// </summary>
+    Task<IReadOnlyList<Pedido>> ListVencidosParaCancelarAsync(
+        DateTime limiteUtc,
+        CancellationToken cancellationToken = default);
     Task AddAsync(Pedido pedido, CancellationToken cancellationToken = default);
     Task UpdateAsync(Pedido pedido, CancellationToken cancellationToken = default);
     void RemoveDetalles(IEnumerable<DetallePedido> detalles);

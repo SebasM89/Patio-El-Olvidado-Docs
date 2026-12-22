@@ -46,16 +46,17 @@ public class ClienteServiceTests
         db.Mesas.Add(new Mesa { Numero = 1, Capacidad = 2, Ubicacion = "Ventana", AmbienteId = 1 });
         db.SaveChanges();
 
-        var service = new ClienteService(
-            new ClienteRepository(db),
-            new PedidoRepository(db),
-            new UsuarioRepository(db),
-            new UnitOfWork(db));
         var pedidos = new PedidoService(
             new PedidoRepository(db),
             new ProductoRepository(db),
             new ClienteRepository(db),
             new PromocionRepository(db),
+            new UnitOfWork(db));
+        var service = new ClienteService(
+            new ClienteRepository(db),
+            new PedidoRepository(db),
+            pedidos,
+            new UsuarioRepository(db),
             new UnitOfWork(db));
 
         return (service, db, pedidos, producto);

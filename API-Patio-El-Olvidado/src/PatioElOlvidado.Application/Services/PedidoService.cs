@@ -14,19 +14,22 @@ public class PedidoService : IPedidoService
     private readonly IClienteRepository _clientes;
     private readonly IPromocionRepository _promociones;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly TimeProvider _clock;
 
     public PedidoService(
         IPedidoRepository pedidos,
         IProductoRepository productos,
         IClienteRepository clientes,
         IPromocionRepository promociones,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        TimeProvider? clock = null)
     {
         _pedidos = pedidos;
         _productos = productos;
         _clientes = clientes;
         _promociones = promociones;
         _unitOfWork = unitOfWork;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public async Task<PedidoDto?> GetByIdAsync(
@@ -35,6 +38,8 @@ public class PedidoService : IPedidoService
         string rol,
         CancellationToken cancellationToken = default)
     {
+        await CancelarVencidosAsync(cancellationToken);
+
         var pedido = await _pedidos.GetByIdWithDetallesAsync(id, cancellationToken);
         if (pedido is null)
             return null;
@@ -51,6 +56,8 @@ public class PedidoService : IPedidoService
         string rol,
         CancellationToken cancellationToken = default)
     {
+        await CancelarVencidosAsync(cancellationToken);
+
         var query = new PedidoFilterQuery
         {
             Estado = filter.Estado,
@@ -135,7 +142,7 @@ public class PedidoService : IPedidoService
             Personas = personas,
             VisitaContabilizada = false,
             CreadoPorUsuarioId = creadoPorUsuarioId,
-            FechaCreacion = DateTime.UtcNow,
+            FechaCreacion = _clock.GetUtcNow().UtcDateTime,
             Detalles = lineas
         };
 
@@ -154,6 +161,8 @@ public class PedidoService : IPedidoService
         string rol,
         CancellationToken cancellationToken = default)
     {
+        await CancelarVencidosAsync(cancellationToken);
+
         var pedido = await _pedidos.GetByIdWithDetallesAsync(id, cancellationToken)
             ?? throw new AppException("Pedido no encontrado.", StatusCodes.Status404NotFound);
 
@@ -206,6 +215,8 @@ public class PedidoService : IPedidoService
         string rol,
         CancellationToken cancellationToken = default)
     {
+        await CancelarVencidosAsync(cancellationToken);
+
         var pedido = await _pedidos.GetByIdWithDetallesAsync(id, cancellationToken)
             ?? throw new AppException("Pedido no encontrado.", StatusCodes.Status404NotFound);
 
@@ -218,6 +229,20 @@ public class PedidoService : IPedidoService
         await _pedidos.UpdateAsync(pedido, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return Map(pedido);
+    }
+
+    public async Task CancelarVencidosAsync(CancellationToken cancellationToken = default)
+    {
+        var ahoraUtc = _clock.GetUtcNow().UtcDateTime;
+        var limiteUtc = ahoraUtc.AddHours(-PedidoRules.HorasHastaCancelacionAutomatica);
+        var vencidos = await _pedidos.ListVencidosParaCancelarAsync(limiteUtc, cancellationToken);
+        if (vencidos.Count == 0)
+            return;
+
+        foreach (var pedido in vencidos)
+            pedido.Estado = PedidoEstado.Cancelado;
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
     /// <summary>

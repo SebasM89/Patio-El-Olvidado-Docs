@@ -31,6 +31,12 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 const success = ref<string | null>(null)
 
+const propias = computed(() => items.value.filter((item) => item.alcance !== 'General'))
+const itemsCliente = computed(() => [
+  ...propias.value,
+  ...items.value.filter((item) => item.alcance === 'General'),
+])
+
 const filters = reactive({
   q: '',
   activo: 'todos' as 'todos' | 'activos' | 'inactivos',
@@ -95,6 +101,33 @@ function formatFecha(iso: string) {
 
 function nombresComida(item: Promocion) {
   return (item.productos ?? []).map((p) => p.nombre).filter(Boolean).join(', ')
+}
+
+function esPorCompras(item: Promocion) {
+  return item.alcance !== 'General'
+}
+
+function pedidosComprados(item: Promocion) {
+  return item.comprasAlActivar ?? item.comprasCompletadas ?? 0
+}
+
+function tipoEnFrase(tipo: string) {
+  if (tipo === 'Comida y bebida') return 'comida y bebida'
+  return tipo.trim().toLowerCase()
+}
+
+function beneficioCliente(item: Promocion) {
+  const comidas = nombresComida(item)
+  const tipo = tipoEnFrase(item.tipo || '')
+  if (comidas) return `Recibís ${comidas}.`
+  if (tipo) return `Es una cortesía de ${tipo} que el local anota en tu pedido.`
+  return 'Es una cortesía que el local anota en tu pedido.'
+}
+
+function activacionCliente(item: Promocion) {
+  if (!esPorCompras(item)) return ''
+  if (item.comprasCada > 1) return `Se activa cada ${item.comprasCada} pedidos comprados.`
+  return 'Se activa con tus pedidos comprados.'
 }
 
 function apiMessage(e: unknown, fallback: string) {
@@ -243,7 +276,7 @@ onMounted(async () => {
         <p v-if="isAdmin">
           Cada promoción se activa para el cliente al cumplir múltiplos de compras cobradas. No modifica el total.
         </p>
-        <p v-else>Las que se te activaron por tus pedidos cobrados, en el salón o para llevar.</p>
+        <p v-else>Las que se te activaron por tus pedidos comprados, en el salón o para llevar.</p>
       </template>
       <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
       <Button v-if="isAdmin" label="Nueva promoción" icon="pi pi-plus" @click="openCreate" />
@@ -334,34 +367,50 @@ onMounted(async () => {
       <template #empty>No hay promociones para mostrar.</template>
     </TablaListado>
 
-    <section v-else>
-      <p v-if="loading">Cargando promociones…</p>
-      <p v-else-if="items.length === 0" class="hint">
-        No tenés promociones activas. Se activan cuando tus pedidos cobrados, en el salón o para llevar,
+    <section v-else class="promo-cliente">
+      <p v-if="loading" class="promo-estado">Cargando promociones…</p>
+      <p v-else-if="items.length === 0" class="promo-estado">
+        No tenés promociones activas. Se activan cuando tus pedidos comprados, en el salón o para llevar,
         llegan justo a un múltiplo (por ejemplo 5, 10 o 15 si la promoción es cada 5). Un pedido en
         preparación, listo, entregado o cancelado no cuenta. No cambian el total.
       </p>
-      <template v-else>
-        <p v-if="items[0].comprasCompletadas != null" class="hint">
-          Pedidos cobrados: {{ items[0].comprasCompletadas }}.
-        </p>
-        <ul class="promo-list">
-          <li v-for="item in items" :key="item.id" class="nav-card">
-            <span class="nav-title">{{ item.nombre }}</span>
-            <p class="promo-desc">{{ item.descripcion }}</p>
-            <span class="nav-desc">
-              <template v-if="item.alcance === 'General'">Para cualquier cliente</template>
-              <template v-else-if="item.comprasCada === 1">
-                Llevás {{ item.comprasAlActivar }} pedidos cobrados
-              </template>
-              <template v-else>
-                Cada {{ item.comprasCada }} compras · llevás {{ item.comprasAlActivar }} pedidos cobrados
-              </template>
-              · {{ formatFecha(item.vigenteDesde) }} a {{ formatFecha(item.vigenteHasta) }}
-            </span>
-          </li>
-        </ul>
-      </template>
+      <ul v-else class="promo-list">
+        <li
+          v-for="item in itemsCliente"
+          :key="item.id"
+          class="promo-card"
+          :class="esPorCompras(item) ? 'promo-card-compras' : 'promo-card-general'"
+        >
+          <header class="promo-card-head">
+            <h2 class="promo-card-title">{{ item.nombre }}</h2>
+            <div class="promo-card-tags">
+              <span v-if="item.tipo" class="promo-tag">{{ item.tipo }}</span>
+              <span
+                class="promo-tag"
+                :class="esPorCompras(item) ? 'promo-tag-compras' : 'promo-tag-general'"
+              >
+                {{ esPorCompras(item) ? 'Tu promo' : 'De la casa' }}
+              </span>
+            </div>
+          </header>
+          <div class="promo-card-body">
+            <div class="promo-beneficio">
+              <p class="promo-beneficio-titulo">Qué recibís</p>
+              <p class="promo-beneficio-texto">{{ beneficioCliente(item) }}</p>
+            </div>
+            <div v-if="esPorCompras(item)" class="promo-card-compras-box">
+              <p class="promo-card-activacion">{{ activacionCliente(item) }}</p>
+              <div class="promo-resumen-compras">
+                <span class="promo-compras-numero">{{ pedidosComprados(item) }}</span>
+                <span class="promo-compras-etiqueta">pedidos comprados</span>
+              </div>
+            </div>
+          </div>
+          <footer class="promo-card-meta">
+            <span>Vigente del {{ formatFecha(item.vigenteDesde) }} al {{ formatFecha(item.vigenteHasta) }}</span>
+          </footer>
+        </li>
+      </ul>
     </section>
 
     <Dialog
@@ -458,21 +507,236 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.promo-cliente {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.promo-estado {
+  margin: 0;
+  padding: 0.9rem 1.1rem;
+  background: #f5efe2;
+  border: 1px solid #a99b72;
+  border-radius: 12px;
+  color: #27382d;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.promo-card-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.75rem 1rem;
+}
+
+.promo-card-body .promo-beneficio {
+  flex: 1 1 16rem;
+}
+
+.promo-card-compras-box {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0.45rem;
+  min-width: 10rem;
+}
+
+.promo-card-activacion {
+  margin: 0;
+  color: #9a4e22;
+  font-size: 0.92rem;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.promo-resumen-compras {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 8.5rem;
+  padding: 0.55rem 0.9rem 0.65rem;
+  background: #27382d;
+  border-radius: 12px;
+  color: #f5efe2;
+}
+
+.promo-compras-numero {
+  color: #e0b14a;
+  font-family: var(--patio-font-display);
+  font-size: 2.55rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+
+.promo-compras-etiqueta {
+  color: #f5efe2;
+  font-size: 0.92rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
 .promo-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0.75rem;
+  gap: 0.85rem;
 }
 
-.promo-desc {
-  margin: 0.35rem 0;
+.promo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 1.15rem 1.25rem 1.05rem;
+  background: #f5efe2;
+  border: 1px solid #a99b72;
+  border-left: 7px solid #27382d;
+  border-radius: 12px;
+}
+
+.promo-card-general {
+  background: #f5efe2;
+  border-color: #a99b72;
+  border-left-color: #27382d;
+}
+
+.promo-card-compras {
+  background: #fff4d8;
+  border-color: #c4a15a;
+  border-left-color: #b8612a;
+  box-shadow: inset 0 0 0 1px rgba(184, 97, 42, 0.12);
+}
+
+.promo-card-compras .promo-card-meta {
+  border-top-color: #c4a15a;
+}
+
+.promo-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.55rem 1rem;
+}
+
+.promo-card-title {
+  margin: 0;
+  flex: 1 1 14rem;
+  min-width: 0;
+  color: #27382d;
+  font-size: 1.2rem;
+  line-height: 1.3;
+}
+
+.promo-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+
+.promo-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.7rem;
+  padding: 0.15rem 0.65rem;
+  border: 1px solid #27382d;
+  border-radius: 999px;
+  background: #27382d;
+  color: #f5efe2;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.promo-tag-general {
+  background: #e0b14a;
+  border-color: #c4a15a;
+  color: #1c2820;
+}
+
+.promo-tag-compras {
+  background: #b8612a;
+  border-color: #9a4e22;
+  color: #fff8ef;
+}
+
+.promo-beneficio {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.75rem 0.85rem;
+  background: #fff8ef;
+  border: 1px solid #d8c0a0;
+  border-radius: 10px;
+}
+
+.promo-card-compras .promo-beneficio {
+  border-color: #c4a15a;
+  background: #fffaf0;
+}
+
+.promo-beneficio-titulo {
+  margin: 0;
+  color: #27382d;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.promo-beneficio-texto {
+  margin: 0;
+  color: #24160f;
+  font-size: 1.02rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.promo-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.35rem 1.25rem;
+  margin-top: 0.1rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid #d8c0a0;
+  color: #27382d;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.4;
 }
 
 .comida-cat {
   margin-left: 0.5rem;
   opacity: 0.7;
+}
+
+@media (max-width: 700px) {
+  .promo-card-compras-box,
+  .promo-resumen-compras {
+    width: 100%;
+  }
+
+  .promo-card {
+    padding: 1rem 1rem 0.95rem;
+  }
+
+  .promo-card-tags {
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+
+  .promo-card-meta {
+    flex-direction: column;
+  }
 }
 
 :deep(.promo-dialog .form-actions.product-form-actions) {

@@ -13,6 +13,7 @@ public class PagoService : IPagoService
     private readonly IPagoRepository _pagos;
     private readonly ICajaRepository _cajas;
     private readonly IPedidoRepository _pedidos;
+    private readonly IPedidoService _pedidoService;
     private readonly IClienteRepository _clientes;
     private readonly IUnitOfWork _unitOfWork;
 
@@ -20,12 +21,14 @@ public class PagoService : IPagoService
         IPagoRepository pagos,
         ICajaRepository cajas,
         IPedidoRepository pedidos,
+        IPedidoService pedidoService,
         IClienteRepository clientes,
         IUnitOfWork unitOfWork)
     {
         _pagos = pagos;
         _cajas = cajas;
         _pedidos = pedidos;
+        _pedidoService = pedidoService;
         _clientes = clientes;
         _unitOfWork = unitOfWork;
     }
@@ -50,6 +53,8 @@ public class PagoService : IPagoService
         string rol = RolesSistema.Admin,
         CancellationToken cancellationToken = default)
     {
+        await _pedidoService.CancelarVencidosAsync(cancellationToken);
+
         var pedido = await _pedidos.GetByIdWithDetallesAsync(request.PedidoId, cancellationToken)
             ?? throw new AppException("Pedido no encontrado.", StatusCodes.Status404NotFound);
 

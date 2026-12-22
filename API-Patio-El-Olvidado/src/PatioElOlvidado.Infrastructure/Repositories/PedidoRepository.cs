@@ -122,6 +122,17 @@ public class PedidoRepository : IPedidoRepository
             .ToList();
     }
 
+    public async Task<IReadOnlyList<Pedido>> ListVencidosParaCancelarAsync(
+        DateTime limiteUtc,
+        CancellationToken cancellationToken = default)
+    {
+        return await _db.Pedidos
+            .Where(p =>
+                (p.Estado == PedidoEstado.EnPreparacion || p.Estado == PedidoEstado.Listo)
+                && p.FechaCreacion <= limiteUtc)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task AddAsync(Pedido pedido, CancellationToken cancellationToken = default)
     {
         await _db.Pedidos.AddAsync(pedido, cancellationToken);

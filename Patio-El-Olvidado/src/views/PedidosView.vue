@@ -22,6 +22,7 @@ import LeyendaAcciones from '../components/LeyendaAcciones.vue'
 import Column from 'primevue/column'
 import Tag from 'primevue/tag'
 import EncabezadoPagina from '../components/EncabezadoPagina.vue'
+import PagoClienteDialog from '../components/PagoClienteDialog.vue'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -29,6 +30,7 @@ const router = useRouter()
 const isStaff = computed(() => auth.rol === 'Admin' || auth.rol === 'Empleado')
 const isAdmin = computed(() => auth.rol === 'Admin')
 const isCliente = computed(() => auth.rol === 'Cliente')
+const esHistorialCliente = computed(() => isCliente.value && route.name === 'pedidos-historial')
 const leyendaAcciones = [{ icon: 'pi pi-pencil', label: 'Editar' }]
 
 const pedidos = ref<Pedido[]>([])
@@ -87,8 +89,6 @@ const cobroForm = reactive<{ metodo: PagoMetodo; monto: number | null }>({
 
 const pagoClienteVisible = ref(false)
 const pagoClientePedido = ref<Pedido | null>(null)
-const pagoClienteMetodo = ref<PagoMetodo>('Efectivo')
-const pagoClienteBusy = ref(false)
 
 const tipoOptions = [
   { label: 'Local', value: 'Local' },
@@ -185,6 +185,9 @@ const promocionOptions = computed(() => [
 
 /** Pedidos donde la acción de staff se puede ejecutar ahora. AND con el listado ya filtrado por API. */
 const pedidosVisibles = computed(() => {
+  if (isCliente.value && !esHistorialCliente.value) {
+    return pedidos.value.filter((p) => p.estado === 'EnPreparacion')
+  }
   if (!isStaff.value || filters.accion === 'todos') return pedidos.value
   return pedidos.value.filter((p) => {
     switch (filters.accion) {
@@ -591,35 +594,13 @@ function onNuevoPedido() {
 function openPagoCliente(p: Pedido) {
   if (!canPagarCliente(p)) return
   pagoClientePedido.value = p
-  pagoClienteMetodo.value = 'Efectivo'
   pagoClienteVisible.value = true
 }
 
-async function pagarSaldoCliente() {
-  if (!pagoClientePedido.value) return
-  const saldo = Number(pagoClientePedido.value.saldo)
-  if (!(saldo > 0.01)) {
-    error.value = 'El pedido no tiene saldo pendiente.'
-    return
-  }
-  pagoClienteBusy.value = true
-  error.value = null
-  success.value = null
-  try {
-    await pagoService.create({
-      pedidoId: pagoClientePedido.value.id,
-      metodo: pagoClienteMetodo.value,
-      monto: Number(saldo.toFixed(2)),
-    })
-    success.value = `Pedido #${pagoClientePedido.value.id} cobrado.`
-    pagoClienteVisible.value = false
-    await load()
-  } catch (e: unknown) {
-    const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
-    error.value = msg ?? 'No se pudo registrar el pago.'
-  } finally {
-    pagoClienteBusy.value = false
-  }
+async function onPagoClienteCompleto(pedido: Pedido) {
+  success.value = `Pedido #${pedido.id} cobrado.`
+  pagoClienteVisible.value = false
+  await load()
 }
 
 function aplicarAvisoRuta() {
@@ -814,11 +795,23 @@ onMounted(async () => {
 
 <template>
   <div class="menu-page pedidos-page">
-    <EncabezadoPagina titulo="Pedidos">
+    <EncabezadoPagina :titulo="esHistorialCliente ? 'Historial de pedidos' : 'Pedidos'">
       <template #descripcion>
-        <p>{{ isCliente ? 'Tus pedidos' : 'Local y para llevar · Cobro' }}</p>
+        <p>
+          {{
+            esHistorialCliente
+              ? 'Todo lo que pediste'
+              : isCliente
+                ? 'Pedidos en preparación'
+                : 'Local y para llevar · Cobro'
+          }}
+        </p>
       </template>
       <RouterLink to="/dashboard" class="back-link">← Menú principal</RouterLink>
+      <RouterLink v-if="esHistorialCliente" to="/pedidos" class="back-link">← Pedidos</RouterLink>
+      <RouterLink v-if="isCliente && !esHistorialCliente" to="/pedidos/historial" class="back-link">
+        Ver historial
+      </RouterLink>
       <RouterLink v-if="isStaff" to="/caja" class="back-link">Caja del día</RouterLink>
       <Button class="btn-nuevo-pedido" label="Nuevo pedido" icon="pi pi-plus" @click="onNuevoPedido" />
     </EncabezadoPagina>
@@ -1043,14 +1036,14 @@ onMounted(async () => {
           </div>
         </template>
       </Column>
-      <template #empty>No hay pedidos para mostrar.</template>
+      <template #empty>
+        {{
+          isCliente && !esHistorialCliente
+            ? 'No hay pedidos en preparación.'
+            : 'No hay pedidos para mostrar.'
+        }}
+      </template>
     </TablaListado>
-
-    <p v-if="isCliente" class="hint">
-      Como cliente solo ves tus propios pedidos. No podés editarlos: cancelá el pedido y creá uno
-      nuevo desde el menú. Podés cancelar mientras estén en preparación. Podés pagar el saldo
-      completo de un pedido propio pendiente.
-    </p>
 
     <Dialog
       v-if="isStaff"
@@ -1232,37 +1225,11 @@ onMounted(async () => {
       </div>
     </Dialog>
 
-    <Dialog
+    <PagoClienteDialog
       v-if="isCliente"
       v-model:visible="pagoClienteVisible"
-      :header="pagoClientePedido ? `Pagar pedido #${pagoClientePedido.id}` : 'Pagar'"
-      modal
-      :style="{ width: 'min(420px, 95vw)' }"
-    >
-      <form v-if="pagoClientePedido" class="product-form" @submit.prevent="pagarSaldoCliente">
-        <p>
-          Saldo a pagar: <strong>{{ money(pagoClientePedido.saldo) }}</strong>
-        </p>
-        <label for="metodoPagoCliente">Método</label>
-        <Select
-          id="metodoPagoCliente"
-          v-model="pagoClienteMetodo"
-          :options="metodoOptions"
-          option-label="label"
-          option-value="value"
-          class="w-full"
-        />
-        <div class="form-actions">
-          <Button
-            type="button"
-            label="Cerrar"
-            severity="secondary"
-            text
-            @click="pagoClienteVisible = false"
-          />
-          <Button type="submit" label="Pagar saldo completo" :loading="pagoClienteBusy" />
-        </div>
-      </form>
-    </Dialog>
+      :pedido="pagoClientePedido"
+      @paid="onPagoClienteCompleto"
+    />
   </div>
 </template>

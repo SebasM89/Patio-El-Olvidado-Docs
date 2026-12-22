@@ -60,12 +60,30 @@ const router = createRouter({
       },
     },
     {
+      path: '/pedidos/historial',
+      name: 'pedidos-historial',
+      component: () => import('../views/PedidosView.vue'),
+      meta: {
+        requiresAuth: true,
+        roles: ['Cliente'],
+      },
+    },
+    {
       path: '/reservas',
       name: 'reservas',
       component: () => import('../views/ReservasView.vue'),
       meta: {
         requiresAuth: true,
         roles: ['Admin', 'Empleado', 'Cliente'],
+      },
+    },
+    {
+      path: '/reservas/historial',
+      name: 'reservas-historial',
+      component: () => import('../views/ReservasView.vue'),
+      meta: {
+        requiresAuth: true,
+        roles: ['Cliente'],
       },
     },
     {

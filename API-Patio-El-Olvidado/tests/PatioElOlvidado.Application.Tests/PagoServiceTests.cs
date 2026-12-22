@@ -58,6 +58,7 @@ public class PagoServiceTests
             new PagoRepository(db),
             new CajaRepository(db),
             new PedidoRepository(db),
+            pedidoService,
             new ClienteRepository(db),
             new UnitOfWork(db));
 
@@ -180,6 +181,7 @@ public class PagoServiceTests
             new PagoRepository(db),
             new CajaRepository(db),
             new PedidoRepository(db),
+            pedidoService,
             new ClienteRepository(db),
             new UnitOfWork(db));
 
@@ -272,6 +274,7 @@ public class PagoServiceTests
             new PagoRepository(db),
             new CajaRepository(db),
             new PedidoRepository(db),
+            pedidos,
             new ClienteRepository(db),
             new UnitOfWork(db));
 
@@ -585,6 +588,7 @@ public class PagoServiceTests
             new PagoRepository(db),
             new CajaRepository(db),
             new PedidoRepository(db),
+            pedidoService,
             new ClienteRepository(db),
             new UnitOfWork(db));
 

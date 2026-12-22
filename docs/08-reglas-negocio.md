@@ -57,3 +57,6 @@ Un pedido Local indica cantidad de personas (entero 1..100). Un pedido ParaLleva
 
 RN-20
 Un evento lo gestionan Admin y Empleado. Se indica personas y un ambiente (Ambiente 1 o 2, tope 100). El cupo se calcula igual que en reservas: pico concurrente de personas Confirmadas del ambiente (RN-06). Personas no supera 100 ni el tope del ambiente. Un ambiente sin mesas no bloquea. Cancelada y Finalizada no ocupan. El Cliente no opera eventos. Las reservas (CU08) se conservan.
+
+RN-21
+Un pedido de menú (comida, bebida u otro producto del catálogo) en EnPreparacion o Listo pasa a Cancelado solo cuando ya cumplió 2 horas desde FechaCreacion UTC. El barrido corre al listar, consultar, editar, cambiar estado, cobrar y consultar historial, y también cada minuto en segundo plano. Un GET puede persistir Cancelado. Entregado, Cobrado y Cancelado no se tocan. Cobrado sigue terminal (RN-17). Un pedido cancelado por este plazo no se cobra.

@@ -11,17 +11,20 @@ public class ClienteService : IClienteService
 {
     private readonly IClienteRepository _clientes;
     private readonly IPedidoRepository _pedidos;
+    private readonly IPedidoService _pedidoService;
     private readonly IUsuarioRepository _usuarios;
     private readonly IUnitOfWork _unitOfWork;
 
     public ClienteService(
         IClienteRepository clientes,
         IPedidoRepository pedidos,
+        IPedidoService pedidoService,
         IUsuarioRepository usuarios,
         IUnitOfWork unitOfWork)
     {
         _clientes = clientes;
         _pedidos = pedidos;
+        _pedidoService = pedidoService;
         _usuarios = usuarios;
         _unitOfWork = unitOfWork;
     }
@@ -144,6 +147,7 @@ public class ClienteService : IClienteService
         int clienteId,
         CancellationToken cancellationToken)
     {
+        await _pedidoService.CancelarVencidosAsync(cancellationToken);
         var pedidos = await _pedidos.ListByClienteIdAsync(clienteId, cancellationToken);
         return pedidos.Select(p =>
         {

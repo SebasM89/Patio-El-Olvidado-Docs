@@ -2,7 +2,7 @@ Flujo General
 Autenticación
 → (rama local) email + password → JWT
 → (rama Google) GIS id_token → validar → link o alta Cliente → JWT
-→ Dashboard según rol (Cliente: grupos Salón, Carta y avisos, Mi cuenta)
+→ Dashboard según rol (Cliente: grupos Salón, Carta y avisos, Mi cuenta; ícono de carrito al lado de Cerrar sesión)
 
 Flujo promoción de roles (RN-16)
 Google primer login → siempre Cliente (+ ficha Clientes)
@@ -17,8 +17,9 @@ Google primer login → siempre Cliente (+ ficha Clientes)
 
 Flujo Pedidos
 Menú (Cliente: columna Pedir, carrito en sessionStorage `patio.carrito.v1.{usuarioId}`)
-→ Pedido (Local: cantidad de personas 1..100, default UI 2; ParaLlevar: sin personas; personal: promoción general o la disponible del cliente, sin cambiar el total). Cliente: Nuevo pedido en `/pedidos` redirige a `/menu`; Confirmar crea EnPreparacion; Pagar crea el pedido y cobra el saldo completo.
-→ Listado: columna Pedido (Local con personas → `N persona` / `N personas` + líneas; Local legado → `Sin personas` + líneas; ParaLlevar → solo líneas). Filtro en tiempo real por estado (incluye Cobrado), tipo, Producto, Desde/Hasta con hora opcional (instante civil San Francisco, Córdoba → UTC ISO con Z; Hasta inclusivo al minuto o al día), cliente y acción (staff: Entregar / Cobrar con saldo pendiente / Cancelar); sin botón Filtrar. Botón de orden junto a Limpiar (default recientes). Limpiar filtros restablece Todos (incluye Producto), vacía fechas y horas y vuelve el orden a recientes. Hora sin fecha o Hasta menor que Desde: aviso y tabla vacía, sin GET. Cliente no ve filtros, ni columna #, ni Editar; cancela y crea de nuevo; puede pagar un pedido propio pendiente. Staff: el botón Cobrar se oculta si el pedido no es cobrable. Pedido pagado por el Cliente aparece Cobrado y sin botón Cobrar. En fila Cobrado, Admin ve Pagos.
+→ Pedido (Local: cantidad de personas 1..100, default UI 2; ParaLlevar: sin personas; personal: promoción general o la disponible del cliente, sin cambiar el total). Cliente: Nuevo pedido en `/pedidos` redirige a `/menu`; Confirmar crea EnPreparacion; Pagar crea el pedido, abre `Pagar pedido #N` y cobra el saldo completo solo al confirmar Pagar saldo completo. Cerrar no cobra.
+→ Listado: columna Pedido (Local con personas → `N persona` / `N personas` + líneas; Local legado → `Sin personas` + líneas; ParaLlevar → solo líneas). Filtro en tiempo real por estado (incluye Cobrado), tipo, Producto, Desde/Hasta con hora opcional (instante civil San Francisco, Córdoba → UTC ISO con Z; Hasta inclusivo al minuto o al día), cliente y acción (staff: Entregar / Cobrar con saldo pendiente / Cancelar); sin botón Filtrar. Botón de orden junto a Limpiar (default recientes). Limpiar filtros restablece Todos (incluye Producto), vacía fechas y horas y vuelve el orden a recientes. Hora sin fecha o Hasta menor que Desde: aviso y tabla vacía, sin GET. Cliente no ve filtros, ni columna #, ni Editar; en `/pedidos` ve solo En preparación; Ver historial abre `/pedidos/historial` con todos sus pedidos; cancela y crea de nuevo; puede pagar un pedido propio pendiente. Staff: el botón Cobrar se oculta si el pedido no es cobrable. Pedido pagado por el Cliente aparece Cobrado y sin botón Cobrar. En fila Cobrado, Admin ve Pagos.
+→ Cancelación automática: EnPreparacion o Listo con 2 horas o más desde FechaCreacion UTC pasa a Cancelado (RN-21). Entregado, Cobrado y Cancelado no se tocan.
 → Cocina (Listo saldado ya es Cobrado: no se marca Entregado)
 → Pago: cobro completo → Cobrado (también desde EnPreparacion si cobra el Cliente); parcial staff no cambia el estado. Cliente paga saldo completo.
 → Caja del día (Admin y Empleado; enlace desde Pedidos): Fecha UTC, totales RN-08, listado de solo lectura de productos vendidos y ventas cobradas (pedidos Cobrado por fecha de cobro; parcial no entra). En `/caja` las ventas cobradas muestran hasta 5 ítems; Ver todo abre `/caja/ventas` de a 10. Sin filtros de producto ni método. Día sin cobrados: «No hay productos cobrados en esta fecha.»
@@ -49,7 +50,7 @@ Abrir `/menu`
 → Filtros en tiempo real: Buscar (debounce 300 ms); Categoría y Etiqueta en Select con valores de los productos cargados; Admin: Solo activos al toque
 → Sin botón Filtrar. Limpiar filtro vacía Buscar, pone Categoría y Etiqueta en Todas (Admin: Solo activos marcado) y recarga una vez
 → Empleado y Cliente: siempre solo activos
-→ Cliente: la tabla no muestra la columna Etiquetas; columna Pedir e ícono de carrito
+→ Cliente: la tabla no muestra la columna Etiquetas; hasta 15 productos por página y paso a la siguiente; columna Pedir e ícono de carrito
 
 Flujo Reservas
 Alta: Personas que vienen → Ambiente → cupo disponible → Fecha → Horario
@@ -59,7 +60,7 @@ Alta: Personas que vienen → Ambiente → cupo disponible → Fecha → Horario
 → Barrido: Confirmada con ahoraLocal >= Fecha+HoraFin (San Francisco, Córdoba) pasa a Finalizada; GET puede persistir
 → Cancelar o (staff) finalizar a mano una Confirmada vigente, con confirmación; si se rechaza, no cambia el estado
 → Staff: agenda del día (Fecha default hoy). Filtros en tiempo real de Fecha, Ambiente, Cliente y Hora desde/hasta (TIME civil BA, solape sin contacto de extremos). Sin Ver agenda. Limpiar filtros: hoy, Todos, Todos, horas vacías. Sin fecha o horas invertidas: aviso y tabla vacía, sin GET. Tras alta/edición, la agenda toma la fecha del formulario.
-→ Cliente: barra de consulta de cupo (Día, Hora desde/hasta, Ambiente, Personas) en tiempo real vía `GET /api/reservas/disponibilidad`; sin botón Filtrar ni Consultar. Falta día u horario o horas invertidas: aviso y sin GET. El listado sigue mostrando solo las propias. Nueva reserva copia día, horario, ambiente y personas si la barra está completa y válida.
+→ Cliente: barra de consulta de cupo (Día, Hora desde/hasta, Ambiente, Personas) en tiempo real vía `GET /api/reservas/disponibilidad`; sin botón Filtrar ni Consultar. Falta día u horario o horas invertidas: aviso y sin GET. En `/reservas` el listado muestra solo las propias Confirmadas vigentes; Ver historial abre `/reservas/historial` con todas. Nueva reserva copia día, horario, ambiente y personas si la barra está completa y válida.
 → Alta o edición también 409 si un evento Confirmado superpuesto deja el ambiente sin cupo
 
 Flujo Eventos

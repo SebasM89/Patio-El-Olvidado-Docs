@@ -1516,6 +1516,79 @@ public class PedidoServiceTests
         await db.SaveChangesAsync();
     }
 
+    [Fact]
+    public async Task List_CancelaEnPreparacionYListo_PasadasDosHoras()
+    {
+        var (service, db, activo, _, _) = CreateSut();
+        var viejoPrep = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.ParaLlevar,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 1);
+        var viejoListo = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.ParaLlevar,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 1);
+        await service.CambiarEstadoAsync(
+            viejoListo.Id,
+            new CambiarEstadoPedidoRequest { Estado = PedidoEstado.Listo },
+            1,
+            RolesSistema.Admin);
+        var reciente = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.ParaLlevar,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 1);
+        var entregado = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.ParaLlevar,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 1);
+        await service.CambiarEstadoAsync(
+            entregado.Id,
+            new CambiarEstadoPedidoRequest { Estado = PedidoEstado.Listo },
+            1,
+            RolesSistema.Admin);
+        await service.CambiarEstadoAsync(
+            entregado.Id,
+            new CambiarEstadoPedidoRequest { Estado = PedidoEstado.Entregado },
+            1,
+            RolesSistema.Admin);
+
+        var limite = DateTime.UtcNow.AddHours(-2).AddMinutes(-1);
+        foreach (var id in new[] { viejoPrep.Id, viejoListo.Id, entregado.Id })
+        {
+            var row = await db.Pedidos.FirstAsync(p => p.Id == id);
+            row.FechaCreacion = limite;
+        }
+        await db.SaveChangesAsync();
+
+        var list = await service.ListAsync(new PedidoFilterQuery(), 1, RolesSistema.Admin);
+        Assert.Equal(PedidoEstado.Cancelado, list.Single(p => p.Id == viejoPrep.Id).Estado);
+        Assert.Equal(PedidoEstado.Cancelado, list.Single(p => p.Id == viejoListo.Id).Estado);
+        Assert.Equal(PedidoEstado.EnPreparacion, list.Single(p => p.Id == reciente.Id).Estado);
+        Assert.Equal(PedidoEstado.Entregado, list.Single(p => p.Id == entregado.Id).Estado);
+    }
+
+    [Fact]
+    public async Task GetById_NoCancela_AntesDeDosHoras()
+    {
+        var (service, db, activo, _, _) = CreateSut();
+        var created = await service.CreateAsync(new CreatePedidoRequest
+        {
+            Tipo = PedidoTipo.ParaLlevar,
+            Detalles = [new DetallePedidoLineRequest { ProductoId = activo.Id, Cantidad = 1 }]
+        }, creadoPorUsuarioId: 1);
+
+        var row = await db.Pedidos.FirstAsync(p => p.Id == created.Id);
+        row.FechaCreacion = DateTime.UtcNow.AddHours(-2).AddMinutes(1);
+        await db.SaveChangesAsync();
+
+        var loaded = await service.GetByIdAsync(created.Id, 1, RolesSistema.Admin);
+        Assert.Equal(PedidoEstado.EnPreparacion, loaded!.Estado);
+    }
+
     private static async Task<Cliente> AddClienteAsync(
         AppDbContext db,
         string nombre,
